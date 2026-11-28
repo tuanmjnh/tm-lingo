@@ -406,17 +406,21 @@ export interface StaffLoginResult {
   expiresIn?: number;
 }
 
+/**
+ * Signs a staff member in. `identifier` accepts either an email address or a
+ * username — TM-Hub resolves the login id against both fields server-side.
+ */
 export async function loginStaffWithCredentials(input: {
-  email: string;
+  identifier: string;
   password: string;
 }): Promise<StaffLoginResult> {
-  const email = input.email.trim().toLowerCase();
+  const identifier = input.identifier.trim().toLowerCase();
   const password = input.password;
 
   if (isTmHubConfigured()) {
     const hub = createServerHubClient();
     const res = await hub.auth.login({
-      email,
+      email: identifier,
       password,
       platform: 'web',
     });

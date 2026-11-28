@@ -1,5 +1,5 @@
 /**
- * Capacitor configuration for wrapping the hosted TM-Lingo Next.js 15 web app
+ * Capacitor configuration for wrapping the hosted TM-Lingo Next.js 16 web app
  * into an Android APK/AAB without maintaining a second frontend codebase.
  *
  * See docs/superpowers/plans/2026-11-20-capacitor-android.md for build steps.

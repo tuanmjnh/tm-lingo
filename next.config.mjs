@@ -6,7 +6,7 @@ const __dirname = path.dirname(__filename);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  reactStrictMode: false,
+  reactStrictMode: true,
   outputFileTracingRoot: __dirname,
   allowedDevOrigins: [
     '**.run.app',
@@ -19,13 +19,8 @@ const nextConfig = {
   ],
   serverExternalPackages: ['@tuanmjnh/tm-ai-client', '@tuanmjnh/tm-hub-client'],
   images: {
+    // Images are served as-is from the asset registry / object storage.
     unoptimized: true,
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-    ],
   },
   env: {
     NEXT_PUBLIC_HUB_URL:
@@ -34,11 +29,13 @@ const nextConfig = {
       process.env.HUB_BASE_URL ||
       process.env.HUB_URL ||
       '',
+    // No default: a wrong id makes every Hub call answer "Invalid or inactive
+    // App ID", so an unset value must stay visibly empty.
     NEXT_PUBLIC_HUB_APP_ID:
       process.env.NEXT_PUBLIC_HUB_APP_ID ||
       process.env.VITE_PUBLIC_HUB_APP_ID ||
       process.env.HUB_APP_ID ||
-      'tm-lingo',
+      '',
     NEXT_PUBLIC_AUTH_PROVIDER:
       process.env.NEXT_PUBLIC_AUTH_PROVIDER ||
       process.env.AUTH_PROVIDER ||

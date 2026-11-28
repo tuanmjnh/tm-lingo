@@ -11,6 +11,6 @@ coverage/
 *.log
 bun.lock
 bun.lockb
-pnpm-lock.yaml
+# pnpm locally (lockfile committed), npm on Google AI Studio.
 package-lock.json
-pnpm-workspace.yaml
+yarn.lock

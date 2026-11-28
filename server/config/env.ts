@@ -1,16 +1,8 @@
 import crypto from 'node:crypto';
-import path from 'node:path';
-import dotenv from 'dotenv';
 import { z } from 'zod';
 import firebaseAppletConfig from '../../firebase-applet-config.json';
 
-// Load .env.local first (higher precedence for local overrides), then .env when filesystem is available
-try {
-  dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
-  dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-} catch {
-  // Serverless / Cloudflare Workers runtimes inject env vars directly without local .env files
-}
+// Next.js natively loads .env and .env.local; serverless/Cloudflare runtimes inject process.env directly.
 
 const EPHEMERAL_SESSION_FALLBACK = crypto.randomBytes(32).toString('hex');
 
@@ -36,13 +28,13 @@ const serverEnvSchema = z.object({
   // TM-Hub Control Plane (Staff IAM, RBAC, Users, Audit Logs)
   AUTH_PROVIDER: z.string().default('hub'),
   VITE_PUBLIC_HUB_URL: z.string().default(''),
-  VITE_PUBLIC_HUB_APP_ID: z.string().default('tm-lingo'),
+  VITE_PUBLIC_HUB_APP_ID: z.string().default(''),
   VITE_HUB_APP_SECRET: z.string().default(''),
   AUTH_JWT_SECRET: z.string().default(''),
 
   // Hub legacy compatibility keys
   HUB_BASE_URL: z.string().default(''),
-  HUB_APP_ID: z.string().default('tm-lingo'),
+  HUB_APP_ID: z.string().default(''),
   HUB_APP_SECRET: z.string().default(''),
   HUB_DEVICE_ID: z.string().default(''),
   HUB_DEVICE_SECRET: z.string().default(''),
@@ -81,13 +73,16 @@ const hubUrl =
   process.env.NUXT_PUBLIC_HUB_URL ||
   '';
 
+// Server-side Hub identity comes from the explicit server keys first: the public
+// aliases are browser build vars and can drift from the id registered in the Hub
+// `apps` table, which makes every Hub call answer "Invalid or inactive App ID".
 const hubAppId =
-  process.env.VITE_PUBLIC_HUB_APP_ID ||
-  process.env.NEXT_PUBLIC_HUB_APP_ID ||
   process.env.HUB_APP_ID ||
   process.env.NUXT_PUBLIC_HUB_APP_ID ||
+  process.env.VITE_PUBLIC_HUB_APP_ID ||
+  process.env.NEXT_PUBLIC_HUB_APP_ID ||
   process.env.APP_ID ||
-  'tm-lingo';
+  '';
 
 const hubAppSecret =
   process.env.VITE_HUB_APP_SECRET ||
@@ -97,6 +92,18 @@ const hubAppSecret =
 
 const rawEnv = {
   ...process.env,
+  VITE_APP_NAME:
+    process.env.NEXT_PUBLIC_APP_NAME ||
+    process.env.VITE_APP_NAME ||
+    'TM-Lingo',
+  VITE_DEFAULT_INTERFACE_LOCALE:
+    process.env.NEXT_PUBLIC_DEFAULT_INTERFACE_LOCALE ||
+    process.env.VITE_DEFAULT_INTERFACE_LOCALE ||
+    'vi',
+  VITE_DEFAULT_LEARNING_LOCALE:
+    process.env.NEXT_PUBLIC_DEFAULT_LEARNING_LOCALE ||
+    process.env.VITE_DEFAULT_LEARNING_LOCALE ||
+    'en',
   AUTH_PROVIDER:
     process.env.AUTH_PROVIDER ||
     process.env.NEXT_PUBLIC_AUTH_PROVIDER ||

@@ -1,0 +1,792 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    /* Default accent: Sky */
+    --accent-50: #f0f9ff;
+    --accent-100: #e0f2fe;
+    --accent-200: #bae6fd;
+    --accent-500: #0ea5e9;
+    --accent-600: #0284c7;
+    --accent-700: #0369a1;
+    --accent-soft-dark: rgba(14, 165, 233, 0.16);
+    --accent-border-dark: rgba(56, 189, 248, 0.35);
+    --accent-text-dark: #38bdf8;
+
+    /* Flat glass + Bento surface tokens (light) */
+    --app-bg: #f7f8fa;
+    --app-fg: #0b0f19;
+    --glass: rgba(255, 255, 255, 0.72);
+    --glass-strong: rgba(255, 255, 255, 0.88);
+    --glass-subtle: rgba(255, 255, 255, 0.5);
+    --hairline: rgba(15, 23, 42, 0.08);
+    --hairline-strong: rgba(15, 23, 42, 0.16);
+    --glass-sheen: rgba(255, 255, 255, 0.8);
+    --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --glass-blur: 14px;
+
+    /* Semantic text / surface / control tokens (light) */
+    --surface-muted: rgba(15, 23, 42, 0.04);
+    --surface-muted-strong: rgba(15, 23, 42, 0.07);
+    --field-bg: rgba(255, 255, 255, 0.62);
+    --field-bg-focus: rgba(255, 255, 255, 0.9);
+    --field-radius: 0.6rem;
+    --scrim: rgba(15, 23, 42, 0.42);
+    --overlay-shadow: 0 18px 48px rgba(15, 23, 42, 0.16);
+    --control-xs: 2.125rem;
+    --control-sm: 2.25rem;
+    --control-md: 2.375rem;
+    --control-lg: 2.625rem;
+
+    /* Semantic notice tokens (light) */
+    --notice-warning-bg: #fffbeb;
+    --notice-warning-border: #fde68a;
+    --notice-warning-fg: #92400e;
+    --notice-danger-bg: #fff1f2;
+    --notice-danger-border: #fecdd3;
+    --notice-danger-fg: #9f1239;
+    --notice-success-bg: #ecfdf5;
+    --notice-success-border: #a7f3d0;
+    --notice-success-fg: #065f46;
+    --notice-info-bg: color-mix(in oklab, var(--accent-500) 10%, transparent);
+    --notice-info-border: color-mix(in oklab, var(--accent-500) 32%, transparent);
+    --notice-info-fg: var(--accent-700);
+  }
+
+  /* Flat glass + Bento surface tokens (dark) */
+  html.dark {
+    --app-bg: #080a0f;
+    --app-fg: #e6e9f0;
+    --glass: rgba(255, 255, 255, 0.045);
+    --glass-strong: rgba(255, 255, 255, 0.075);
+    --glass-subtle: rgba(255, 255, 255, 0.028);
+    --hairline: rgba(255, 255, 255, 0.09);
+    --hairline-strong: rgba(255, 255, 255, 0.17);
+    --glass-sheen: rgba(255, 255, 255, 0.09);
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --glass-blur: 16px;
+
+    /* Semantic text / surface / control tokens (dark) */
+    --surface-muted: rgba(255, 255, 255, 0.045);
+    --surface-muted-strong: rgba(255, 255, 255, 0.075);
+    --field-bg: rgba(255, 255, 255, 0.04);
+    --field-bg-focus: rgba(255, 255, 255, 0.07);
+    --scrim: rgba(0, 0, 0, 0.62);
+    --overlay-shadow: 0 20px 56px rgba(0, 0, 0, 0.7);
+
+    /* Semantic notice tokens (dark) */
+    --notice-warning-bg: rgba(245, 158, 11, 0.12);
+    --notice-warning-border: rgba(251, 191, 36, 0.3);
+    --notice-warning-fg: #fcd34d;
+    --notice-danger-bg: rgba(244, 63, 94, 0.12);
+    --notice-danger-border: rgba(251, 113, 133, 0.3);
+    --notice-danger-fg: #fda4af;
+    --notice-success-bg: rgba(16, 185, 129, 0.12);
+    --notice-success-border: rgba(52, 211, 153, 0.3);
+    --notice-success-fg: #6ee7b7;
+    --notice-info-fg: var(--accent-text-dark);
+  }
+
+  :root[data-accent='emerald'] {
+    --accent-50: #ecfdf5;
+    --accent-100: #d1fae5;
+    --accent-200: #a7f3d0;
+    --accent-500: #10b981;
+    --accent-600: #059669;
+    --accent-700: #047857;
+    --accent-soft-dark: rgba(16, 185, 129, 0.16);
+    --accent-border-dark: rgba(52, 211, 153, 0.35);
+    --accent-text-dark: #34d399;
+  }
+
+  :root[data-accent='indigo'] {
+    --accent-50: #eef2ff;
+    --accent-100: #e0e7ff;
+    --accent-200: #c7d2fe;
+    --accent-500: #6366f1;
+    --accent-600: #4f46e5;
+    --accent-700: #4338ca;
+    --accent-soft-dark: rgba(99, 102, 241, 0.18);
+    --accent-border-dark: rgba(129, 140, 248, 0.38);
+    --accent-text-dark: #818cf8;
+  }
+
+  :root[data-accent='amber'] {
+    --accent-50: #fffbeb;
+    --accent-100: #fef3c7;
+    --accent-200: #fde68a;
+    --accent-500: #f59e0b;
+    --accent-600: #d97706;
+    --accent-700: #b45309;
+    --accent-soft-dark: rgba(245, 158, 11, 0.16);
+    --accent-border-dark: rgba(251, 191, 36, 0.38);
+    --accent-text-dark: #fbbf24;
+  }
+
+  :root[data-accent='rose'] {
+    --accent-50: #fff1f2;
+    --accent-100: #ffe4e6;
+    --accent-200: #fecdd3;
+    --accent-500: #f43f5e;
+    --accent-600: #e11d48;
+    --accent-700: #be123c;
+    --accent-soft-dark: rgba(244, 63, 94, 0.16);
+    --accent-border-dark: rgba(251, 113, 133, 0.38);
+    --accent-text-dark: #fb7185;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  body {
+    font-family: var(--font-body), 'Plus Jakarta Sans', system-ui, -apple-system,
+      sans-serif;
+    background-color: var(--app-bg);
+    background-image:
+      radial-gradient(
+        58rem 38rem at 8% -12%,
+        color-mix(in oklab, var(--accent-500) 12%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        48rem 34rem at 96% 2%,
+        color-mix(in oklab, var(--accent-500) 7%, transparent),
+        transparent 66%
+      );
+    background-attachment: fixed;
+    color: var(--app-fg);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html.dark body {
+    background-color: var(--app-bg);
+    background-image:
+      radial-gradient(
+        58rem 38rem at 8% -12%,
+        color-mix(in oklab, var(--accent-500) 16%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        46rem 34rem at 96% 2%,
+        color-mix(in oklab, var(--accent-500) 9%, transparent),
+        transparent 64%
+      );
+    color: var(--app-fg);
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display), 'Bricolage Grotesque', system-ui,
+      -apple-system, sans-serif;
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--accent-500);
+    outline-offset: 2px;
+  }
+}
+
+/* ============================================================
+   Flat glass primitives (Linear-inspired) — light + dark via tokens
+   ============================================================ */
+
+/* Panel / card / overlay surfaces */
+.glass,
+.surface-card {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  border: 1px solid var(--hairline);
+}
+
+/* Token surface without border/blur — for small chips, inputs and thumbs that
+   previously used opaque `bg-white` / `bg-white/90`. */
+.surface-base {
+  background-color: var(--glass);
+}
+
+.surface-base-strong {
+  background-color: var(--glass-strong);
+}
+
+.glass-strong {
+  background-color: var(--glass-strong);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(1.6);
+  backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(1.6);
+  border: 1px solid var(--hairline);
+}
+
+.glass-subtle {
+  background-color: var(--glass-subtle);
+  border: 1px solid var(--hairline);
+}
+
+/* Semantic text helpers — replace literal slate-* pairs in components */
+.text-strong {
+  color: var(--app-fg);
+}
+
+.text-muted {
+  color: color-mix(in oklab, var(--app-fg) 64%, transparent);
+}
+
+/* 58% keeps small metadata text at ~4.8:1 on --app-bg in both schemes
+   (48% measured ~3.4:1 in light mode, below WCAG AA for small text). */
+.text-subtle {
+  color: color-mix(in oklab, var(--app-fg) 58%, transparent);
+}
+
+.placeholder-subtle::placeholder {
+  color: color-mix(in oklab, var(--app-fg) 42%, transparent);
+}
+
+.border-hairline {
+  border-color: var(--hairline);
+}
+
+.border-hairline-strong {
+  border-color: var(--hairline-strong);
+}
+
+.border-strong {
+  border-color: color-mix(in oklab, var(--app-fg) 82%, transparent);
+}
+
+/* Dimming layer over media (was bg-slate-900/20) */
+.surface-dim {
+  background-color: color-mix(in oklab, var(--app-fg) 12%, transparent);
+}
+
+.surface-muted {
+  background-color: var(--surface-muted);
+}
+
+.surface-muted-strong {
+  background-color: var(--surface-muted-strong);
+}
+
+/* Hover/focus helpers for class-based semantic colours */
+.hover\:text-strong:hover {
+  color: var(--app-fg);
+}
+
+.hover\:bg-surface:hover {
+  background-color: var(--surface-muted);
+}
+
+.hover\:bg-surface-strong:hover {
+  background-color: var(--surface-muted-strong);
+}
+
+.hover\:bg-accent-soft:hover {
+  background-color: var(--accent-soft);
+}
+
+.hover\:border-hairline:hover {
+  border-color: var(--hairline);
+}
+
+.hover\:border-hairline-strong:hover {
+  border-color: var(--hairline-strong);
+}
+
+.group:hover .group-hover\:text-strong {
+  color: var(--app-fg);
+}
+
+/* Elevation — soft chip shadow and modal overlay shadow, per scheme */
+.shadow-soft {
+  box-shadow: var(--glass-shadow);
+}
+
+.shadow-overlay {
+  box-shadow: var(--overlay-shadow);
+}
+
+/* Modal / drawer scrim */
+.scrim {
+  background-color: var(--scrim);
+}
+
+/* Slider / progress track when inactive */
+.track-inactive {
+  background-color: var(--hairline-strong);
+}
+
+/* Inverted (near-black in light, translucent in dark) fill for primary CTAs
+   that used `bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900`. */
+.bg-invert {
+  background-color: var(--app-fg);
+  border-color: transparent;
+  color: var(--app-bg);
+}
+
+.bg-invert:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--app-fg) 88%, transparent);
+}
+
+html.dark .bg-invert {
+  background-color: var(--surface-muted-strong);
+  border-color: var(--hairline);
+  color: var(--app-fg);
+}
+
+html.dark .bg-invert:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--app-fg) 14%, transparent);
+}
+
+/* Solid accent fill (replaces literal bg-sky-600 + hover:bg-sky-700) */
+.bg-accent-solid {
+  background-color: var(--accent-600);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.bg-accent-solid:hover:not(:disabled) {
+  background-color: var(--accent-700);
+}
+
+html.dark .bg-accent-solid {
+  background-color: var(--accent-soft-dark);
+  border-color: var(--accent-border-dark);
+  color: var(--accent-text-dark);
+}
+
+html.dark .bg-accent-solid:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--accent-500) 26%, transparent);
+  color: color-mix(in oklab, var(--accent-text-dark) 88%, white);
+}
+
+/*
+ * Form controls — every field height/colour/radius comes from tokens so a
+ * single change here updates the whole app in both colour schemes.
+ */
+.field {
+  width: 100%;
+  min-height: var(--control-md);
+  border-radius: var(--field-radius);
+  border: 1px solid var(--hairline-strong);
+  background-color: var(--field-bg);
+  color: var(--app-fg);
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  transition: border-color 150ms ease, background-color 150ms ease,
+    color 150ms ease;
+}
+
+.field::placeholder {
+  color: color-mix(in oklab, var(--app-fg) 42%, transparent);
+}
+
+.field:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--app-fg) 26%, transparent);
+}
+
+.field:focus,
+.field:focus-visible {
+  outline: none;
+  border-color: var(--accent-600);
+  background-color: var(--field-bg-focus);
+}
+
+html.dark .field:focus,
+html.dark .field:focus-visible {
+  border-color: var(--accent-text-dark);
+}
+
+.field:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.field-sm {
+  min-height: var(--control-sm);
+  padding-inline: 0.625rem;
+}
+
+.field-lg {
+  min-height: var(--control-lg);
+}
+
+textarea.field {
+  min-height: 5rem;
+  padding-block: 0.5rem;
+  line-height: 1.5;
+}
+
+select.field {
+  padding-right: 2rem;
+  appearance: auto;
+}
+
+/* Field with a leading icon (declared after .field so it wins) */
+.field-icon {
+  padding-left: 2.25rem;
+}
+
+/* Centralised control heights (min-h-[34/36/38/42px] replacements) */
+.control-h-xs {
+  min-height: var(--control-xs);
+}
+
+.control-h-sm {
+  min-height: var(--control-sm);
+}
+
+.control-h {
+  min-height: var(--control-md);
+}
+
+.control-h-lg {
+  min-height: var(--control-lg);
+}
+
+/* Semantic notices — one look per state in light and dark */
+.notice {
+  border: 1px solid var(--notice-info-border);
+  background-color: var(--notice-info-bg);
+  color: var(--notice-info-fg);
+  border-radius: var(--field-radius);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.notice-warning {
+  border-color: var(--notice-warning-border);
+  background-color: var(--notice-warning-bg);
+  color: var(--notice-warning-fg);
+}
+
+.notice-danger {
+  border-color: var(--notice-danger-border);
+  background-color: var(--notice-danger-bg);
+  color: var(--notice-danger-fg);
+}
+
+.notice-success {
+  border-color: var(--notice-success-border);
+  background-color: var(--notice-success-bg);
+  color: var(--notice-success-fg);
+}
+
+.divide-hairline > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--hairline);
+}
+
+/* Semantic status colours (replaces literal emerald/amber/rose utilities) */
+.text-success {
+  color: var(--notice-success-fg);
+}
+
+.text-warning {
+  color: var(--notice-warning-fg);
+}
+
+.text-danger {
+  color: var(--notice-danger-fg);
+}
+
+.border-success {
+  border-color: var(--notice-success-border);
+}
+
+.border-warning {
+  border-color: var(--notice-warning-border);
+}
+
+.border-danger {
+  border-color: var(--notice-danger-border);
+}
+
+.bg-success-soft {
+  background-color: var(--notice-success-bg);
+}
+
+.bg-warning-soft {
+  background-color: var(--notice-warning-bg);
+}
+
+.bg-danger-soft {
+  background-color: var(--notice-danger-bg);
+}
+
+.hover\:bg-success-soft:hover {
+  background-color: color-mix(in oklab, var(--notice-success-fg) 14%, transparent);
+}
+
+.hover\:bg-warning-soft:hover {
+  background-color: color-mix(in oklab, var(--notice-warning-fg) 16%, transparent);
+}
+
+.hover\:bg-danger-soft:hover {
+  background-color: color-mix(in oklab, var(--notice-danger-fg) 16%, transparent);
+}
+
+.hover\:text-danger:hover {
+  color: var(--notice-danger-fg);
+}
+
+.hover\:text-warning:hover {
+  color: var(--notice-warning-fg);
+}
+
+.hover\:border-warning:hover {
+  border-color: var(--notice-warning-border);
+}
+
+.hover\:border-danger:hover {
+  border-color: var(--notice-danger-border);
+}
+
+/* App chrome: sticky header and mobile bottom bar */
+.glass-header {
+  background-color: var(--glass-strong);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(1.6);
+  backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(1.6);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.glass-nav {
+  background-color: var(--glass-strong);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(1.6);
+  backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(1.6);
+  border-top: 1px solid var(--hairline);
+}
+
+/* Bento layout primitives */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (max-width: 767px) {
+  .bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.bento-span-1 { grid-column: span 1 / span 1; }
+.bento-span-2 { grid-column: span 2 / span 2; }
+.bento-span-3 { grid-column: span 3 / span 3; }
+.bento-span-4 { grid-column: span 4 / span 4; }
+.bento-span-6 { grid-column: span 6 / span 6; }
+.bento-span-8 { grid-column: span 8 / span 8; }
+.bento-span-12 { grid-column: span 12 / span 12; }
+@media (max-width: 767px) {
+  .bento-span-1,
+  .bento-span-2,
+  .bento-span-3,
+  .bento-span-4,
+  .bento-span-6,
+  .bento-span-8,
+  .bento-span-12 {
+    grid-column: span 2 / span 2;
+  }
+}
+
+/* ============================================================
+   Scrollbars — thin flat glass, accent on hover (Chromium + Firefox)
+   ============================================================ */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--hairline-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--accent-500) 45%,
+    var(--hairline-strong)
+  );
+}
+
+/* ============================================================
+   Buttons — tm-admin flat glass primitives
+   Flat translucent fill + 1px hairline + 12px backdrop blur.
+   No box-shadow, no gradient, no inset sheen (nothing looks raised).
+   ============================================================ */
+
+.btn-glass,
+.btn-accent,
+.btn-danger,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.375rem;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+  transition: background-color 150ms ease, border-color 150ms ease,
+    color 150ms ease;
+}
+
+.btn-glass:disabled,
+.btn-accent:disabled,
+.btn-danger:disabled,
+.btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Secondary (default) */
+.btn-glass {
+  background-color: var(--glass-strong);
+  border: 1px solid var(--hairline-strong);
+  color: color-mix(in oklab, var(--app-fg) 80%, transparent);
+}
+
+.btn-glass:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--glass-strong) 88%, var(--app-fg) 4%);
+  border-color: color-mix(in oklab, var(--app-fg) 22%, transparent);
+  color: var(--app-fg);
+}
+
+/* Primary (accent) */
+.btn-accent {
+  background-color: color-mix(in oklab, var(--accent-600) 90%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent-500) 55%, transparent);
+  color: #ffffff;
+}
+
+.btn-accent:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--accent-700) 96%, transparent);
+  border-color: color-mix(in oklab, var(--accent-500) 70%, transparent);
+}
+
+html.dark .btn-accent {
+  background-color: var(--accent-soft-dark);
+  border-color: var(--accent-border-dark);
+  color: var(--accent-text-dark);
+}
+
+html.dark .btn-accent:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--accent-500) 26%, transparent);
+  border-color: color-mix(in oklab, var(--accent-text-dark) 62%, transparent);
+  color: color-mix(in oklab, var(--accent-text-dark) 88%, white);
+}
+
+/* Danger */
+.btn-danger {
+  background-color: rgba(254, 242, 242, 0.8);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #b91c1c;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: rgba(254, 226, 226, 0.95);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+html.dark .btn-danger {
+  background-color: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.28);
+  color: #fca5a5;
+}
+
+html.dark .btn-danger:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+/* Ghost */
+.btn-ghost {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: color-mix(in oklab, var(--app-fg) 62%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--app-fg) 6%, transparent);
+  color: var(--app-fg);
+}
+.text-accent {
+  color: var(--accent-600);
+}
+html.dark .text-accent {
+  color: var(--accent-text-dark);
+}
+.bg-accent-soft {
+  background-color: var(--accent-50);
+  color: var(--accent-700);
+}
+html.dark .bg-accent-soft {
+  background-color: var(--accent-soft-dark);
+  color: var(--accent-text-dark);
+}
+.border-accent {
+  border-color: var(--accent-600);
+}
+html.dark .border-accent {
+  border-color: var(--accent-border-dark);
+}
+.border-accent-active {
+  border-color: var(--accent-600);
+}
+html.dark .border-accent-active {
+  border-color: var(--accent-text-dark);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}

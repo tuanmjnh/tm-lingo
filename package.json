@@ -13,7 +13,9 @@
     "deploy": "opennextjs-cloudflare deploy",
     "cf-build": "opennextjs-cloudflare build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:boundary": "node scripts/check-client-boundary.mjs",
+    "check": "npm run typecheck && npm run lint && npm run check:boundary"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1173.0",
@@ -21,21 +23,20 @@
     "@google/genai": "^3.6.1",
     "@opennextjs/cloudflare": "^1.20.18",
     "@tailwindcss/postcss": "^4.3.5",
-    "@tuanmjnh/tm-ai-client": "^0.4.1",
-    "@tuanmjnh/tm-hub-client": "^1.2.1",
+    "@tuanmjnh/tm-ai-client": "^0.4.2",
+    "@tuanmjnh/tm-hub-client": "^1.2.2",
     "@types/node": "^22.13.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/web-push": "^3.6.4",
-    "dotenv": "^16.4.7",
     "eslint": "^9.0.0",
     "firebase": "^13.4.0",
     "jose": "^6.2.18",
-    "lucide-react": "^1.76.0",
+    "lucide-react": "^1.82.0",
     "mongodb": "^6.14.0",
     "motion": "^14.14.0",
     "next": "^16.4.6",
-    "postcss": "^8.5.3",
+    "postcss": "^8.5.34",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwindcss": "^4.3.5",
@@ -44,6 +45,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "eslint-config-next": "16.4.6",
     "wrangler": "^4.166.0"
   }
 }
