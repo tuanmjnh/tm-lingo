@@ -29,6 +29,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/web-push": "^3.6.4",
+    "@uploadthing/shared": "7.1.10",
     "eslint": "^9.0.0",
     "firebase": "^13.4.0",
     "jose": "^6.2.18",
@@ -41,6 +42,7 @@
     "react-dom": "^19.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.8.0",
+    "uploadthing": "7.7.4",
     "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },

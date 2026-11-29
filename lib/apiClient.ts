@@ -646,7 +646,7 @@ export const apiClient = {
     key: string;
     kind: 'ai' | 'storage';
     name: string;
-    adapter: 's3' | 'supabase' | 'cloudinary' | 'openai_compatible' | 'google_ai';
+    adapter: 's3' | 'supabase' | 'cloudinary' | 'uploadthing' | 'openai_compatible' | 'google_ai';
     description?: string;
     docsUrl?: string;
     defaultValues?: Record<string, string>;

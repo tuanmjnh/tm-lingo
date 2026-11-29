@@ -27,7 +27,7 @@ const upsertDefinitionSchema = z.object({
   key: z.string().regex(/^[a-z0-9_]{2,40}$/),
   kind: z.enum(['ai', 'storage']),
   name: z.string().min(1).max(80),
-  adapter: z.enum(['s3', 'supabase', 'cloudinary', 'openai_compatible', 'google_ai']),
+  adapter: z.enum(['s3', 'supabase', 'cloudinary', 'uploadthing', 'openai_compatible', 'google_ai']),
   description: z.string().max(240).optional(),
   docsUrl: z.string().max(240).optional(),
   fields: z.array(fieldSchema).max(20).optional(),

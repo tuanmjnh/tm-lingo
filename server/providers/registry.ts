@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { UTApi } from 'uploadthing/server';
 import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
@@ -306,10 +307,81 @@ function signCloudinaryParams(
   return crypto.createHash('sha1').update(`${toSign}${apiSecret}`).digest('hex');
 }
 
+const uploadthingAdapter: StorageAdapter = {
+  key: 'uploadthing',
+  normalize(values) {
+    const token = (values.uploadthingToken ?? '').trim();
+    if (!token) throw new Error('UploadThing token is required.');
+    // Derive a pseudo-endpoint/public base from the token's appId.
+    let appId = '';
+    try {
+      const decoded = JSON.parse(
+        Buffer.from(token.split('.')[1] ?? '', 'base64').toString('utf8')
+      ) as { appId?: string; app?: string };
+      appId = decoded.appId ?? decoded.app ?? '';
+    } catch {
+      // Token may not be a JWT; fall back to a placeholder.
+    }
+    const publicBaseUrl = appId
+      ? `https://${appId}.ufs.sh`
+      : 'https://ufs.sh';
+    return {
+      endpoint: 'https://uploadthing.com',
+      region: 'global',
+      bucket: appId || 'uploadthing',
+      publicBaseUrl,
+      pathPrefix: normalizePrefix(values.pathPrefix),
+    };
+  },
+  async test(context) {
+    const token = context.credentials.accessKeyId;
+    const utapi = new UTApi({ token });
+    await utapi.getUsageInfo();
+  },
+  async put(context, input) {
+    const token = context.credentials.accessKeyId;
+    const utapi = new UTApi({ token });
+    const objectKey = objectKeyFor(context, input.relativeKey);
+    const file = new File([new Uint8Array(input.buffer)], objectKey.split('/').pop() || 'upload', {
+      type: input.contentType,
+    });
+    const res = await utapi.uploadFiles(file);
+    if (res.error || !res.data) {
+      throw new Error(res.error?.message || 'UploadThing upload failed');
+    }
+    const fileKey = res.data.key;
+    const ufsUrl = res.data.ufsUrl || res.data.url;
+    return {
+      objectKey: `uploadthing:${fileKey}`,
+      publicUrl: ufsUrl || `${context.publicBaseUrl}/f/${fileKey}`,
+    };
+  },
+  async remove(context, objectKeys) {
+    const token = context.credentials.accessKeyId;
+    const utapi = new UTApi({ token });
+    const removed: string[] = [];
+    const keys = objectKeys
+      .filter(Boolean)
+      .map((k) => {
+        const sep = k.indexOf(':');
+        return sep > 0 ? k.slice(sep + 1) : k;
+      });
+    if (keys.length === 0) return { removed };
+    try {
+      await utapi.deleteFiles(keys);
+      removed.push(...objectKeys.filter(Boolean));
+    } catch {
+      // best-effort; keep records so admin can retry
+    }
+    return { removed };
+  },
+};
+
 export const STORAGE_ADAPTERS: Record<string, StorageAdapter> = {
   s3: s3Adapter,
   supabase: supabaseAdapter,
   cloudinary: cloudinaryAdapter,
+  uploadthing: uploadthingAdapter,
 };
 
 export function resolveStorageAdapter(adapterKey?: string | null): StorageAdapter {

@@ -203,7 +203,20 @@ export async function upsertStorageConnection(input: {
   const existing = existingDocs.find((d) => d.connectionId === connectionId);
 
   let credentialsCipher = existing?.credentialsCipher ?? '';
-  if (values.accessKeyId?.trim() && values.secretAccessKey?.trim()) {
+  if (
+    input.provider === 'uploadthing' &&
+    values.uploadthingToken?.trim()
+  ) {
+    const token = values.uploadthingToken.trim();
+    const payload: StorageCredentials = {
+      accessKeyId: token,
+      secretAccessKey: token,
+    };
+    credentialsCipher = await sealSecret(
+      getMasterEncryptionKey(),
+      JSON.stringify(payload)
+    );
+  } else if (values.accessKeyId?.trim() && values.secretAccessKey?.trim()) {
     const payload: StorageCredentials = {
       accessKeyId: values.accessKeyId.trim(),
       secretAccessKey: values.secretAccessKey.trim(),

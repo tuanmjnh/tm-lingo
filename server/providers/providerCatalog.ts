@@ -189,6 +189,27 @@ function cloudinaryFields(): ProviderFieldDefinition[] {
   ];
 }
 
+function uploadthingFields(): ProviderFieldDefinition[] {
+  return [
+    {
+      key: 'uploadthingToken',
+      label: 'UploadThing Token',
+      type: 'password',
+      required: true,
+      secret: true,
+      helpText:
+        'Paste the UPLOADTHING_TOKEN from your UploadThing dashboard (Settings → API Keys).',
+    },
+    {
+      key: 'pathPrefix',
+      label: 'Path Prefix',
+      type: 'text',
+      defaultValue: 'media',
+      placeholder: 'media',
+    },
+  ];
+}
+
 const BUILTIN_STORAGE_DEFINITIONS: ProviderDefinitionView[] = [
   {
     key: 'cloudflare_r2',
@@ -240,10 +261,58 @@ const BUILTIN_STORAGE_DEFINITIONS: ProviderDefinitionView[] = [
     key: 's3_compatible',
     kind: 'storage',
     name: 'S3 Compatible / MinIO',
-    description: 'Any S3-compatible endpoint (MinIO, Backblaze B2, Storj…).',
+    description: 'Any S3-compatible endpoint (MinIO, Wasabi, IDrive e2, Ceph…).',
     adapter: 's3',
     fields: s3Fields('https://minio.example.com', 'us-east-1'),
     defaultValues: { region: 'us-east-1', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'backblaze_b2',
+    kind: 'storage',
+    name: 'Backblaze B2',
+    description:
+      'S3-compatible cloud storage with a 10 GB always-free tier and no card required at signup.',
+    adapter: 's3',
+    docsUrl: 'https://www.backblaze.com/docs/cloud-storage-s3-compatible-api',
+    fields: s3Fields('https://s3.<region>.backblazeb2.com', 'us-west-004'),
+    defaultValues: { region: 'us-west-004', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'filebase',
+    kind: 'storage',
+    name: 'Filebase',
+    description:
+      'S3-compatible storage with a 5 GB free tier, free egress and no card required at signup.',
+    adapter: 's3',
+    docsUrl: 'https://docs.filebase.com/',
+    fields: s3Fields('https://s3.filebase.com', 'us-east-1'),
+    defaultValues: { region: 'us-east-1', endpoint: 'https://s3.filebase.com', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'storj',
+    kind: 'storage',
+    name: 'Storj',
+    description:
+      'Decentralized S3-compatible storage. No card required; free tier is a 25 GB / 30-day trial.',
+    adapter: 's3',
+    docsUrl: 'https://docs.storj.io/dcs/api-reference/s3-compatible-gateway',
+    fields: s3Fields('https://gateway.storjshare.io', 'global'),
+    defaultValues: { region: 'global', endpoint: 'https://gateway.storjshare.io', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'uploadthing',
+    kind: 'storage',
+    name: 'UploadThing',
+    description:
+      'UploadThing file storage (free plan, public files). Paste the UPLOADTHING_TOKEN from your dashboard.',
+    adapter: 'uploadthing',
+    docsUrl: 'https://docs.uploadthing.com/',
+    fields: uploadthingFields(),
+    defaultValues: { pathPrefix: 'media' },
     builtIn: true,
   },
 ];
@@ -349,6 +418,7 @@ export async function getProviderDefinition(
 function defaultFieldsForAdapter(adapter: string, defaults: Record<string, string>) {
   if (adapter === 'supabase') return supabaseFields();
   if (adapter === 'cloudinary') return cloudinaryFields();
+  if (adapter === 'uploadthing') return uploadthingFields();
   if (adapter === 'openai_compatible' || adapter === 'google_ai') {
     return aiFields(defaults.baseUrl ?? '', false);
   }

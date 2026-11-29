@@ -79,7 +79,7 @@ export function StorageProvidersPanel({
   const [customKey, setCustomKey] = useState('');
   const [customName, setCustomName] = useState('');
   const [customAdapter, setCustomAdapter] = useState<
-    's3' | 'supabase' | 'cloudinary'
+    's3' | 'supabase' | 'cloudinary' | 'uploadthing'
   >('s3');
   const [customCloudName, setCustomCloudName] = useState('');
   const [customEndpoint, setCustomEndpoint] = useState('');
@@ -912,13 +912,16 @@ export function StorageProvidersPanel({
                       ? 'supabase'
                       : value === 'cloudinary'
                         ? 'cloudinary'
-                        : 's3'
+                        : value === 'uploadthing'
+                          ? 'uploadthing'
+                          : 's3'
                   )
                 }
               >
                 <option value="s3">S3-compatible</option>
                 <option value="supabase">Supabase Storage</option>
                 <option value="cloudinary">Cloudinary</option>
+                <option value="uploadthing">UploadThing</option>
               </Select>
             </label>
             {customAdapter === 'cloudinary' ? (
