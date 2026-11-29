@@ -4,17 +4,19 @@ import { jsonError, withStaffCapability } from '@/server/auth/guards';
 import { recordStaffAudit } from '@/server/auth/hubClient';
 import { listProviderDefinitions } from '@/server/providers/providerCatalog';
 import {
+  getQuickConnectValues,
   listStorageConnections,
   upsertStorageConnection,
 } from '@/server/providers/storageManager';
 
 const upsertStorageSchema = z.object({
   connectionId: z.string().max(80).optional(),
-  name: z.string().min(1).max(80),
+  name: z.string().min(1).max(80).optional(),
   provider: z.string().min(2).max(60),
-  values: z.record(z.string(), z.string().max(512)),
+  values: z.record(z.string(), z.string().max(512)).optional(),
   isDefault: z.boolean().optional(),
   enabled: z.boolean().optional(),
+  quick: z.boolean().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -47,14 +49,47 @@ export async function POST(request: NextRequest) {
       }
 
       try {
-        const connection = await upsertStorageConnection(parsed.data);
+        let payload = parsed.data;
+        if (payload.quick) {
+          const quickValues = getQuickConnectValues(payload.provider);
+          if (!quickValues) {
+            return jsonError(
+              'Quick connect is not available: missing environment variables for this provider.',
+              400
+            );
+          }
+          payload = {
+            ...payload,
+            name: payload.name ||
+              (payload.provider === 'supabase_storage'
+                ? 'Supabase Storage (env)'
+                : payload.provider === 'cloudinary'
+                  ? 'Cloudinary (env)'
+                  : payload.provider),
+            values: quickValues,
+          };
+        }
+        if (!payload.name) {
+          return jsonError('Connection name is required', 400);
+        }
+        if (!payload.values) {
+          return jsonError('Connection values are required', 400);
+        }
+        const connection = await upsertStorageConnection({
+          connectionId: payload.connectionId,
+          name: payload.name,
+          provider: payload.provider,
+          values: payload.values,
+          isDefault: payload.isDefault,
+          enabled: payload.enabled,
+        });
         await recordStaffAudit({
           action: 'provider.storage.upsert',
           modelName: 'storage_connections',
           docId: connection.connectionId,
           actorName: staff.displayName || staff.email || 'Admin',
           actorEmail: staff.email || undefined,
-          summary: `${parsed.data.connectionId ? 'Updated' : 'Created'} storage connection "${connection.name}" (${connection.provider})`,
+          summary: `${payload.quick ? 'Quick-connected' : payload.connectionId ? 'Updated' : 'Created'} storage connection "${connection.name}" (${connection.provider})`,
         });
         return NextResponse.json({ connection }, { status: 201 });
       } catch (err) {

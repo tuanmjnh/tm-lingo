@@ -16,6 +16,7 @@ import {
   Trash2,
   Wifi,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type {
   ProviderDefinitionView,
@@ -53,6 +54,10 @@ export function StorageProvidersPanel({
   const [connections, setConnections] = useState<StorageConnectionView[]>([]);
   const [definitions, setDefinitions] = useState<ProviderDefinitionView[]>([]);
   const [envFallback, setEnvFallback] = useState(false);
+  const [quickConnect, setQuickConnect] = useState<{
+    supabase_storage: boolean;
+    cloudinary: boolean;
+  }>({ supabase_storage: false, cloudinary: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -98,6 +103,7 @@ export function StorageProvidersPanel({
       setConnections(res.connections);
       setDefinitions(res.supportedProviders);
       setEnvFallback(res.envFallbackAvailable);
+      if (res.quickConnect) setQuickConnect(res.quickConnect);
       setValues((prev) => {
         if (Object.keys(prev).length > 0) return prev;
         return defaultsFor(
@@ -118,6 +124,32 @@ export function StorageProvidersPanel({
 
   const selectedDefinition = definitions.find((def) => def.key === providerKey);
   const customDefinitions = definitions.filter((def) => !def.builtIn && !def.archivedAt);
+
+  const handleQuickConnect = async (provider: string) => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiClient.saveStorageProvider({
+        name: '',
+        provider,
+        values: {},
+        quick: true,
+      });
+      setNotice(
+        isVi
+          ? `Đã kết nối nhanh "${res.connection.name}".`
+          : `Quick-connected "${res.connection.name}".`
+      );
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Quick connect failed'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openCreate = () => {
     const first = definitions.find((def) => def.key === 'cloudflare_r2') ?? definitions[0];
@@ -424,6 +456,28 @@ export function StorageProvidersPanel({
             <FolderPlus className="w-4 h-4" aria-hidden="true" />
             <span>{isVi ? 'Provider tùy biến' : 'Custom provider'}</span>
           </button>
+          {quickConnect.supabase_storage && (
+            <button
+              type="button"
+              onClick={() => void handleQuickConnect('supabase_storage')}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isVi ? 'Kết nối nhanh Supabase' : 'Quick connect Supabase'}</span>
+            </button>
+          )}
+          {quickConnect.cloudinary && (
+            <button
+              type="button"
+              onClick={() => void handleQuickConnect('cloudinary')}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isVi ? 'Kết nối nhanh Cloudinary' : 'Quick connect Cloudinary'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={openCreate}

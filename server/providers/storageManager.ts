@@ -131,6 +131,7 @@ export async function listStorageConnections(options?: {
   connections: StorageConnectionView[];
   envFallbackAvailable: boolean;
   envFallbackBucket: string | null;
+  quickConnect: { supabase_storage: boolean; cloudinary: boolean };
 }> {
   const includeArchived = Boolean(options?.includeArchived);
   const docs = (await listStoredDocs()).filter(
@@ -146,6 +147,16 @@ export async function listStorageConnections(options?: {
     connections,
     envFallbackAvailable: Boolean(envFallback),
     envFallbackBucket: envFallback?.bucket ?? null,
+    quickConnect: {
+      supabase_storage: Boolean(
+        env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+      ),
+      cloudinary: Boolean(
+        env.CLOUDINARY_CLOUD_NAME?.trim() &&
+          env.CLOUDINARY_API_KEY?.trim() &&
+          env.CLOUDINARY_API_SECRET?.trim()
+      ),
+    },
   };
 }
 
@@ -567,6 +578,37 @@ export async function testStorageConnection(connectionId: string): Promise<{
   }
 
   return { ok, message, testedAt: now };
+}
+
+export function getQuickConnectValues(provider: string): Record<string, string> | null {
+  if (provider === 'supabase_storage') {
+    const url = env.SUPABASE_URL?.trim() ?? '';
+    const key =
+      env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+    const bucket = env.SUPABASE_STORAGE_BUCKET?.trim() || 'assets';
+    if (!url || !key) return null;
+    return {
+      projectUrl: url,
+      region: 'us-east-1',
+      bucket,
+      accessKeyId: key,
+      secretAccessKey: key,
+      pathPrefix: 'media',
+    };
+  }
+  if (provider === 'cloudinary') {
+    const cloudName = env.CLOUDINARY_CLOUD_NAME?.trim() ?? '';
+    const apiKey = env.CLOUDINARY_API_KEY?.trim() ?? '';
+    const apiSecret = env.CLOUDINARY_API_SECRET?.trim() ?? '';
+    if (!cloudName || !apiKey || !apiSecret) return null;
+    return {
+      cloudName,
+      accessKeyId: apiKey,
+      secretAccessKey: apiSecret,
+      pathPrefix: 'media',
+    };
+  }
+  return null;
 }
 
 export async function getActiveStorageSummary(): Promise<{

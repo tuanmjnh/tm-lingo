@@ -56,6 +56,16 @@ const serverEnvSchema = z.object({
   OBJECT_STORAGE_SECRET_KEY: z.string().default(''),
   OBJECT_STORAGE_PUBLIC_BASE_URL: z.string().default(''),
 
+  // Supabase Storage (quick connect)
+  SUPABASE_URL: z.string().default(''),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
+  SUPABASE_STORAGE_BUCKET: z.string().default('assets'),
+
+  // Cloudinary (quick connect)
+  CLOUDINARY_CLOUD_NAME: z.string().default(''),
+  CLOUDINARY_API_KEY: z.string().default(''),
+  CLOUDINARY_API_SECRET: z.string().default(''),
+
   // Standard W3C Web Push (VAPID)
   VAPID_SUBJECT: z.string().default('mailto:admin@tm-lingo.local'),
   VAPID_PUBLIC_KEY: z.string().default(''),

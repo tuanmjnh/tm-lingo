@@ -582,6 +582,7 @@ export const apiClient = {
       connections: StorageConnectionView[];
       envFallbackAvailable: boolean;
       envFallbackBucket: string | null;
+      quickConnect: { supabase_storage: boolean; cloudinary: boolean };
       supportedProviders: ProviderDefinitionView[];
     }>(
       `/api/v1/admin/providers/storage${options?.includeArchived ? '?includeArchived=1' : ''}`
@@ -589,11 +590,12 @@ export const apiClient = {
 
   saveStorageProvider: (payload: {
     connectionId?: string;
-    name: string;
+    name?: string;
     provider: string;
-    values: Record<string, string>;
+    values?: Record<string, string>;
     isDefault?: boolean;
     enabled?: boolean;
+    quick?: boolean;
   }) =>
     apiFetch<{ connection: StorageConnectionView }>(
       '/api/v1/admin/providers/storage',
