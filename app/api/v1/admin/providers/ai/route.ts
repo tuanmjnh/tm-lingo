@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  jsonError,
-  withStaffCapability,
-} from '@/server/auth/guards';
+import { jsonError, withStaffCapability } from '@/server/auth/guards';
 import { recordStaffAudit } from '@/server/auth/hubClient';
+import { listProviderDefinitions } from '@/server/providers/providerCatalog';
 import {
-  getSupportedAIProviders,
   listAIConnections,
   upsertAIConnection,
 } from '@/server/providers/aiManager';
@@ -38,9 +35,10 @@ export async function GET(request: NextRequest) {
       const includeArchived =
         request.nextUrl.searchParams.get('includeArchived') === '1';
       const data = await listAIConnections({ includeArchived });
+      const supportedProviders = await listProviderDefinitions({ kind: 'ai' });
       return NextResponse.json({
         ...data,
-        supportedProviders: getSupportedAIProviders(),
+        supportedProviders,
       });
     }
   );
@@ -66,7 +64,7 @@ export async function POST(request: NextRequest) {
           docId: connection.connectionId,
           actorName: staff.displayName || staff.email || 'Admin',
           actorEmail: staff.email || undefined,
-          summary: `Saved AI provider ${connection.providerName} (${connection.connectionId})`,
+          summary: `${parsed.data.connectionId ? 'Updated' : 'Created'} AI provider ${connection.providerName} (${connection.connectionId})`,
         });
         return NextResponse.json({ connection }, { status: 201 });
       } catch (err) {

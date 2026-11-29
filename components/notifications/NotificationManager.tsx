@@ -27,6 +27,7 @@ import {
 import { PWAInstallButton } from '@/components/tm-ui/PWAInstallButton';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
+import { Select } from '@/components/tm-ui/Select';
 
 interface NotificationManagerProps {
   interfaceLocale: string;
@@ -443,49 +444,46 @@ export function NotificationManager({
                   <span className="text-xs font-semibold text-muted">
                     {isVi ? 'Chủ đề' : 'Category'}
                   </span>
-                  <select
+                  <Select
                     value={category}
-                    onChange={(e) =>
-                      setCategory(e.target.value as NotificationCategory)
+                    onChange={(value) =>
+                      setCategory(value as NotificationCategory)
                     }
-                    className="w-full field"
                   >
                     {ALL_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
                         {categoryLabels[cat]}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
 
                 <label className="block space-y-1.5">
                   <span className="text-xs font-semibold text-muted">
                     {isVi ? 'Ngôn ngữ' : 'Locale'}
                   </span>
-                  <select
+                  <Select
                     value={locale}
-                    onChange={(e) => setLocale(e.target.value)}
-                    className="w-full field"
+                    onChange={(value) => setLocale(value)}
                   >
                     <option value="vi">Tiếng Việt (vi)</option>
                     <option value="en">English (en)</option>
-                  </select>
+                  </Select>
                 </label>
 
                 <label className="block space-y-1.5">
                   <span className="text-xs font-semibold text-muted">
                     {isVi ? 'Trạng thái' : 'Status'}
                   </span>
-                  <select
+                  <Select
                     value={status}
-                    onChange={(e) =>
-                      setStatus(e.target.value as NotificationStatus)
+                    onChange={(value) =>
+                      setStatus(value as NotificationStatus)
                     }
-                    className="w-full field"
                   >
                     <option value="draft">{statusLabels.draft}</option>
                     <option value="scheduled">{statusLabels.scheduled}</option>
-                  </select>
+                  </Select>
                 </label>
               </div>
 
@@ -494,10 +492,9 @@ export function NotificationManager({
                   <span className="text-xs font-semibold text-muted">
                     {isVi ? 'Đích mở khi chạm' : 'Target view'}
                   </span>
-                  <select
+                  <Select
                     value={targetUrl}
-                    onChange={(e) => setTargetUrl(e.target.value)}
-                    className="w-full field"
+                    onChange={(value) => setTargetUrl(value)}
                   >
                     <option value="/">{isVi ? 'Bài học (Learn)' : 'Lesson Player'}</option>
                     <option value="/?tab=stories">
@@ -506,7 +503,7 @@ export function NotificationManager({
                     <option value="/?tab=parents">
                       {isVi ? 'Phụ huynh (Parents)' : 'Parent Controls'}
                     </option>
-                  </select>
+                  </Select>
                 </label>
 
                 {status === 'scheduled' && (

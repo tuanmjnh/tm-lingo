@@ -82,6 +82,7 @@ import {
 } from '@/lib/voicePreferences';
 import { AudiobookPlayer } from '@/components/story-reader/AudiobookPlayer';
 import { StorySourceDiscovery } from '@/components/story-reader/StorySourceDiscovery';
+import { Select } from '@/components/tm-ui/Select';
 
 interface StoryReaderProps {
   learner: LearnerProfile;
@@ -1337,15 +1338,16 @@ export function StoryReader({
                   </div>
 
                   {ageGroups.length > 0 && (
-                    <select
+                    <Select
+                      size="sm"
                       value={ageFilter}
-                      onChange={(e) => setAgeFilter(e.target.value)}
+                      onChange={(value) => setAgeFilter(value)}
                       aria-label={isVi ? 'Lọc theo nhóm tuổi' : 'Filter by age group'}
-                      className={`min-h-[36px] sm:min-h-[36px] rounded-xl border px-2.5 text-xs font-semibold ${
+                      className={
                         bedtimeMode
-                          ? 'border-stone-700 bg-stone-900 text-stone-200'
-                          : 'border-hairline glass text-muted'
-                      }`}
+                          ? '[--field-bg:#1c1917] [--field-bg-focus:#1c1917] [--hairline-strong:#44403c] [--app-fg:#F5EFE6]'
+                          : undefined
+                      }
                     >
                       <option value="all">
                         {isVi ? 'Mọi nhóm tuổi' : 'All ages'} ({stories.length})
@@ -1355,7 +1357,7 @@ export function StoryReader({
                           {isVi ? g.shortLabels.vi : g.shortLabels.en}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
 
                   <button
@@ -2230,10 +2232,16 @@ export function StoryReader({
               >
                 {messages.story.narrationLanguage}
               </span>
-              <select
+              <Select
+                size="sm"
                 value={effectiveNarrationLocale}
-                onChange={(e) => {
-                  const nextLocale = e.target.value;
+                className={
+                  bedtimeMode
+                    ? '[--field-bg:#1c1917] [--field-bg-focus:#1c1917] [--hairline-strong:#44403c] [--app-fg:#F5EFE6]'
+                    : undefined
+                }
+                onChange={(value) => {
+                  const nextLocale = value;
                   clearAutoTimer();
                   clearHighlightTimer();
                   stopSpeaking();
@@ -2242,18 +2250,13 @@ export function StoryReader({
                   setNarrationLocale(nextLocale);
                   void persistPosition(segmentIndex, nextLocale);
                 }}
-                className={`w-full min-h-[38px] rounded-xl border px-3 text-sm focus:outline-none focus:border-sky-500 ${
-                  bedtimeMode
-                    ? 'border-stone-700 bg-stone-900 text-[#F5EFE6]'
-                    : 'border-hairline glass text-strong'
-                }`}
               >
                 {story.availableLocales.map((loc) => (
                   <option key={loc} value={loc}>
                     {getLocaleLabel(loc)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <VoiceAccentControls
@@ -2665,10 +2668,10 @@ export function StoryReader({
                     >
                       {messages.story.narrationLanguage}
                     </span>
-                    <select
+                    <Select
                       value={effectiveNarrationLocale}
-                      onChange={(e) => {
-                        const nextLocale = e.target.value;
+                      onChange={(value) => {
+                        const nextLocale = value;
                         clearAutoTimer();
                         clearHighlightTimer();
                         stopSpeaking();
@@ -2677,18 +2680,13 @@ export function StoryReader({
                         setNarrationLocale(nextLocale);
                         void persistPosition(segmentIndex, nextLocale);
                       }}
-                      className={`w-full min-h-[38px] rounded-xl border px-3 text-sm ${
-                        bedtimeMode
-                          ? 'border-stone-700 bg-stone-900 text-[#F5EFE6]'
-                          : 'border-hairline glass text-strong'
-                      }`}
                     >
                       {story.availableLocales.map((loc) => (
                         <option key={loc} value={loc}>
                           {getLocaleLabel(loc)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
 
                   <VoiceAccentControls

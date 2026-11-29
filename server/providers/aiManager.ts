@@ -1,6 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import {
-  AI_PROVIDERS,
   createAIClient,
   createMongoAIConfigStore,
   openSecret,
@@ -26,6 +25,7 @@ import {
   getAgeGroupById,
 } from '../data/ageGroupRepository';
 import { getMongoDb } from '../db/mongo';
+import { listProviderDefinitions } from './providerCatalog';
 
 const OWNER_ID = 'tm-lingo-system';
 
@@ -107,7 +107,8 @@ async function getAiArchiveMap(): Promise<Map<string, string | null>> {
 
 function toPublicView(
   record: StoredAIConnection,
-  archivedAt?: string | null
+  archivedAt?: string | null,
+  providerNameOverride?: string
 ): AIProviderConnectionView {
   const models: AIProviderModelView[] = (record.models ?? []).map((m) => ({
     modelId: m.modelId,
@@ -120,7 +121,8 @@ function toPublicView(
   return {
     connectionId: record.connectionId,
     providerKey: record.providerKey,
-    providerName: providerDisplayName(record.providerKey),
+    providerName:
+      providerNameOverride || providerDisplayName(record.providerKey) || record.providerKey,
     baseUrl: record.baseUrl,
     hasKey: Boolean(record.apiKeyCipher && record.apiKeyCipher.length > 0),
     enabled: record.enabled !== false && !archivedAt,
@@ -130,17 +132,6 @@ function toPublicView(
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
-}
-
-export function getSupportedAIProviders() {
-  return AI_PROVIDERS.map((p) => ({
-    key: p.key,
-    name: p.name,
-    family: p.family,
-    defaultBaseUrl: p.defaultBaseUrl ?? '',
-    keyless: p.keyless,
-    docsUrl: p.docsUrl,
-  }));
 }
 
 export async function listAIConnections(options?: {
@@ -154,8 +145,16 @@ export async function listAIConnections(options?: {
   const store = await getStore();
   const stored = await store.listConnections();
   const archiveMap = await getAiArchiveMap();
+  const definitions = await listProviderDefinitions({ kind: 'ai', includeArchived: true });
+  const nameByKey = new Map(definitions.map((def) => [def.key, def.name]));
   const connections = stored
-    .map((rec) => toPublicView(rec, archiveMap.get(rec.connectionId) ?? null))
+    .map((rec) =>
+      toPublicView(
+        rec,
+        archiveMap.get(rec.connectionId) ?? null,
+        nameByKey.get(rec.providerKey)
+      )
+    )
     .filter((conn) => includeArchived || !conn.archivedAt);
   const envFallbackAvailable = Boolean(env.GEMINI_API_KEY.trim());
 
@@ -231,6 +230,36 @@ export async function upsertAIConnection(input: {
   });
 
   return toPublicView(saved);
+}
+
+export async function rotateAIConnectionKey(
+  connectionId: string,
+  apiKey: string
+): Promise<AIProviderConnectionView | null> {
+  const trimmed = apiKey.trim();
+  if (!trimmed) {
+    throw new Error('A new API key is required.');
+  }
+  const store = await getStore();
+  const target = (await store.listConnections()).find(
+    (c) => c.connectionId === connectionId
+  );
+  if (!target) return null;
+
+  const apiKeyCipher = await sealSecret(getMasterEncryptionKey(), trimmed);
+  const saved = await store.upsertConnection({
+    connectionId: target.connectionId,
+    providerKey: target.providerKey,
+    baseUrl: target.baseUrl,
+    apiKeyCipher,
+    apiKeyEnv: target.apiKeyEnv,
+    enabled: target.enabled,
+    models: target.models,
+  });
+  return toPublicView(
+    saved,
+    (await getAiArchiveMap()).get(connectionId) ?? null
+  );
 }
 
 export async function deleteAIConnection(

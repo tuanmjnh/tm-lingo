@@ -22,8 +22,22 @@ const ALLOWED_AUDIO_TYPES = new Set([
   'audio/mp4',
   'audio/x-m4a',
 ]);
+const ALLOWED_DOCUMENT_TYPES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
+  'text/markdown',
+  'text/csv',
+  'application/zip',
+]);
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 const memoryAssets: Map<string, MediaAssetRecord> = new Map();
 
 function sanitizeFilename(originalName: string): string {
@@ -40,9 +54,12 @@ function sanitizeFilename(originalName: string): string {
   return `${base || 'media'}-${Date.now().toString(36)}${ext || ''}`;
 }
 
-export function resolveMediaKind(mimeType: string): 'image' | 'audio' | null {
+export function resolveMediaKind(
+  mimeType: string
+): 'image' | 'audio' | 'document' | null {
   if (ALLOWED_IMAGE_TYPES.has(mimeType)) return 'image';
   if (ALLOWED_AUDIO_TYPES.has(mimeType)) return 'audio';
+  if (ALLOWED_DOCUMENT_TYPES.has(mimeType)) return 'document';
   return null;
 }
 
@@ -57,12 +74,17 @@ export async function uploadLearningMedia(input: {
   const kind = resolveMediaKind(input.mimeType);
   if (!kind) {
     throw new Error(
-      'Unsupported file format. Please upload PNG/JPEG/WEBP images or MP3/WAV/OGG/M4A audio.'
+      'Unsupported file format. Upload PNG/JPEG/WEBP/GIF images, MP3/WAV/OGG/M4A audio, or PDF/DOCX/XLSX/PPTX/TXT/CSV/MD/ZIP documents.'
     );
   }
 
-  if (input.fileBuffer.byteLength > MAX_UPLOAD_BYTES) {
-    throw new Error('File exceeds the 10MB maximum upload limit.');
+  const maxBytes = kind === 'document' ? MAX_DOCUMENT_BYTES : MAX_UPLOAD_BYTES;
+  if (input.fileBuffer.byteLength > maxBytes) {
+    throw new Error(
+      kind === 'document'
+        ? 'Document exceeds the 25MB maximum upload limit.'
+        : 'File exceeds the 10MB maximum upload limit.'
+    );
   }
 
   const safeFile = sanitizeFilename(input.originalName);

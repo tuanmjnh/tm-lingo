@@ -764,6 +764,20 @@ html.dark .border-accent-active {
   border-color: var(--accent-text-dark);
 }
 
+/* Selected / active card: accent-tinted border plus a soft inset ring so the
+   highlight reads equally well in light and dark. Tailwind's bare `ring-1`
+   uses currentColor, which becomes a bright halo on dark glass. */
+.surface-selected {
+  border-color: var(--accent-600);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--accent-600) 28%, transparent);
+}
+html.dark .surface-selected {
+  border-color: color-mix(in oklab, var(--accent-text-dark) 55%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--accent-text-dark) 30%, transparent);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

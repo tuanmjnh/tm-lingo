@@ -23,6 +23,7 @@ import type {
 } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
+import { Select } from '@/components/tm-ui/Select';
 
 interface AdminStorySourcesPanelProps {
   interfaceLocale: string;
@@ -514,12 +515,11 @@ export function AdminStorySourcesPanel({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
             <label className="md:col-span-4 space-y-1 text-xs font-semibold text-strong">
               <span>{isVi ? 'Loại kết nối nguồn *' : 'Source Connector Type *'}</span>
-              <select
+              <Select
                 value={formAdapter}
-                onChange={(e) =>
-                  setFormAdapter(e.target.value as StorySourceAdapterType)
+                onChange={(value) =>
+                  setFormAdapter(value as StorySourceAdapterType)
                 }
-                className="field"
               >
                 {(
                   Object.keys(ADAPTER_LABELS) as StorySourceAdapterType[]
@@ -528,7 +528,7 @@ export function AdminStorySourcesPanel({
                     {isVi ? ADAPTER_LABELS[key].vi : ADAPTER_LABELS[key].en}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <label className="md:col-span-5 space-y-1 text-xs font-semibold text-strong">
@@ -545,17 +545,16 @@ export function AdminStorySourcesPanel({
 
             <label className="md:col-span-2 space-y-1 text-xs font-semibold text-strong">
               <span>{isVi ? 'Ngôn ngữ chính' : 'Primary Language'}</span>
-              <select
+              <Select
                 value={formLocale}
-                onChange={(e) => setFormLocale(e.target.value)}
-                className="field"
+                onChange={(value) => setFormLocale(value)}
               >
                 <option value="vi">Tiếng Việt (vi)</option>
                 <option value="en">English (en)</option>
                 <option value="fr">Français (fr)</option>
                 <option value="es">Español (es)</option>
                 <option value="de">Deutsch (de)</option>
-              </select>
+              </Select>
             </label>
 
             <label className="md:col-span-1 space-y-1 text-xs font-semibold text-strong">

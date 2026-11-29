@@ -24,6 +24,7 @@ import type {
 import { apiClient } from '@/lib/apiClient';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { playSuccessChime } from '@/lib/audio/soundEffects';
+import { Select } from '@/components/tm-ui/Select';
 
 interface StorySourceDiscoveryProps {
   interfaceLocale: string;
@@ -265,11 +266,11 @@ export function StorySourceDiscovery({
             />
           </div>
 
-          <select
+          <Select
+            className="md:col-span-3"
             value={selectedSourceId}
-            onChange={(e) => setSelectedSourceId(e.target.value)}
+            onChange={(value) => setSelectedSourceId(value)}
             aria-label={isVi ? 'Chọn nguồn truyện' : 'Filter by story source'}
-            className={`md:col-span-3 min-h-[36px] rounded-xl border px-3 text-xs font-medium ${inputStyle}`}
           >
             <option value="all">
               {isVi
@@ -281,13 +282,13 @@ export function StorySourceDiscovery({
                 {isVi ? src.name.vi : src.name.en}
               </option>
             ))}
-          </select>
+          </Select>
 
-          <select
+          <Select
+            className="md:col-span-2"
             value={selectedAgeBand}
-            onChange={(e) => setSelectedAgeBand(e.target.value)}
+            onChange={(value) => setSelectedAgeBand(value)}
             aria-label={isVi ? 'Lọc theo nhóm tuổi' : 'Filter by age group'}
-            className={`md:col-span-2 min-h-[36px] rounded-xl border px-3 text-xs font-medium ${inputStyle}`}
           >
             <option value="all">{isVi ? 'Mọi lứa tuổi' : 'All ages'}</option>
             {ageGroups.map((g) => (
@@ -295,21 +296,21 @@ export function StorySourceDiscovery({
                 {isVi ? g.shortLabels.vi : g.shortLabels.en}
               </option>
             ))}
-          </select>
+          </Select>
 
           <div className="md:col-span-2 flex gap-2">
-            <select
+            <Select
+              className="flex-1"
               value={selectedLocale}
-              onChange={(e) => setSelectedLocale(e.target.value)}
+              onChange={(value) => setSelectedLocale(value)}
               aria-label={isVi ? 'Lọc theo ngôn ngữ' : 'Filter by language'}
-              className={`flex-1 min-h-[36px] rounded-xl border px-2.5 text-xs font-medium ${inputStyle}`}
             >
               <option value="all">{isVi ? 'Mọi ngôn ngữ' : 'Any language'}</option>
               <option value="vi">Tiếng Việt</option>
               <option value="en">English</option>
               <option value="fr">Français</option>
               <option value="es">Español</option>
-            </select>
+            </Select>
             <button
               type="submit"
               className="px-3.5 min-h-[36px] rounded-xl btn-accent text-xs font-semibold cursor-pointer shrink-0"

@@ -15,6 +15,7 @@ import type {
   SafetyReviewResult,
 } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
+import { Select } from '@/components/tm-ui/Select';
 
 interface SafetyReviewModalProps {
   isVi: boolean;
@@ -354,37 +355,35 @@ export function AdaptLocaleModal({
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Ngôn ngữ nguồn' : 'Source locale'}
               </span>
-              <select
+              <Select size="sm"
                 value={sourceLocale}
-                onChange={(e) => setSourceLocale(e.target.value)}
-                className="field field-sm"
+                onChange={(value) => setSourceLocale(value)}
               >
                 {existingLocales.map((loc) => (
                   <option key={loc} value={loc}>
                     {loc.toUpperCase()}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Ngôn ngữ đích' : 'Target language'}
               </span>
-              <select
+              <Select
                 value={targetLocale}
-                onChange={(e) => {
-                  setTargetLocale(e.target.value);
+                onChange={(value) => {
+                  setTargetLocale(value);
                   setCustomLocale('');
                 }}
-                className="w-full control-h-sm rounded-xl border border-hairline glass-strong px-3 text-sm"
               >
                 {languages.map((lang) => (
                   <option key={lang.locale} value={lang.locale}>
                     {lang.nativeName} ({lang.locale})
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
 

@@ -1,0 +1,473 @@
+import { AI_PROVIDERS } from '@tuanmjnh/tm-ai-client';
+import type {
+  ProviderDefinitionView,
+  ProviderFieldDefinition,
+  ProviderKind,
+} from '../../packages/contracts/types';
+import { getMongoCollection } from '../db/mongo';
+
+/**
+ * Provider catalog: the tm-hub `provider_definitions` pattern ported to Mongo.
+ * Built-in definitions live in code; admins can add their own (stored in the
+ * `provider_definitions` collection) and the admin UI renders the connection
+ * form from `fields[]` instead of hard-coded inputs.
+ */
+
+const COLLECTION = 'provider_definitions';
+
+interface StoredProviderDefinitionDoc {
+  key: string;
+  kind: ProviderKind;
+  name: string;
+  adapter: string;
+  description?: string;
+  docsUrl?: string;
+  fields: ProviderFieldDefinition[];
+  defaultValues?: Record<string, string>;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const memoryDefinitions: Map<string, StoredProviderDefinitionDoc> = new Map();
+
+const SECRET_FIELD_KEYS = new Set(['accessKeyId', 'secretAccessKey', 'apiKey']);
+
+export function isSecretProviderField(field: ProviderFieldDefinition): boolean {
+  return Boolean(field.secret) || SECRET_FIELD_KEYS.has(field.key);
+}
+
+function s3Fields(endpointPlaceholder: string, regionDefault: string): ProviderFieldDefinition[] {
+  return [
+    {
+      key: 'endpoint',
+      label: 'Endpoint URL',
+      type: 'url',
+      required: true,
+      placeholder: endpointPlaceholder,
+    },
+    {
+      key: 'region',
+      label: 'Region',
+      type: 'text',
+      defaultValue: regionDefault,
+      placeholder: regionDefault,
+    },
+    {
+      key: 'bucket',
+      label: 'Bucket',
+      type: 'text',
+      required: true,
+      placeholder: 'tm-lingo-media',
+    },
+    {
+      key: 'publicBaseUrl',
+      label: 'Public CDN URL',
+      type: 'url',
+      placeholder: 'https://media.tm-lingo.app',
+      helpText: 'Base URL used to build public media links. Defaults to endpoint/bucket.',
+    },
+    {
+      key: 'pathPrefix',
+      label: 'Path Prefix',
+      type: 'text',
+      defaultValue: 'media',
+      placeholder: 'media',
+    },
+    {
+      key: 'accessKeyId',
+      label: 'Access Key ID',
+      type: 'text',
+      required: true,
+      secret: true,
+    },
+    {
+      key: 'secretAccessKey',
+      label: 'Secret Access Key',
+      type: 'password',
+      required: true,
+      secret: true,
+    },
+  ];
+}
+
+function supabaseFields(): ProviderFieldDefinition[] {
+  return [
+    {
+      key: 'projectUrl',
+      label: 'Project URL',
+      type: 'url',
+      required: true,
+      placeholder: 'https://<project-ref>.supabase.co',
+      helpText:
+        'Endpoint becomes <Project URL>/storage/v1/s3. Create S3 access keys in Supabase → Storage → S3 access keys.',
+    },
+    {
+      key: 'region',
+      label: 'Region',
+      type: 'text',
+      defaultValue: 'us-east-1',
+      placeholder: 'us-east-1',
+    },
+    {
+      key: 'bucket',
+      label: 'Bucket',
+      type: 'text',
+      required: true,
+      placeholder: 'media',
+    },
+    {
+      key: 'publicBaseUrl',
+      label: 'Public Base URL',
+      type: 'url',
+      placeholder: 'https://<project-ref>.supabase.co/storage/v1/object/public',
+      helpText: 'Used for public object links when the bucket is public.',
+    },
+    {
+      key: 'pathPrefix',
+      label: 'Path Prefix',
+      type: 'text',
+      defaultValue: 'media',
+      placeholder: 'media',
+    },
+    {
+      key: 'accessKeyId',
+      label: 'S3 Access Key ID',
+      type: 'text',
+      required: true,
+      secret: true,
+    },
+    {
+      key: 'secretAccessKey',
+      label: 'S3 Secret Access Key',
+      type: 'password',
+      required: true,
+      secret: true,
+    },
+  ];
+}
+
+function cloudinaryFields(): ProviderFieldDefinition[] {
+  return [
+    {
+      key: 'cloudName',
+      label: 'Cloud Name',
+      type: 'text',
+      required: true,
+      placeholder: 'my-cloud-name',
+      helpText: 'Cloudinary Dashboard → Product Environment → Cloud name.',
+    },
+    {
+      key: 'pathPrefix',
+      label: 'Path Prefix',
+      type: 'text',
+      defaultValue: 'media',
+      placeholder: 'media',
+      helpText: 'Becomes the folder (public_id prefix) of uploaded assets.',
+    },
+    {
+      key: 'publicBaseUrl',
+      label: 'Public Base URL',
+      type: 'url',
+      placeholder: 'https://res.cloudinary.com/<cloud-name>',
+      helpText: 'Optional: Cloudinary returns a secure_url on every upload.',
+    },
+    {
+      key: 'accessKeyId',
+      label: 'API Key',
+      type: 'text',
+      required: true,
+      secret: true,
+    },
+    {
+      key: 'secretAccessKey',
+      label: 'API Secret',
+      type: 'password',
+      required: true,
+      secret: true,
+    },
+  ];
+}
+
+const BUILTIN_STORAGE_DEFINITIONS: ProviderDefinitionView[] = [
+  {
+    key: 'cloudflare_r2',
+    kind: 'storage',
+    name: 'Cloudflare R2',
+    description: 'S3-compatible object storage with zero egress fees.',
+    adapter: 's3',
+    docsUrl: 'https://developers.cloudflare.com/r2/',
+    fields: s3Fields('https://<account-id>.r2.cloudflarestorage.com', 'auto'),
+    defaultValues: { region: 'auto', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'aws_s3',
+    kind: 'storage',
+    name: 'AWS S3',
+    description: 'Amazon Simple Storage Service bucket.',
+    adapter: 's3',
+    docsUrl: 'https://docs.aws.amazon.com/s3/',
+    fields: s3Fields('https://s3.<region>.amazonaws.com', 'us-east-1'),
+    defaultValues: { region: 'us-east-1', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'supabase_storage',
+    kind: 'storage',
+    name: 'Supabase Storage',
+    description:
+      'Supabase Storage bucket over its S3-compatible endpoint, managed next to your Supabase project.',
+    adapter: 'supabase',
+    docsUrl: 'https://supabase.com/docs/guides/storage/s3/authentication',
+    fields: supabaseFields(),
+    defaultValues: { region: 'us-east-1', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'cloudinary',
+    kind: 'storage',
+    name: 'Cloudinary',
+    description:
+      'Media CDN + transformations for images, audio and raw documents (upload/destroy via Cloudinary API).',
+    adapter: 'cloudinary',
+    docsUrl: 'https://cloudinary.com/documentation/upload_images',
+    fields: cloudinaryFields(),
+    defaultValues: { pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 's3_compatible',
+    kind: 'storage',
+    name: 'S3 Compatible / MinIO',
+    description: 'Any S3-compatible endpoint (MinIO, Backblaze B2, Storj…).',
+    adapter: 's3',
+    fields: s3Fields('https://minio.example.com', 'us-east-1'),
+    defaultValues: { region: 'us-east-1', pathPrefix: 'media' },
+    builtIn: true,
+  },
+];
+
+function aiFields(defaultBaseUrl: string, keyless: boolean): ProviderFieldDefinition[] {
+  return [
+    {
+      key: 'baseUrl',
+      label: 'Base URL',
+      type: 'url',
+      defaultValue: defaultBaseUrl,
+      placeholder: defaultBaseUrl || 'https://api.example.com/v1',
+    },
+    {
+      key: 'apiKey',
+      label: 'API Key',
+      type: 'password',
+      required: !keyless,
+      secret: true,
+      helpText: keyless ? 'Optional: this provider can run without a key.' : undefined,
+    },
+  ];
+}
+
+const BUILTIN_AI_DEFINITIONS: ProviderDefinitionView[] = AI_PROVIDERS.map((provider) => ({
+  key: provider.key,
+  kind: 'ai',
+  name: provider.name,
+  description: provider.family,
+  adapter:
+    provider.key === 'google_ai' || provider.key === 'google' || provider.key === 'gemini'
+      ? 'google_ai'
+      : 'openai_compatible',
+  docsUrl: provider.docsUrl ?? undefined,
+  fields: aiFields(provider.defaultBaseUrl ?? '', Boolean(provider.keyless)),
+  defaultValues: { baseUrl: provider.defaultBaseUrl ?? '' },
+  builtIn: true,
+}));
+
+const BUILTIN_DEFINITIONS: ProviderDefinitionView[] = [
+  ...BUILTIN_STORAGE_DEFINITIONS,
+  ...BUILTIN_AI_DEFINITIONS,
+];
+
+function builtinFor(kind: ProviderKind): ProviderDefinitionView[] {
+  return BUILTIN_DEFINITIONS.filter((def) => def.kind === kind);
+}
+
+function toView(doc: StoredProviderDefinitionDoc): ProviderDefinitionView {
+  return {
+    key: doc.key,
+    kind: doc.kind,
+    name: doc.name,
+    description: doc.description,
+    adapter: doc.adapter,
+    docsUrl: doc.docsUrl,
+    fields: doc.fields,
+    defaultValues: doc.defaultValues ?? {},
+    builtIn: false,
+    archivedAt: doc.archivedAt ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+async function listStoredDocs(): Promise<StoredProviderDefinitionDoc[]> {
+  const col = await getMongoCollection<StoredProviderDefinitionDoc>(COLLECTION);
+  if (col) {
+    return col.find({}, { projection: { _id: 0 } }).sort({ kind: 1, key: 1 }).toArray();
+  }
+  return Array.from(memoryDefinitions.values()).sort((a, b) =>
+    `${a.kind}:${a.key}`.localeCompare(`${b.kind}:${b.key}`)
+  );
+}
+
+export async function listProviderDefinitions(options?: {
+  kind?: ProviderKind;
+  includeArchived?: boolean;
+}): Promise<ProviderDefinitionView[]> {
+  const kind = options?.kind;
+  const includeArchived = Boolean(options?.includeArchived);
+  const stored = (await listStoredDocs())
+    .filter((doc) => (kind ? doc.kind === kind : true))
+    .filter((doc) => includeArchived || !doc.archivedAt)
+    .map(toView);
+  const builtIn = kind ? builtinFor(kind) : BUILTIN_DEFINITIONS;
+  return [...builtIn, ...stored];
+}
+
+export async function getProviderDefinition(
+  kind: ProviderKind,
+  key: string
+): Promise<ProviderDefinitionView | null> {
+  const normalized = key.trim();
+  const builtIn = builtinFor(kind).find((def) => def.key === normalized);
+  if (builtIn) return builtIn;
+  const stored = (await listStoredDocs()).find(
+    (doc) => doc.kind === kind && doc.key === normalized && !doc.archivedAt
+  );
+  return stored ? toView(stored) : null;
+}
+
+function defaultFieldsForAdapter(adapter: string, defaults: Record<string, string>) {
+  if (adapter === 'supabase') return supabaseFields();
+  if (adapter === 'cloudinary') return cloudinaryFields();
+  if (adapter === 'openai_compatible' || adapter === 'google_ai') {
+    return aiFields(defaults.baseUrl ?? '', false);
+  }
+  return s3Fields(defaults.endpoint ?? '', defaults.region ?? 'us-east-1');
+}
+
+export async function upsertProviderDefinition(input: {
+  key: string;
+  kind: ProviderKind;
+  name: string;
+  adapter: string;
+  description?: string;
+  docsUrl?: string;
+  fields?: ProviderFieldDefinition[];
+  defaultValues?: Record<string, string>;
+}): Promise<ProviderDefinitionView> {
+  const key = input.key.trim().toLowerCase();
+  if (!/^[a-z0-9_]{2,40}$/.test(key)) {
+    throw new Error('Provider key must be 2-40 lowercase letters, digits or underscores.');
+  }
+  if (BUILTIN_DEFINITIONS.some((def) => def.kind === input.kind && def.key === key)) {
+    throw new Error(`"${key}" is a built-in provider and cannot be overridden.`);
+  }
+
+  const col = await getMongoCollection<StoredProviderDefinitionDoc>(COLLECTION);
+  const existing = (await listStoredDocs()).find(
+    (doc) => doc.kind === input.kind && doc.key === key
+  );
+  const defaultValues = input.defaultValues ?? existing?.defaultValues ?? {};
+  const fields =
+    input.fields && input.fields.length > 0
+      ? input.fields
+      : existing?.fields.length
+        ? existing.fields
+        : defaultFieldsForAdapter(input.adapter, defaultValues);
+
+  const now = new Date().toISOString();
+  const doc: StoredProviderDefinitionDoc = {
+    key,
+    kind: input.kind,
+    name: input.name.trim() || key,
+    adapter: input.adapter,
+    description: input.description?.trim() || existing?.description,
+    docsUrl: input.docsUrl?.trim() || existing?.docsUrl,
+    fields,
+    defaultValues,
+    archivedAt: existing?.archivedAt ?? null,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+
+  memoryDefinitions.set(`${doc.kind}:${doc.key}`, doc);
+  if (col) {
+    await col.updateOne(
+      { kind: doc.kind, key: doc.key },
+      { $set: doc },
+      { upsert: true }
+    );
+  }
+  return toView(doc);
+}
+
+export async function deleteProviderDefinition(
+  kind: ProviderKind,
+  key: string,
+  mode: 'soft' | 'hard' = 'soft'
+): Promise<{ ok: boolean; mode: 'soft' | 'hard' }> {
+  if (BUILTIN_DEFINITIONS.some((def) => def.kind === kind && def.key === key)) {
+    throw new Error('Built-in providers cannot be deleted.');
+  }
+
+  const col = await getMongoCollection<StoredProviderDefinitionDoc>(COLLECTION);
+  const mapKey = `${kind}:${key}`;
+  const existing = (await listStoredDocs()).find(
+    (doc) => doc.kind === kind && doc.key === key
+  );
+  if (!existing) return { ok: false, mode };
+
+  if (kind === 'storage') {
+    const connections = await getMongoCollection<{ connectionId: string }>(
+      'storage_connections'
+    );
+    const inUse = connections
+      ? await connections.countDocuments({ provider: key })
+      : 0;
+    if (inUse > 0) {
+      throw new Error(
+        `Provider "${key}" is still used by ${inUse} connection(s). Archive or delete them first.`
+      );
+    }
+  }
+
+  if (mode === 'hard') {
+    const localDeleted = memoryDefinitions.delete(mapKey);
+    if (col) {
+      const res = await col.deleteOne({ kind, key });
+      return { ok: res.deletedCount > 0 || localDeleted, mode };
+    }
+    return { ok: localDeleted, mode };
+  }
+
+  const now = new Date().toISOString();
+  memoryDefinitions.set(mapKey, { ...existing, archivedAt: now, updatedAt: now });
+  if (col) {
+    await col.updateOne({ kind, key }, { $set: { archivedAt: now, updatedAt: now } });
+  }
+  return { ok: true, mode };
+}
+
+/** Non-secret field values only; used for editing and for the public view. */
+export function pickPublicSettings(
+  fields: ProviderFieldDefinition[],
+  values: Record<string, string>
+): Record<string, string> {
+  const settings: Record<string, string> = {};
+  for (const field of fields) {
+    if (isSecretProviderField(field)) continue;
+    const value = values[field.key]?.trim();
+    if (value) settings[field.key] = value;
+  }
+  return settings;
+}

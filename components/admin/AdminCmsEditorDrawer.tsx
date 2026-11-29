@@ -28,6 +28,7 @@ import { apiClient } from '@/lib/apiClient';
 import { ASSET_REGISTRY } from '@/lib/assetRegistry';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { speakText, stopSpeaking } from '@/lib/audio/speechPlayer';
+import { Select } from '@/components/tm-ui/Select';
 
 const BUILTIN_ASSET_KEYS = Object.keys(ASSET_REGISTRY);
 
@@ -247,10 +248,9 @@ export function PackageEditorModal({
             </h2>
           </div>
           <div className="flex items-center gap-2">
-            <select
+            <Select size="sm"
               value={editLocale}
-              onChange={(e) => setEditLocale(e.target.value)}
-              className="rounded-lg border border-hairline glass-strong px-2.5 py-1.5 text-xs font-semibold text-strong"
+              onChange={(value) => setEditLocale(value)}
               aria-label="Edit locale"
             >
               {locales.map((loc) => (
@@ -258,19 +258,18 @@ export function PackageEditorModal({
                   Locale: {loc.toUpperCase()}
                 </option>
               ))}
-            </select>
-            <select
+            </Select>
+            <Select size="sm"
               value={ttsVoice}
-              onChange={(e) =>
-                setTtsVoice(e.target.value as 'Kore' | 'Puck' | 'Zephyr')
+              onChange={(value) =>
+                setTtsVoice(value as 'Kore' | 'Puck' | 'Zephyr')
               }
-              className="rounded-lg border border-hairline glass-strong px-2.5 py-1.5 text-xs font-semibold text-strong"
               aria-label={isVi ? 'Giọng đọc AI' : 'AI voice'}
             >
               <option value="Kore">{isVi ? 'Giọng Kore (Ấm áp)' : 'Voice: Kore (Warm)'}</option>
               <option value="Puck">{isVi ? 'Giọng Puck (Vui tươi)' : 'Voice: Puck (Cheerful)'}</option>
               <option value="Zephyr">{isVi ? 'Giọng Zephyr (Dịu dàng)' : 'Voice: Zephyr (Gentle)'}</option>
-            </select>
+            </Select>
             <button
               type="button"
               onClick={() => {
@@ -366,12 +365,11 @@ export function PackageEditorModal({
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Mức độ học tập' : 'Learning Level'}
               </span>
-              <select
+              <Select
                 value={learningLevel}
-                onChange={(e) =>
-                  setLearningLevel(e.target.value as LearningLevel)
+                onChange={(value) =>
+                  setLearningLevel(value as LearningLevel)
                 }
-                className="field"
               >
                 <option value="starter">Starter (Pre-A1)</option>
                 <option value="foundation">Foundation (A1)</option>
@@ -379,7 +377,7 @@ export function PackageEditorModal({
                 <option value="intermediate">Intermediate (A2–B1)</option>
                 <option value="upper_intermediate">Upper-Int (B1–B2)</option>
                 <option value="advanced">Advanced (B2+)</option>
-              </select>
+              </Select>
             </label>
           </div>
 
@@ -462,22 +460,21 @@ export function PackageEditorModal({
                           className="w-full h-full object-contain"
                         />
                       </div>
-                      <select
+                      <Select
                         value={
                           BUILTIN_ASSET_KEYS.includes(concept.assetRef) ||
                           imageAssets.some((a) => a.publicUrl === concept.assetRef)
                             ? concept.assetRef
                             : ''
                         }
-                        onChange={(e) => {
-                          if (!e.target.value) return;
+                        onChange={(value) => {
+                          if (!value) return;
                           setConcepts((prev) =>
                             prev.map((c, i) =>
-                              i === idx ? { ...c, assetRef: e.target.value } : c
+                              i === idx ? { ...c, assetRef: value } : c
                             )
                           );
                         }}
-                        className="field"
                       >
                         <option value="">
                           {isVi ? '-- Chọn ảnh minh họa --' : '-- Pick image --'}
@@ -498,7 +495,7 @@ export function PackageEditorModal({
                             ))}
                           </optgroup>
                         )}
-                      </select>
+                      </Select>
                     </div>
 
                     <div className="md:col-span-9 space-y-3">
@@ -585,16 +582,15 @@ export function PackageEditorModal({
                           className="flex-1 min-w-[180px] control-h-sm rounded-lg border border-hairline glass-strong px-2.5 text-xs font-mono"
                         />
                         {audioAssets.length > 0 && (
-                          <select
+                          <Select size="sm"
                             value=""
-                            onChange={(e) => {
-                              if (e.target.value) {
+                            onChange={(value) => {
+                              if (value) {
                                 updateConceptLoc(idx, editLocale, {
-                                  audioUrl: e.target.value,
+                                  audioUrl: value,
                                 });
                               }
                             }}
-                            className="control-h-sm rounded-lg border border-hairline glass-strong px-2 text-xs text-strong"
                           >
                             <option value="">
                               {isVi ? 'Chọn audio sẵn...' : 'Pick audio...'}
@@ -604,7 +600,7 @@ export function PackageEditorModal({
                                 {a.title}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         )}
                         <button
                           type="button"
@@ -880,28 +876,26 @@ export function StoryEditorModal({
             </h2>
           </div>
           <div className="flex items-center gap-2">
-            <select
+            <Select size="sm"
               value={editLocale}
-              onChange={(e) => setEditLocale(e.target.value)}
-              className="rounded-lg border border-hairline glass-strong px-2.5 py-1.5 text-xs font-semibold text-strong"
+              onChange={(value) => setEditLocale(value)}
             >
               {locales.map((loc) => (
                 <option key={loc} value={loc}>
                   Locale: {loc.toUpperCase()}
                 </option>
               ))}
-            </select>
-            <select
+            </Select>
+            <Select size="sm"
               value={ttsVoice}
-              onChange={(e) =>
-                setTtsVoice(e.target.value as 'Kore' | 'Puck' | 'Zephyr')
+              onChange={(value) =>
+                setTtsVoice(value as 'Kore' | 'Puck' | 'Zephyr')
               }
-              className="rounded-lg border border-hairline glass-strong px-2.5 py-1.5 text-xs font-semibold text-strong"
             >
               <option value="Zephyr">{isVi ? 'Giọng Zephyr (Dịu dàng)' : 'Voice: Zephyr (Gentle)'}</option>
               <option value="Kore">{isVi ? 'Giọng Kore (Ấm áp)' : 'Voice: Kore (Warm)'}</option>
               <option value="Puck">{isVi ? 'Giọng Puck (Vui tươi)' : 'Voice: Puck (Cheerful)'}</option>
-            </select>
+            </Select>
             <button
               type="button"
               onClick={() => {
@@ -995,10 +989,9 @@ export function StoryEditorModal({
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Ảnh bìa' : 'Cover asset'}
               </span>
-              <select
+              <Select size="sm"
                 value={coverAssetRef}
-                onChange={(e) => setCoverAssetRef(e.target.value)}
-                className="field field-sm"
+                onChange={(value) => setCoverAssetRef(value)}
               >
                 {BUILTIN_ASSET_KEYS.map((key) => (
                   <option key={key} value={key}>
@@ -1010,7 +1003,7 @@ export function StoryEditorModal({
                     {a.title}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
 
@@ -1086,16 +1079,15 @@ export function StoryEditorModal({
                           className="w-full h-full object-contain"
                         />
                       </div>
-                      <select
+                      <Select
                         value={seg.assetRef}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           setSegments((prev) =>
                             prev.map((s, i) =>
-                              i === idx ? { ...s, assetRef: e.target.value } : s
+                              i === idx ? { ...s, assetRef: value } : s
                             )
                           )
                         }
-                        className="field"
                       >
                         {BUILTIN_ASSET_KEYS.map((key) => (
                           <option key={key} value={key}>
@@ -1107,7 +1099,7 @@ export function StoryEditorModal({
                             {a.title}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
 
                     <div className="md:col-span-9 space-y-3">
@@ -1192,10 +1184,10 @@ export function StoryEditorModal({
                           className="flex-1 min-w-[180px] control-h-sm rounded-lg border border-hairline glass-strong px-2.5 text-xs font-mono"
                         />
                         {audioAssets.length > 0 && (
-                          <select
+                          <Select size="sm"
                             value=""
-                            onChange={(e) => {
-                              if (!e.target.value) return;
+                            onChange={(value) => {
+                              if (!value) return;
                               setSegments((prev) =>
                                 prev.map((s, i) =>
                                   i === idx
@@ -1203,14 +1195,13 @@ export function StoryEditorModal({
                                         ...s,
                                         audioUrlByLocale: {
                                           ...(s.audioUrlByLocale ?? {}),
-                                          [editLocale]: e.target.value,
+                                          [editLocale]: value,
                                         },
                                       }
                                     : s
                                 )
                               );
                             }}
-                            className="control-h-sm rounded-lg border border-hairline glass-strong px-2 text-xs text-strong"
                           >
                             <option value="">
                               {isVi ? 'Chọn audio sẵn...' : 'Pick audio...'}
@@ -1220,7 +1211,7 @@ export function StoryEditorModal({
                                 {a.title}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         )}
                         <button
                           type="button"
@@ -1402,17 +1393,16 @@ export function DraftPreviewModal({
               <Languages className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{isVi ? 'Song ngữ' : 'Bilingual'}</span>
             </button>
-            <select
+            <Select size="sm"
               value={previewLocale}
-              onChange={(e) => setPreviewLocale(e.target.value)}
-              className="rounded-lg border border-hairline glass-strong px-2.5 py-1.5 text-xs font-semibold"
+              onChange={(value) => setPreviewLocale(value)}
             >
               {Array.from(new Set([...locales, 'en', 'vi'])).map((loc) => (
                 <option key={loc} value={loc}>
                   {loc.toUpperCase()}
                 </option>
               ))}
-            </select>
+            </Select>
             <button
               type="button"
               onClick={() => {

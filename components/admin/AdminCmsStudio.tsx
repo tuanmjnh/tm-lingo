@@ -29,6 +29,8 @@ import type {
   StoryBook,
 } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
+import { AiModelSelector } from '@/components/admin/providers/AiModelSelector';
+import type { AiModelSelection } from '@/components/admin/providers/AiModelSelector';
 import {
   DraftPreviewModal,
   PackageEditorModal,
@@ -37,6 +39,7 @@ import {
 import { AdaptLocaleModal, SafetyReviewModal } from '@/components/admin/CmsAiToolsModal';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { SnapshotHistoryModal } from '@/components/admin/SnapshotHistoryModal';
+import { Select } from '@/components/tm-ui/Select';
 
 interface AdminCmsStudioProps {
   interfaceLocale: string;
@@ -108,6 +111,7 @@ export function AdminCmsStudio({
     AIProviderConnectionView[]
   >([]);
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
+  const [selectedAiModel, setSelectedAiModel] = useState<AiModelSelection | null>(null);
   const [genKind, setGenKind] = useState<'package' | 'story'>('package');
   const [genTopic, setGenTopic] = useState('');
   const [genAgeBand, setGenAgeBand] = useState('3-5');
@@ -174,7 +178,9 @@ export function AdminCmsStudio({
         ageBand: genAgeBand,
         learningLocale: genLearningLocale,
         explanationLocale: genExplanationLocale,
-        connectionId: selectedConnectionId || undefined,
+        connectionId:
+          selectedAiModel?.connectionId || selectedConnectionId || undefined,
+        modelOverride: selectedAiModel?.modelId,
       });
       setGenTopic('');
       setNotice(
@@ -521,23 +527,6 @@ export function AdminCmsStudio({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {aiConnections.length > 0 && (
-              <select
-                value={selectedConnectionId}
-                onChange={(e) => setSelectedConnectionId(e.target.value)}
-                aria-label="AI Provider Connection"
-                className="control-h rounded-xl border border-hairline glass-strong px-3 text-xs font-semibold text-strong"
-              >
-                <option value="">
-                  {isVi ? 'AI mặc định (Auto)' : 'Default AI (Auto)'}
-                </option>
-                {aiConnections.map((conn) => (
-                  <option key={conn.connectionId} value={conn.connectionId}>
-                    {conn.providerName} · {conn.connectionId}
-                  </option>
-                ))}
-              </select>
-            )}
             <button
               type="button"
               onClick={() => setShowManualForm((v) => !v)}
@@ -557,6 +546,21 @@ export function AdminCmsStudio({
           </div>
         </div>
 
+        {aiConnections.length > 0 && (
+          <AiModelSelector
+            interfaceLocale={interfaceLocale}
+            allowAuto
+            value={selectedAiModel}
+            onChange={setSelectedAiModel}
+            title={isVi ? 'Chọn provider & model AI' : 'Choose AI provider & model'}
+            description={
+              isVi
+                ? 'Kiểm tra kết nối để tải danh sách model; model được chọn sẽ được dùng khi sinh bản nháp.'
+                : 'Test a connection to load its models; the selected model is used when generating drafts.'
+            }
+          />
+        )}
+
         <form
           onSubmit={handleGenerate}
           className="rounded-xl border border-hairline surface-muted p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
@@ -565,12 +569,11 @@ export function AdminCmsStudio({
             <span className="text-xs font-semibold text-strong">
               {isVi ? 'Loại nội dung' : 'Type'}
             </span>
-            <select
+            <Select size="lg"
               value={genKind}
-              onChange={(e) =>
-                setGenKind(e.target.value as 'package' | 'story')
+              onChange={(value) =>
+                setGenKind(value as 'package' | 'story')
               }
-              className="field field-lg"
             >
               <option value="package">
                 {isVi ? 'Gói bài học' : 'Learning Package'}
@@ -578,7 +581,7 @@ export function AdminCmsStudio({
               <option value="story">
                 {isVi ? 'Truyện kể' : 'Picture Story'}
               </option>
-            </select>
+            </Select>
           </label>
 
           <label className="md:col-span-2 block space-y-1">
@@ -603,10 +606,9 @@ export function AdminCmsStudio({
             <span className="text-xs font-semibold text-strong">
               {isVi ? 'Nhóm tuổi' : 'Age Group'}
             </span>
-            <select
+            <Select size="lg"
               value={genAgeBand}
-              onChange={(e) => setGenAgeBand(e.target.value)}
-              className="field field-lg"
+              onChange={(value) => setGenAgeBand(value)}
             >
               {(ageGroups.length > 0
                 ? ageGroups
@@ -624,17 +626,16 @@ export function AdminCmsStudio({
                   {isVi ? g.shortLabels.vi : g.shortLabels.en}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <label className="md:col-span-2 block space-y-1">
             <span className="text-xs font-semibold text-strong">
               {isVi ? 'Ngôn ngữ học' : 'Learn'}
             </span>
-            <select
+            <Select size="lg"
               value={genLearningLocale}
-              onChange={(e) => setGenLearningLocale(e.target.value)}
-              className="field field-lg"
+              onChange={(value) => setGenLearningLocale(value)}
             >
               {(learningLocales.length > 0
                 ? learningLocales
@@ -644,17 +645,16 @@ export function AdminCmsStudio({
                   {l.nativeName} ({l.locale})
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <label className="md:col-span-2 block space-y-1">
             <span className="text-xs font-semibold text-strong">
               {isVi ? 'Giải thích' : 'Explain'}
             </span>
-            <select
+            <Select size="lg"
               value={genExplanationLocale}
-              onChange={(e) => setGenExplanationLocale(e.target.value)}
-              className="field field-lg"
+              onChange={(value) => setGenExplanationLocale(value)}
             >
               {(explanationLocales.length > 0
                 ? explanationLocales
@@ -667,7 +667,7 @@ export function AdminCmsStudio({
                   {l.nativeName} ({l.locale})
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <div className="md:col-span-2">
@@ -852,11 +852,10 @@ export function AdminCmsStudio({
               className="field field-icon"
             />
           </div>
-          <select
+          <Select
             value={pkgAgeFilter}
-            onChange={(e) => setPkgAgeFilter(e.target.value)}
+            onChange={(value) => setPkgAgeFilter(value)}
             aria-label={isVi ? 'Lọc theo nhóm tuổi' : 'Filter by age group'}
-            className="sm:col-span-3 control-h rounded-xl border border-hairline glass-strong px-2.5 text-xs font-semibold text-strong"
           >
             <option value="all">{isVi ? 'Mọi nhóm tuổi' : 'All age groups'}</option>
             {ageGroups.map((g) => (
@@ -864,23 +863,22 @@ export function AdminCmsStudio({
                 {isVi ? g.shortLabels.vi : g.shortLabels.en}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             value={pkgStatusFilter}
-            onChange={(e) =>
+            onChange={(value) =>
               setPkgStatusFilter(
-                e.target.value as 'all' | 'draft' | 'in_review' | 'published'
+                value as 'all' | 'draft' | 'in_review' | 'published'
               )
             }
             disabled={pkgView === 'archived'}
             aria-label={isVi ? 'Lọc theo trạng thái' : 'Filter by status'}
-            className="sm:col-span-3 control-h rounded-xl border border-hairline glass-strong px-2.5 text-xs font-semibold text-strong disabled:opacity-50"
           >
             <option value="all">{isVi ? 'Mọi trạng thái' : 'All statuses'}</option>
             <option value="published">{isVi ? 'Đã xuất bản' : 'Published'}</option>
             <option value="in_review">{isVi ? 'Chờ duyệt' : 'In Review'}</option>
             <option value="draft">{isVi ? 'Bản nháp' : 'Draft'}</option>
-          </select>
+          </Select>
         </div>
 
         {loading ? (
@@ -1184,11 +1182,10 @@ export function AdminCmsStudio({
               className="field field-icon"
             />
           </div>
-          <select
+          <Select
             value={storyAgeFilter}
-            onChange={(e) => setStoryAgeFilter(e.target.value)}
+            onChange={(value) => setStoryAgeFilter(value)}
             aria-label={isVi ? 'Lọc truyện theo nhóm tuổi' : 'Filter stories by age'}
-            className="sm:col-span-3 control-h rounded-xl border border-hairline glass-strong px-2.5 text-xs font-semibold text-strong"
           >
             <option value="all">{isVi ? 'Mọi nhóm tuổi' : 'All age groups'}</option>
             {ageGroups.map((g) => (
@@ -1196,23 +1193,22 @@ export function AdminCmsStudio({
                 {isVi ? g.shortLabels.vi : g.shortLabels.en}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             value={storyStatusFilter}
-            onChange={(e) =>
+            onChange={(value) =>
               setStoryStatusFilter(
-                e.target.value as 'all' | 'draft' | 'in_review' | 'published'
+                value as 'all' | 'draft' | 'in_review' | 'published'
               )
             }
             disabled={storyView === 'archived'}
             aria-label={isVi ? 'Lọc truyện theo trạng thái' : 'Filter stories by status'}
-            className="sm:col-span-3 control-h rounded-xl border border-hairline glass-strong px-2.5 text-xs font-semibold text-strong disabled:opacity-50"
           >
             <option value="all">{isVi ? 'Mọi trạng thái' : 'All statuses'}</option>
             <option value="published">{isVi ? 'Đã xuất bản' : 'Published'}</option>
             <option value="in_review">{isVi ? 'Chờ duyệt' : 'In Review'}</option>
             <option value="draft">{isVi ? 'Bản nháp' : 'Draft'}</option>
-          </select>
+          </Select>
         </div>
 
         {visibleStories.length === 0 ? (

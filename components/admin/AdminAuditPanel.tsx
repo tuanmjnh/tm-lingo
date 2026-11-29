@@ -12,6 +12,7 @@ import type {
 import { isRootRoleList } from '@/packages/contracts/permissions';
 import type { UiMessages } from '@/lib/i18n/messages';
 import { apiClient } from '@/lib/apiClient';
+import { Select } from '@/components/tm-ui/Select';
 
 interface AdminAuditPanelProps {
   authUser: AuthUserProfile;
@@ -191,16 +192,15 @@ export function AdminAuditPanel({
                             {isVi ? 'Bảo vệ (Root)' : 'Protected (Root)'}
                           </span>
                         ) : (
-                          <select
+                          <Select size="sm"
                             disabled={busy}
                             value={user.role}
-                            onChange={(e) =>
+                            onChange={(value) =>
                               void handleRoleChange(
                                 user.userId,
-                                e.target.value as UserRole
+                                value as UserRole
                               )
                             }
-                            className="control-h-sm rounded-lg border border-hairline glass-strong px-2.5 text-xs font-medium text-strong disabled:opacity-50"
                           >
                             <option value="teacher">
                               {messages.parent.roleTeacher} (teacher)
@@ -208,7 +208,7 @@ export function AdminAuditPanel({
                             <option value="admin">
                               {messages.parent.roleAdmin} (admin)
                             </option>
-                          </select>
+                          </Select>
                         )}
                       </td>
                     </tr>
@@ -273,22 +273,21 @@ export function AdminAuditPanel({
               />
             </div>
 
-            <select
+            <Select size="sm"
               value={auditCategory}
-              onChange={(e) =>
+              onChange={(value) =>
                 setAuditCategory(
-                  e.target.value as 'all' | 'cms' | 'ai' | 'delete' | 'iam'
+                  value as 'all' | 'cms' | 'ai' | 'delete' | 'iam'
                 )
               }
               aria-label={isVi ? 'Lọc theo nhóm hành động' : 'Filter audit category'}
-              className="control-h-xs rounded-lg border border-hairline glass-strong px-2.5 text-xs font-medium text-strong"
             >
               <option value="all">{isVi ? 'Tất cả nhóm' : 'All categories'}</option>
               <option value="cms">{isVi ? 'Nội dung & Xuất bản' : 'Content & Publish'}</option>
               <option value="ai">{isVi ? 'Công cụ AI' : 'AI Tools'}</option>
               <option value="delete">{isVi ? 'Lưu trữ / Xóa' : 'Archive / Delete'}</option>
               <option value="iam">{isVi ? 'Nhân sự & Cấu hình' : 'Staff & Settings'}</option>
-            </select>
+            </Select>
           </div>
         </div>
 

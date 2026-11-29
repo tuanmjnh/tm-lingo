@@ -139,8 +139,8 @@ export function AdminDashboardOverview({
       label: isVi ? 'Thư viện học liệu' : 'Media Assets',
       value: String(activeMedia.length),
       subtext: isVi
-        ? `${activeMedia.filter((m) => m.kind === 'image').length} hình ảnh · ${activeMedia.filter((m) => m.kind === 'audio').length} âm thanh`
-        : `${activeMedia.filter((m) => m.kind === 'image').length} images · ${activeMedia.filter((m) => m.kind === 'audio').length} audio`,
+        ? `${activeMedia.filter((m) => m.kind === 'image').length} hình ảnh · ${activeMedia.filter((m) => m.kind === 'audio').length} âm thanh · ${activeMedia.filter((m) => m.kind === 'document').length} tài liệu`
+        : `${activeMedia.filter((m) => m.kind === 'image').length} images · ${activeMedia.filter((m) => m.kind === 'audio').length} audio · ${activeMedia.filter((m) => m.kind === 'document').length} documents`,
       icon: FolderOpen,
       target: 'media',
     },

@@ -6,6 +6,7 @@ import type { DeleteMode, LocaleConfig } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
 import { AdminVoicesSection } from '@/components/admin/AdminVoicesSection';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
+import { Select } from '@/components/tm-ui/Select';
 
 interface AdminLanguagesPanelProps {
   interfaceLocale: string;
@@ -290,31 +291,29 @@ export function AdminLanguagesPanel({
               <span className="text-xs font-semibold text-strong">
                 Direction
               </span>
-              <select
+              <Select size="sm"
                 value={newDirection}
-                onChange={(e) =>
-                  setNewDirection(e.target.value as 'ltr' | 'rtl')
+                onChange={(value) =>
+                  setNewDirection(value as 'ltr' | 'rtl')
                 }
-                className="field field-sm"
               >
                 <option value="ltr">LTR</option>
                 <option value="rtl">RTL</option>
-              </select>
+              </Select>
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Trạng thái học liệu' : 'Content status'}
               </span>
-              <select
+              <Select
                 value={newStatus}
-                onChange={(e) =>
-                  setNewStatus(e.target.value as 'ready' | 'planned')
+                onChange={(value) =>
+                  setNewStatus(value as 'ready' | 'planned')
                 }
-                className="w-full control-h-sm rounded-xl border border-hairline glass-strong px-3 text-sm"
               >
                 <option value="ready">{isVi ? 'Sẵn sàng' : 'Ready'}</option>
                 <option value="planned">{isVi ? 'Dự kiến' : 'Planned'}</option>
-              </select>
+              </Select>
             </label>
           </div>
 
@@ -476,17 +475,16 @@ export function AdminLanguagesPanel({
                       </td>
                     ))}
                     <td className="py-3.5 px-3">
-                      <select
+                      <Select size="sm"
                         disabled={isBusy || isArchived}
                         value={lang.contentStatus}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           void handleToggleField(lang, {
-                            contentStatus: e.target.value as
+                            contentStatus: value as
                               | 'ready'
                               | 'planned',
                           })
                         }
-                        className="rounded-lg border border-hairline glass-strong px-2 py-1 text-xs font-semibold text-strong disabled:opacity-50"
                       >
                         <option value="ready">
                           {isVi ? 'Sẵn sàng' : 'Ready'}
@@ -494,7 +492,7 @@ export function AdminLanguagesPanel({
                         <option value="planned">
                           {isVi ? 'Dự kiến' : 'Planned'}
                         </option>
-                      </select>
+                      </Select>
                     </td>
                     <td className="py-3.5 pl-4 text-right">
                       <DeleteActionsControl

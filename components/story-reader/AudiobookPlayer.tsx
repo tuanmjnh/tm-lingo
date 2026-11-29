@@ -38,6 +38,7 @@ import { playPageTurn } from '@/lib/audio/soundEffects';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { VoiceAccentControls } from '@/components/tm-ui/VoiceAccentControls';
 import type { OfflineCacheRecord } from '@/lib/swPrecache';
+import { Select } from '@/components/tm-ui/Select';
 
 interface AudiobookPlayerProps {
   story: StoryBook;
@@ -554,24 +555,25 @@ export function AudiobookPlayer({
           >
             {isVi ? 'Ngôn ngữ truyện' : 'Book language'}
           </span>
-          <select
+          <Select
+            size="sm"
             value={narrationLocale}
-            onChange={(e) => {
-              stopAllPlayback();
-              onChangeNarrationLocale(e.target.value);
-            }}
-            className={`w-full min-h-[38px] rounded-xl border px-3 text-sm font-medium ${
+            className={
               bedtimeMode
-                ? 'border-stone-700 bg-stone-900 text-[#F5EFE6]'
-                : 'border-hairline glass text-strong'
-            }`}
+                ? '[--field-bg:#1c1917] [--field-bg-focus:#1c1917] [--hairline-strong:#44403c] [--app-fg:#F5EFE6]'
+                : undefined
+            }
+            onChange={(value) => {
+              stopAllPlayback();
+              onChangeNarrationLocale(value);
+            }}
           >
             {story.availableLocales.map((loc) => (
               <option key={loc} value={loc}>
                 {getLocaleLabel(loc)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
 
@@ -995,25 +997,26 @@ export function AudiobookPlayer({
                 <span className={`text-xs font-semibold hidden sm:inline ${mutedText}`}>
                   {isVi ? 'Ngôn ngữ:' : 'Language:'}
                 </span>
-                <select
+                <Select
+                  size="sm"
                   value={narrationLocale}
-                  aria-label={isVi ? 'Ngôn ngữ truyện' : 'Book language'}
-                  onChange={(e) => {
-                    stopAllPlayback();
-                    onChangeNarrationLocale(e.target.value);
-                  }}
-                  className={`min-h-[36px] rounded-xl border px-2.5 text-xs font-semibold ${
+                  className={
                     bedtimeMode
-                      ? 'border-stone-700 bg-stone-900 text-[#F5EFE6]'
-                      : 'border-hairline glass text-strong'
-                  }`}
+                      ? 'w-auto [--field-bg:#1c1917] [--field-bg-focus:#1c1917] [--hairline-strong:#44403c] [--app-fg:#F5EFE6]'
+                      : 'w-auto'
+                  }
+                  aria-label={isVi ? 'Ngôn ngữ truyện' : 'Book language'}
+                  onChange={(value) => {
+                    stopAllPlayback();
+                    onChangeNarrationLocale(value);
+                  }}
                 >
                   {story.availableLocales.map((loc) => (
                     <option key={loc} value={loc}>
                       {getLocaleLabel(loc)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
           </div>

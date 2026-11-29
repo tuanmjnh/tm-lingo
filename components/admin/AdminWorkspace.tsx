@@ -5,6 +5,8 @@ import {
   AlertCircle,
   Bell,
   Cpu,
+  ExternalLink,
+  FileText,
   FolderOpen,
   Globe,
   GraduationCap,
@@ -41,6 +43,7 @@ import { AdminLanguagesPanel } from '@/components/admin/AdminLanguagesPanel';
 import { AdminProvidersPanel } from '@/components/admin/AdminProvidersPanel';
 import { AdminStorySourcesPanel } from '@/components/admin/AdminStorySourcesPanel';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
+import { Select } from '@/components/tm-ui/Select';
 
 export type AdminSection =
   | 'overview'
@@ -130,7 +133,9 @@ export function AdminWorkspace({
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [mediaView, setMediaView] = useState<'active' | 'archived'>('active');
   const [mediaSearch, setMediaSearch] = useState('');
-  const [mediaKindFilter, setMediaKindFilter] = useState<'all' | 'image' | 'audio'>('all');
+  const [mediaKindFilter, setMediaKindFilter] = useState<
+    'all' | 'image' | 'audio' | 'document'
+  >('all');
 
   // Direct browser audio preview state
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -625,7 +630,7 @@ export function AdminWorkspace({
                   ref={fileInputRef}
                   type="file"
                   required
-                  accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/webm"
+                  accept="image/png,image/jpeg,image/webp,image/gif,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.md,.zip"
                   onChange={(e) => setMediaFile(e.target.files?.[0] ?? null)}
                   className="w-full text-xs text-muted file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100"
                 />
@@ -675,20 +680,24 @@ export function AdminWorkspace({
                 className="field field-sm field-icon"
               />
             </div>
-            <select
+            <Select
               value={mediaKindFilter}
-              onChange={(e) =>
-                setMediaKindFilter(e.target.value as 'all' | 'image' | 'audio')
+              onChange={(value) =>
+                setMediaKindFilter(
+                  value as 'all' | 'image' | 'audio' | 'document'
+                )
               }
               aria-label={isVi ? 'Lọc loại tệp' : 'Filter media kind'}
-              className="control-h-sm rounded-xl border border-hairline glass-strong px-3 text-xs font-semibold text-strong"
             >
               <option value="all">
                 {isVi ? 'Tất cả định dạng' : 'All formats'}
               </option>
               <option value="image">{isVi ? 'Hình ảnh' : 'Images'}</option>
               <option value="audio">{isVi ? 'Âm thanh' : 'Audio'}</option>
-            </select>
+              <option value="document">
+                {isVi ? 'Tài liệu' : 'Documents'}
+              </option>
+            </Select>
           </div>
 
           {visibleMedia.length === 0 ? (
@@ -725,7 +734,7 @@ export function AdminWorkspace({
                           className="w-full h-full object-cover"
                         />
                       </div>
-                    ) : (
+                    ) : asset.kind === 'audio' ? (
                       <div
                         className={`rounded-lg border p-3 space-y-2.5 transition-colors ${
                           playingAssetId === asset.id
@@ -817,6 +826,29 @@ export function AdminWorkspace({
                           </p>
                         )}
                       </div>
+                    ) : (
+                      <a
+                        href={asset.publicUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg border border-hairline surface-muted p-3 flex items-center gap-2.5 hover:bg-surface transition-colors"
+                      >
+                        <span className="w-9 h-9 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold text-strong truncate">
+                            {isVi ? 'Tài liệu học liệu' : 'Learning document'}
+                          </span>
+                          <span className="block text-[11px] text-muted truncate">
+                            {asset.mimeType}
+                          </span>
+                        </span>
+                        <ExternalLink
+                          className="w-3.5 h-3.5 text-subtle ml-auto shrink-0"
+                          aria-hidden="true"
+                        />
+                      </a>
                     )}
 
                     <div className="space-y-2">
@@ -824,6 +856,12 @@ export function AdminWorkspace({
                         <p className="text-sm font-semibold text-strong truncate flex items-center gap-1.5">
                           {asset.kind === 'image' && (
                             <ImageIcon
+                              className="w-3.5 h-3.5 text-subtle shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {asset.kind === 'document' && (
+                            <FileText
                               className="w-3.5 h-3.5 text-subtle shrink-0"
                               aria-hidden="true"
                             />

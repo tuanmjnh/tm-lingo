@@ -9,6 +9,7 @@ import {
   getAccentOptionsForLocale,
   getSamplePreviewText,
 } from '@/lib/voicePreferences';
+import { Select } from '@/components/tm-ui/Select';
 
 interface VoiceAccentControlsProps {
   locale: string;
@@ -115,30 +116,29 @@ export function VoiceAccentControls({
         </div>
 
         {voices.length > 0 ? (
-          <select
+          <Select
             id={`voice-select-${locale}-${compact ? 'compact' : 'full'}`}
+            size="sm"
+            className={
+              bedtimeMode
+                ? '[--field-bg:#1c1917] [--field-bg-focus:#1c1917] [--hairline-strong:#44403c] [--app-fg:#F5EFE6]'
+                : undefined
+            }
             value={selectedVoiceId}
-            onChange={(e) => {
+            onChange={(value) => {
               if (previewState !== 'idle') {
                 stopSpeaking();
                 setPreviewState('idle');
               }
-              onVoiceChange(e.target.value);
+              onVoiceChange(value);
             }}
-            className={`w-full ${
-              compact ? 'min-h-[42px]' : 'min-h-[38px]'
-            } rounded-xl border px-3 text-sm focus:outline-none focus:border-sky-500 ${
-              bedtimeMode
-                ? 'border-stone-700 bg-stone-900 text-[#F5EFE6]'
-                : 'border-hairline glass text-strong'
-            }`}
           >
             {voices.map((voice) => (
               <option key={voice.voiceId} value={voice.voiceId}>
                 {formatVoiceOptionLabel(voice, interfaceLocale)}
               </option>
             ))}
-          </select>
+          </Select>
         ) : (
           <p className="text-xs text-amber-600 dark:text-amber-400">
             {emptyNotice ||

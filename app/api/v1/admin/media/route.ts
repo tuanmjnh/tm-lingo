@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       const formData = await request.formData();
       const file = formData.get('file') as File | null;
       if (!file) {
-        return jsonError('Please select an image or audio file.', 400);
+        return jsonError('Please select an image, audio or document file.', 400);
       }
 
       const title = (formData.get('title') as string | null) || '';

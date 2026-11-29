@@ -4,7 +4,14 @@ import dynamic from 'next/dynamic';
 import { AppLoadingScreen } from '@/components/tm-ui/AppLoadingScreen';
 import { ErrorBoundary } from '@/components/tm-ui/ErrorBoundary';
 
-type AppTab = 'home' | 'learn' | 'stories' | 'audiobooks' | 'parents' | 'admin';
+type AppTab =
+  | 'home'
+  | 'learn'
+  | 'games'
+  | 'stories'
+  | 'audiobooks'
+  | 'parents'
+  | 'admin';
 
 const App = dynamic(() => import('@/components/shell/App').then((m) => m.App), {
   ssr: false,

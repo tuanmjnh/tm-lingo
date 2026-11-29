@@ -1,28 +1,30 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {
-  DeleteObjectCommand,
-  HeadBucketCommand,
-  PutObjectCommand,
-  S3Client,
-} from '@aws-sdk/client-s3';
 import { openSecret, sealSecret } from '@tuanmjnh/tm-ai-client';
 import type {
+  MediaAssetRecord,
+  ProviderDefinitionView,
   StorageConnectionView,
-  StorageProviderKind,
 } from '../../packages/contracts/types';
 import { env, getMasterEncryptionKey } from '../config/env';
 import { getMongoCollection } from '../db/mongo';
+import { getProviderDefinition, pickPublicSettings } from './providerCatalog';
+import {
+  resolveStorageAdapter,
+  type StorageAdapterContext,
+} from './registry';
 
 interface StoredStorageConnectionDoc {
   connectionId: string;
   name: string;
-  provider: StorageProviderKind;
+  provider: string;
+  adapter: string;
   endpoint: string;
   region: string;
   bucket: string;
   publicBaseUrl: string;
   pathPrefix: string;
+  settings: Record<string, string>;
   credentialsCipher: string;
   isDefault: boolean;
   enabled: boolean;
@@ -42,12 +44,15 @@ interface StorageCredentials {
 const memoryConnections: Map<string, StoredStorageConnectionDoc> = new Map();
 
 function toPublicStorageView(
-  doc: StoredStorageConnectionDoc
+  doc: StoredStorageConnectionDoc,
+  objectCount?: number
 ): StorageConnectionView {
   return {
     connectionId: doc.connectionId,
     name: doc.name,
     provider: doc.provider,
+    settings: doc.settings ?? {},
+    objectCount,
     endpoint: doc.endpoint,
     region: doc.region,
     bucket: doc.bucket,
@@ -95,14 +100,28 @@ async function listStoredDocs(): Promise<StoredStorageConnectionDoc[]> {
     'storage_connections'
   );
   if (col) {
-    return col
+    const docs = await col
       .find({}, { projection: { _id: 0 } })
       .sort({ isDefault: -1, createdAt: 1 })
       .toArray();
+    return docs.map((doc) => ({
+      ...doc,
+      provider: doc.provider ?? 's3_compatible',
+      adapter: doc.adapter ?? 's3',
+      settings: doc.settings ?? {},
+    }));
   }
   return Array.from(memoryConnections.values()).sort((a, b) => {
     if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
     return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+async function countConnectionObjects(doc: StoredStorageConnectionDoc): Promise<number> {
+  const col = await getMongoCollection<MediaAssetRecord>('media_assets');
+  if (!col) return 0;
+  return col.countDocuments({
+    $or: [{ storageConnectionId: doc.connectionId }, { storageBucket: doc.bucket }],
   });
 }
 
@@ -118,76 +137,109 @@ export async function listStorageConnections(options?: {
     (d) => includeArchived || !d.archivedAt
   );
   const envFallback = getEnvFallbackConfig();
+  const connections = await Promise.all(
+    docs.map(async (doc) =>
+      toPublicStorageView(doc, await countConnectionObjects(doc))
+    )
+  );
   return {
-    connections: docs.map(toPublicStorageView),
+    connections,
     envFallbackAvailable: Boolean(envFallback),
     envFallbackBucket: envFallback?.bucket ?? null,
   };
 }
 
+export async function getStorageConnection(
+  connectionId: string
+): Promise<StorageConnectionView | null> {
+  const doc = (await listStoredDocs()).find((d) => d.connectionId === connectionId);
+  if (!doc) return null;
+  return toPublicStorageView(doc, await countConnectionObjects(doc));
+}
+
+async function resolveDefinition(
+  provider: string
+): Promise<ProviderDefinitionView> {
+  const definition = await getProviderDefinition('storage', provider);
+  if (!definition) {
+    throw new Error(
+      `Unknown storage provider "${provider}". Add it to the provider catalog first.`
+    );
+  }
+  return definition;
+}
+
+function normalizeValues(
+  definition: ProviderDefinitionView,
+  values: Record<string, string>
+): Record<string, string> {
+  const merged: Record<string, string> = { ...(definition.defaultValues ?? {}) };
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== null) merged[key] = String(value);
+  }
+  return merged;
+}
+
 export async function upsertStorageConnection(input: {
   connectionId?: string;
   name: string;
-  provider: StorageProviderKind;
-  endpoint: string;
-  region?: string;
-  bucket: string;
-  publicBaseUrl?: string;
-  pathPrefix?: string;
-  accessKeyId?: string;
-  secretAccessKey?: string;
+  provider: string;
+  values: Record<string, string>;
   isDefault?: boolean;
   enabled?: boolean;
 }): Promise<StorageConnectionView> {
+  const definition = await resolveDefinition(input.provider);
+  const adapter = resolveStorageAdapter(definition.adapter);
+  const values = normalizeValues(definition, input.values);
+  const normalized = adapter.normalize(values);
+
   const col = await getMongoCollection<StoredStorageConnectionDoc>(
     'storage_connections'
   );
   const existingDocs = await listStoredDocs();
   const connectionId =
     input.connectionId?.trim() ||
-    `storage-${input.provider.replace(/_/g, '-')}-${Date.now().toString(36)}`;
+    `${input.provider.replace(/_/g, '-')}-${Date.now().toString(36)}`;
   const existing = existingDocs.find((d) => d.connectionId === connectionId);
 
   let credentialsCipher = existing?.credentialsCipher ?? '';
-  if (input.accessKeyId?.trim() && input.secretAccessKey?.trim()) {
+  if (values.accessKeyId?.trim() && values.secretAccessKey?.trim()) {
     const payload: StorageCredentials = {
-      accessKeyId: input.accessKeyId.trim(),
-      secretAccessKey: input.secretAccessKey.trim(),
+      accessKeyId: values.accessKeyId.trim(),
+      secretAccessKey: values.secretAccessKey.trim(),
     };
     credentialsCipher = await sealSecret(
       getMasterEncryptionKey(),
       JSON.stringify(payload)
     );
   }
+  if (!credentialsCipher) {
+    throw new Error('Access Key ID and Secret Access Key are required.');
+  }
 
   const shouldBeDefault =
     input.isDefault ??
-    (existing ? existing.isDefault : existingDocs.length === 0);
+    (existing ? existing.isDefault : existingDocs.filter((d) => !d.archivedAt).length === 0);
 
   const now = new Date().toISOString();
-  const cleanEndpoint = input.endpoint.trim().replace(/\/+$/, '');
-  const cleanBucket = input.bucket.trim();
-  const cleanPublicBase =
-    input.publicBaseUrl?.trim().replace(/\/+$/, '') ||
-    `${cleanEndpoint}/${cleanBucket}`;
-
   const doc: StoredStorageConnectionDoc = {
     connectionId,
-    name: input.name.trim() || `${input.provider} (${cleanBucket})`,
-    provider: input.provider,
-    endpoint: cleanEndpoint,
-    region: input.region?.trim() || (input.provider === 'cloudflare_r2' ? 'auto' : 'us-east-1'),
-    bucket: cleanBucket,
-    publicBaseUrl: cleanPublicBase,
-    pathPrefix: (input.pathPrefix ?? existing?.pathPrefix ?? 'media')
-      .trim()
-      .replace(/^\/+|\/+$/g, ''),
+    name: input.name.trim() || `${definition.name} (${normalized.bucket})`,
+    provider: definition.key,
+    adapter: definition.adapter,
+    endpoint: normalized.endpoint,
+    region: normalized.region,
+    bucket: normalized.bucket,
+    publicBaseUrl: normalized.publicBaseUrl,
+    pathPrefix: normalized.pathPrefix,
+    settings: pickPublicSettings(definition.fields, values),
     credentialsCipher,
     isDefault: shouldBeDefault,
     enabled: input.enabled ?? true,
     lastTestOk: existing?.lastTestOk ?? null,
     lastTestAt: existing?.lastTestAt ?? null,
     lastTestMessage: existing?.lastTestMessage ?? null,
+    archivedAt: existing?.archivedAt ?? null,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
@@ -206,31 +258,93 @@ export async function upsertStorageConnection(input: {
 
   memoryConnections.set(connectionId, doc);
   if (col) {
-    await col.updateOne(
-      { connectionId },
-      { $set: doc },
-      { upsert: true }
-    );
+    await col.updateOne({ connectionId }, { $set: doc }, { upsert: true });
   }
 
-  return toPublicStorageView(doc);
+  return toPublicStorageView(doc, await countConnectionObjects(doc));
+}
+
+export async function rotateStorageCredentials(
+  connectionId: string,
+  credentials: { accessKeyId: string; secretAccessKey: string }
+): Promise<StorageConnectionView | null> {
+  if (!credentials.accessKeyId.trim() || !credentials.secretAccessKey.trim()) {
+    throw new Error('Both Access Key ID and Secret Access Key are required to rotate.');
+  }
+  const col = await getMongoCollection<StoredStorageConnectionDoc>(
+    'storage_connections'
+  );
+  const existing = (await listStoredDocs()).find(
+    (d) => d.connectionId === connectionId
+  );
+  if (!existing) return null;
+
+  const credentialsCipher = await sealSecret(
+    getMasterEncryptionKey(),
+    JSON.stringify({
+      accessKeyId: credentials.accessKeyId.trim(),
+      secretAccessKey: credentials.secretAccessKey.trim(),
+    })
+  );
+  const now = new Date().toISOString();
+  const updated: StoredStorageConnectionDoc = {
+    ...existing,
+    credentialsCipher,
+    lastTestOk: null,
+    lastTestAt: null,
+    lastTestMessage: 'Credentials rotated — test the connection again.',
+    updatedAt: now,
+  };
+  memoryConnections.set(connectionId, updated);
+  if (col) {
+    await col.updateOne(
+      { connectionId },
+      {
+        $set: {
+          credentialsCipher,
+          lastTestOk: null,
+          lastTestAt: null,
+          lastTestMessage: updated.lastTestMessage,
+          updatedAt: now,
+        },
+      }
+    );
+  }
+  return toPublicStorageView(updated, await countConnectionObjects(updated));
 }
 
 export async function deleteStorageConnection(
   connectionId: string,
-  mode: 'soft' | 'hard' = 'soft'
-): Promise<{ ok: boolean; mode: 'soft' | 'hard'; connection?: StorageConnectionView }> {
+  mode: 'soft' | 'hard' = 'soft',
+  options?: { purgeObjects?: boolean }
+): Promise<{
+  ok: boolean;
+  mode: 'soft' | 'hard';
+  connection?: StorageConnectionView;
+  purgedObjects?: number;
+}> {
   const col = await getMongoCollection<StoredStorageConnectionDoc>(
     'storage_connections'
   );
 
   if (mode === 'hard') {
+    const existing = (await listStoredDocs()).find(
+      (d) => d.connectionId === connectionId
+    );
+    let purgedObjects: number | undefined;
+    if (existing && options?.purgeObjects) {
+      purgedObjects = await purgeConnectionObjects(existing);
+    }
     const localDeleted = memoryConnections.delete(connectionId);
     if (col) {
       const res = await col.deleteOne({ connectionId });
-      return { ok: res.deletedCount > 0 || localDeleted, mode: 'hard' };
+      return {
+        ok: res.deletedCount > 0 || localDeleted,
+        mode: 'hard',
+        purgedObjects,
+      };
     }
-    return { ok: localDeleted, mode: 'hard' };
+    return { ok: localDeleted || Boolean(existing), mode: 'hard', purgedObjects };
   }
 
   const docs = await listStoredDocs();
@@ -253,6 +367,51 @@ export async function deleteStorageConnection(
     );
   }
   return { ok: true, mode: 'soft', connection: toPublicStorageView(archived) };
+}
+
+/**
+ * Removes every media object recorded against a connection from its bucket,
+ * then drops those media_assets records. Returns how many objects were purged.
+ */
+async function purgeConnectionObjects(
+  doc: StoredStorageConnectionDoc
+): Promise<number> {
+  const col = await getMongoCollection<MediaAssetRecord>('media_assets');
+  if (!col) return 0;
+
+  const assets = await col
+    .find(
+      {
+        $or: [
+          { storageConnectionId: doc.connectionId },
+          { storageBucket: doc.bucket },
+        ],
+      },
+      { projection: { _id: 0 } }
+    )
+    .toArray();
+  if (assets.length === 0) return 0;
+
+  const credentials = await openStorageCredentials(doc).catch(() => null);
+  if (!credentials) {
+    throw new Error(
+      'Cannot purge bucket objects: this connection has no readable access keys.'
+    );
+  }
+
+  const adapter = resolveStorageAdapter(doc.adapter);
+  const { removed } = await adapter.remove(
+    contextForDoc(doc, credentials),
+    assets.map((asset) => asset.storagePath).filter(Boolean)
+  );
+  const purgedIds = assets
+    .filter((asset) => removed.includes(asset.storagePath))
+    .map((asset) => asset.id);
+
+  if (purgedIds.length > 0) {
+    await col.deleteMany({ id: { $in: purgedIds } });
+  }
+  return purgedIds.length;
 }
 
 export async function restoreStorageConnection(
@@ -279,7 +438,7 @@ export async function restoreStorageConnection(
       { $set: { enabled: true, archivedAt: null, updatedAt: now } }
     );
   }
-  return toPublicStorageView(restored);
+  return toPublicStorageView(restored, await countConnectionObjects(restored));
 }
 
 export async function setDefaultStorageConnection(
@@ -309,19 +468,6 @@ export async function setDefaultStorageConnection(
   return toPublicStorageView({ ...target, isDefault: true, updatedAt: now });
 }
 
-function buildS3Client(cfg: {
-  endpoint: string;
-  region: string;
-  credentials: StorageCredentials;
-}): S3Client {
-  return new S3Client({
-    region: cfg.region || 'auto',
-    endpoint: cfg.endpoint,
-    forcePathStyle: true,
-    credentials: cfg.credentials,
-  });
-}
-
 async function openStorageCredentials(
   doc: StoredStorageConnectionDoc
 ): Promise<StorageCredentials> {
@@ -336,6 +482,20 @@ async function openStorageCredentials(
   return {
     accessKeyId: parsed.accessKeyId,
     secretAccessKey: parsed.secretAccessKey,
+  };
+}
+
+function contextForDoc(
+  doc: StoredStorageConnectionDoc,
+  credentials: StorageCredentials
+): StorageAdapterContext {
+  return {
+    endpoint: doc.endpoint,
+    region: doc.region,
+    bucket: doc.bucket,
+    publicBaseUrl: doc.publicBaseUrl,
+    pathPrefix: doc.pathPrefix,
+    credentials,
   };
 }
 
@@ -360,12 +520,8 @@ export async function testStorageConnection(connectionId: string): Promise<{
 
   try {
     const credentials = await openStorageCredentials(doc);
-    const s3 = buildS3Client({
-      endpoint: doc.endpoint,
-      region: doc.region,
-      credentials,
-    });
-    await s3.send(new HeadBucketCommand({ Bucket: doc.bucket }));
+    const adapter = resolveStorageAdapter(doc.adapter);
+    await adapter.test(contextForDoc(doc, credentials));
     ok = true;
     message = `Bucket "${doc.bucket}" is reachable and ready.`;
   } catch (err) {
@@ -443,29 +599,12 @@ export async function uploadObjectToActiveStorage(input: {
 
   if (active) {
     const credentials = await openStorageCredentials(active);
-    const s3 = buildS3Client({
-      endpoint: active.endpoint,
-      region: active.region,
-      credentials,
-    });
-    const objectKey = active.pathPrefix
-      ? `${active.pathPrefix}/${input.relativeKey}`
-      : input.relativeKey;
-
-    await s3.send(
-      new PutObjectCommand({
-        Bucket: active.bucket,
-        Key: objectKey,
-        Body: input.buffer,
-        ContentType: input.contentType,
-      })
-    );
-
-    const publicUrl = `${active.publicBaseUrl.replace(/\/+$/, '')}/${objectKey}`;
+    const adapter = resolveStorageAdapter(active.adapter);
+    const uploaded = await adapter.put(contextForDoc(active, credentials), input);
     return {
       bucket: active.bucket,
-      objectKey,
-      publicUrl,
+      objectKey: uploaded.objectKey,
+      publicUrl: uploaded.publicUrl,
       provider: active.provider,
       connectionId: active.connectionId,
     };
@@ -473,21 +612,22 @@ export async function uploadObjectToActiveStorage(input: {
 
   const envCfg = getEnvFallbackConfig();
   if (envCfg) {
-    const s3 = buildS3Client(envCfg);
-    const objectKey = `media/${input.relativeKey}`;
-    await s3.send(
-      new PutObjectCommand({
-        Bucket: envCfg.bucket,
-        Key: objectKey,
-        Body: input.buffer,
-        ContentType: input.contentType,
-      })
+    const adapter = resolveStorageAdapter('s3');
+    const uploaded = await adapter.put(
+      {
+        endpoint: envCfg.endpoint,
+        region: envCfg.region,
+        bucket: envCfg.bucket,
+        publicBaseUrl: envCfg.publicBaseUrl,
+        pathPrefix: 'media',
+        credentials: envCfg.credentials,
+      },
+      input
     );
-    const publicUrl = `${envCfg.publicBaseUrl.replace(/\/+$/, '')}/${objectKey}`;
     return {
       bucket: envCfg.bucket,
-      objectKey,
-      publicUrl,
+      objectKey: uploaded.objectKey,
+      publicUrl: uploaded.publicUrl,
       provider: 's3_env_fallback',
     };
   }
@@ -528,17 +668,8 @@ export async function deleteObjectFromStorage(input: {
   if (targetDoc) {
     try {
       const credentials = await openStorageCredentials(targetDoc);
-      const s3 = buildS3Client({
-        endpoint: targetDoc.endpoint,
-        region: targetDoc.region,
-        credentials,
-      });
-      await s3.send(
-        new DeleteObjectCommand({
-          Bucket: targetDoc.bucket,
-          Key: input.storagePath,
-        })
-      );
+      const adapter = resolveStorageAdapter(targetDoc.adapter);
+      await adapter.remove(contextForDoc(targetDoc, credentials), [input.storagePath]);
       return;
     } catch {
       return;
@@ -548,12 +679,17 @@ export async function deleteObjectFromStorage(input: {
   const envCfg = getEnvFallbackConfig();
   if (envCfg) {
     try {
-      const s3 = buildS3Client(envCfg);
-      await s3.send(
-        new DeleteObjectCommand({
-          Bucket: input.storageBucket || envCfg.bucket,
-          Key: input.storagePath,
-        })
+      const adapter = resolveStorageAdapter('s3');
+      await adapter.remove(
+        {
+          endpoint: envCfg.endpoint,
+          region: envCfg.region,
+          bucket: input.storageBucket || envCfg.bucket,
+          publicBaseUrl: envCfg.publicBaseUrl,
+          pathPrefix: '',
+          credentials: envCfg.credentials,
+        },
+        [input.storagePath]
       );
     } catch {
       // non-blocking delete

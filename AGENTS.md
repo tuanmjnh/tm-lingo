@@ -51,7 +51,7 @@ Kiểm tra tự động: `npm run check:boundary`.
 
 ## 3. Tái sử dụng component (Component Reuse First)
 
-1. Trước khi viết UI mới, **BẮT BUỘC** tìm trong `components/tm-ui/` và `components/shell/`: `AppLoadingScreen`, `ErrorBoundary`, `OfflineIndicator`, `PWAInstallButton`, `BrandLogo`, `AssetImage`, `ParentalGateModal`, `SettingsSlideover`, `AccountAuthModal`, `NotificationBell`, `StickerBookModal`, `SmartWordReviewModal`, `MascotCompanion`, `DailyGoalProgressRing`, `DailyGoalCelebrationOverlay`, `VoiceAccentControls`, `PronunciationPracticeBar`, `LearningTipOfTheDay`, `Button`, `BentoCard`/`BentoGrid`.
+1. Trước khi viết UI mới, **BẮT BUỘC** tìm trong `components/tm-ui/` và `components/shell/`: `AppLoadingScreen`, `ErrorBoundary`, `OfflineIndicator`, `PWAInstallButton`, `BrandLogo`, `AssetImage`, `ParentalGateModal`, `SettingsSlideover`, `AccountAuthModal`, `NotificationBell`, `StickerBookModal`, `SmartWordReviewModal`, `MascotCompanion`, `DailyGoalProgressRing`, `DailyGoalCelebrationOverlay`, `VoiceAccentControls`, `PronunciationPracticeBar`, `LearningTipOfTheDay`, `Button`, `BentoCard`/`BentoGrid`, `Select` (chọn một giá trị: portal, bàn phím, `optgroup`, `searchable`; `size` sm/md/lg, `className` cho layout của wrapper, `triggerClassName` cho trigger), `SlideOver` (form thêm/sửa), `ConfirmDialog` (xác nhận thao tác nguy hiểm), `ActionMenu` (menu `...` cho thao tác từng dòng), `EmptyState` (trạng thái rỗng).
 2. Khi chưa có component phù hợp:
    - **Ưu tiên 1**: khái quát hoá component sẵn có trong `components/<feature>/` rồi nâng lên `components/tm-ui/`;
    - **Ưu tiên 2**: chỉ viết mới trong `components/tm-ui/`, thiết kế theo pattern độc lập (`labels` prop + callback, không gán cứng state nghiệp vụ hay `apiClient` vào UI primitive) để tái sử dụng cho các app khác trong hệ sinh thái TM.
@@ -66,9 +66,9 @@ Kiểm tra tự động: `npm run check:boundary`.
    - `viewMode: 'list' | 'grid'` + nút chuyển chế độ trên toolbar;
    - chân danh sách hiển thị tổng bản ghi, spinner chỉ khi `loading`;
    - trạng thái rỗng dùng component `EmptyState` chung, không viết lại.
-2. Thao tác trên từng dòng/thẻ **LUÔN** gom vào menu thao tác (icon `...` + tooltip) ở cuối hàng / góc trên phải card; desktop hỗ trợ chuột phải (`onContextMenu`), mobile hỗ trợ action sheet khi nhấn giữ.
+2. Thao tác trên từng dòng/thẻ **LUÔN** gom vào menu thao tác (`ActionMenu`, icon `...` + tooltip) ở cuối hàng / góc trên phải card; desktop hỗ trợ chuột phải (`onContextMenu`), mobile hỗ trợ action sheet khi nhấn giữ.
 3. Toolbar: ô tìm kiếm bên trái, bộ lọc + nút chế độ xem bên phải. Từ 2 bộ lọc phụ trở lên phải gom vào popover để không vỡ layout khi co màn hình.
-4. Mọi hành động xoá / ngắt kết nối / thao tác nguy hiểm phải xác nhận qua dialog (`ParentalGateModal` cho khu vực phụ huynh, confirm dialog chung cho admin).
+4. Mọi hành động xoá / ngắt kết nối / thao tác nguy hiểm phải xác nhận qua dialog (`ParentalGateModal` cho khu vực phụ huynh, `ConfirmDialog` chung cho admin).
 
 ---
 
@@ -141,6 +141,7 @@ Mọi class dưới đây nằm trong `app/globals.css` và tự đổi theo Lig
 | Ô nhập | `.field` (+ `.field-sm`, `.field-lg`, `.field-icon`, `textarea.field`, `select.field`) | `w-full min-h-[38px] rounded-xl border … px-3 text-sm` |
 | Chiều cao control | `.control-h-xs` (34px), `.control-h-sm` (36px), `.control-h` (38px), `.control-h-lg` (42px) | `min-h-[34/36/38/42px]` |
 | Accent | `.bg-accent-solid`, `.bg-accent-soft`, `.text-accent`, `.border-accent`, `.hover:text-strong`, `.hover:bg-surface` | `bg-sky-600 hover:bg-sky-700`, `bg-sky-50`, `text-sky-700` |
+| Thẻ đang chọn | `.surface-selected` | `ring-1 ring-inset border-accent` (ring mặc định là `currentColor` → halo trắng ở dark) |
 | Trạng thái | `.notice`, `.notice-warning/-danger/-success`, `.text-success/-warning/-danger`, `.border-*`, `.bg-*-soft` | `bg-amber-50 border-amber-200 text-amber-800`, `bg-emerald-50`… |
 | Lớp phủ / đổ bóng | `.scrim`, `.surface-dim`, `.shadow-soft`, `.shadow-overlay`, `.track-inactive` | `bg-slate-900/50`, `bg-slate-900/20`, `shadow-xs`, `shadow-xl`, `bg-slate-300` |
 | Bề mặt nền | `.surface-base`, `.surface-base-strong`, `.border-strong`, `.bg-invert` | `bg-white`, `bg-white/90`, `border-slate-900`, `bg-slate-900 text-white` |
@@ -168,6 +169,9 @@ Quy tắc:
 3. Nếu MongoDB chưa cấu hình, hệ thống chạy in-memory (`/api/v1/health` báo `databaseMode: "in-memory"`) — mọi thay đổi mất khi restart. Không coi in-memory là môi trường production.
 4. Ghi offline phải đi qua `lib/offlineQueue.ts`; không tự thêm cơ chế queue riêng.
 5. Serializer backend phải chịu được dữ liệu cũ/kế thừa (field thiếu, kiểu lệch), không crash khi gặp bản ghi legacy.
+6. **Provider catalog** (AI + storage): built-in nằm trong `server/providers/providerCatalog.ts`, custom lưu ở collection `provider_definitions`. Adapter (cách chuẩn hoá endpoint/credentials, test, upload, delete) nằm trong `server/providers/registry.ts` — hiện có `s3`, `supabase`, `cloudinary`. Adapter Cloudinary gọi REST (`/auto/upload`, `/<type>/destroy`) và lưu `storagePath` dạng `<resource_type>:<public_id>`; các adapter khác dùng key S3 thuần. Form admin dựng động từ `fields[]` của `ProviderDefinitionView` — không hard-code input theo từng provider, không dùng enum provider cố định trong zod/component. Muốn thêm nguồn mới: thêm definition (built-in hoặc custom qua `/api/v1/admin/providers/catalog`) hoặc thêm adapter, không sửa panel.
+7. **Thư viện học liệu** nhận 3 loại: `image` (PNG/JPEG/WEBP/GIF, ≤10MB), `audio` (MP3/WAV/OGG/WEBM/M4A, ≤10MB), `document` (PDF/DOCX/XLSX/PPTX/DOC/TXT/CSV/MD/ZIP, ≤25MB). Allowlist nằm ở `server/modules/storage.ts`; đừng nới MIME ở client mà bỏ qua server.
+8. **Provider UI tách module**: `components/admin/providers/AiProvidersPanel.tsx` và `StorageProvidersPanel.tsx` (dùng chung `ProviderFieldInputs`); `AdminProvidersPanel.tsx` chỉ là tab switcher. Thêm/sửa/đổi khóa mở trong `SlideOver`, thao tác dòng nằm ở `ActionMenu`, xác nhận xóa ở `ConfirmDialog`.
 
 ---
 

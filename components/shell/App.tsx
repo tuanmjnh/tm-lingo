@@ -8,9 +8,8 @@ import {
   BookOpen,
   Brain,
   Check,
-  ChevronDown,
   Clock,
-  Globe,
+  Gamepad2,
   GraduationCap,
   Headphones,
   Home,
@@ -104,8 +103,17 @@ import { StudentSelfHub } from '@/components/student/StudentSelfHub';
 import { AdminWorkspace } from '@/components/admin/AdminWorkspace';
 import { Button } from '@/components/tm-ui/Button';
 import { AdminLoginView } from '@/components/admin/AdminLoginView';
+import { Select } from '@/components/tm-ui/Select';
+import { GamesHubView } from '@/components/games/GamesHubView';
 
-type AppTab = 'home' | 'learn' | 'stories' | 'audiobooks' | 'parents' | 'admin';
+type AppTab =
+  | 'home'
+  | 'learn'
+  | 'games'
+  | 'stories'
+  | 'audiobooks'
+  | 'parents'
+  | 'admin';
 
 interface AppProps {
   initialTab?: AppTab;
@@ -141,6 +149,7 @@ export function App({ initialTab = 'home' }: AppProps) {
     if (
       pathSegment === 'home' ||
       pathSegment === 'learn' ||
+      pathSegment === 'games' ||
       pathSegment === 'stories' ||
       pathSegment === 'audiobooks' ||
       pathSegment === 'parents'
@@ -154,6 +163,7 @@ export function App({ initialTab = 'home' }: AppProps) {
     if (
       param === 'home' ||
       param === 'learn' ||
+      param === 'games' ||
       param === 'stories' ||
       param === 'audiobooks' ||
       param === 'parents' ||
@@ -172,6 +182,7 @@ export function App({ initialTab = 'home' }: AppProps) {
       } else if (
         pathSegment === 'home' ||
         pathSegment === 'learn' ||
+        pathSegment === 'games' ||
         pathSegment === 'stories' ||
         pathSegment === 'audiobooks' ||
         pathSegment === 'parents'
@@ -182,6 +193,7 @@ export function App({ initialTab = 'home' }: AppProps) {
         if (
           param === 'home' ||
           param === 'learn' ||
+          param === 'games' ||
           param === 'stories' ||
           param === 'audiobooks' ||
           param === 'parents' ||
@@ -1283,6 +1295,7 @@ export function App({ initialTab = 'home' }: AppProps) {
   const navItems: Array<[AppTab, string]> = [
     ['home', messages.nav.home],
     ['learn', messages.nav.learn],
+    ['games', messages.nav.games],
     ['stories', messages.nav.stories],
     ['audiobooks', messages.nav.audiobooks],
     ['parents', isStudentAccount ? (isVi ? 'Tự học' : 'My Hub') : messages.nav.parents],
@@ -1834,29 +1847,18 @@ export function App({ initialTab = 'home' }: AppProps) {
                               </span>
                             </span>
                           )}
-                          <div
-                            className="relative inline-flex items-center rounded-xl border border-hairline glass-subtle hover:border-hairline-strong transition-colors"
-                            title={
-                              isVi
-                                ? 'Tùy chọn ngôn ngữ giao diện'
-                                : 'Language Preferences'
-                            }
-                          >
-                            <Globe
-                              className="w-3.5 h-3.5 text-accent ml-2.5 shrink-0 pointer-events-none"
-                              aria-hidden="true"
-                            />
-                            <select
+                          <Select
+                            size="sm"
+                            className="w-auto"
                               aria-label={
                                 isVi
                                   ? 'Tùy chọn ngôn ngữ'
                                   : 'Language Preferences'
                               }
                               value={currentInterfaceLocale}
-                              onChange={(e) =>
-                                handleChangeInterfaceLocale(e.target.value)
+                              onChange={(value) =>
+                                handleChangeInterfaceLocale(value)
                               }
-                              className="appearance-none bg-transparent pl-1.5 pr-7 py-1.5 text-xs font-semibold text-muted focus:outline-none cursor-pointer"
                             >
                               {quickInterfaceLocales.map((loc) => (
                                 <option
@@ -1867,12 +1869,7 @@ export function App({ initialTab = 'home' }: AppProps) {
                                   {loc.nativeName} ({loc.locale.toUpperCase()})
                                 </option>
                               ))}
-                            </select>
-                            <ChevronDown
-                              className="w-3.5 h-3.5 text-subtle absolute right-2 pointer-events-none"
-                              aria-hidden="true"
-                            />
-                          </div>
+                            </Select>
                           <button
                             type="button"
                             onClick={() => setStickerBookOpen(true)}
@@ -2130,17 +2127,16 @@ export function App({ initialTab = 'home' }: AppProps) {
                           </h2>
                           <div className="flex flex-wrap items-center gap-2">
                             {ageGroups.length > 0 && (
-                              <select
+                              <Select
                                 value={packageAgeFilter}
-                                onChange={(e) =>
-                                  setPackageAgeFilter(e.target.value)
+                                onChange={(value) =>
+                                  setPackageAgeFilter(value)
                                 }
                                 aria-label={
                                   isVi
                                     ? 'Lọc gói bài học theo nhóm tuổi'
                                     : 'Filter packages by age group'
                                 }
-                                className="min-h-[34px] rounded-xl border border-hairline glass px-2.5 text-xs font-semibold text-muted"
                               >
                                 <option value="all">
                                   {isVi ? 'Mọi nhóm tuổi' : 'All age groups'} (
@@ -2153,7 +2149,7 @@ export function App({ initialTab = 'home' }: AppProps) {
                                       : g.shortLabels.en}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             )}
                           </div>
                         </div>
@@ -2238,6 +2234,7 @@ export function App({ initialTab = 'home' }: AppProps) {
                         onOpenStickerBook={() => setStickerBookOpen(true)}
                         onModeChange={setExperienceMode}
                         onOpenStory={() => navigateTab('stories')}
+                        onOpenGames={() => navigateTab('games')}
                         accountUid={verifiedFirebaseUid}
                         onProgressUpdated={() =>
                           void refreshProgress(activeLearner.id)
@@ -2245,6 +2242,17 @@ export function App({ initialTab = 'home' }: AppProps) {
                       />
                     </div>
                   </>
+                )}
+
+                {activeTab === 'games' && (
+                  <GamesHubView
+                    learner={activeLearner}
+                    packages={packages}
+                    activePackageId={activePackageId}
+                    onSelectPackage={setActivePackageId}
+                    messages={messages}
+                    onOpenStickerBook={() => setStickerBookOpen(true)}
+                  />
                 )}
 
                 {activeTab === 'stories' && (
@@ -2362,7 +2370,9 @@ export function App({ initialTab = 'home' }: AppProps) {
                 ? Home
                 : tabKey === 'learn'
                   ? Layers
-                  : tabKey === 'stories'
+                  : tabKey === 'games'
+                    ? Gamepad2
+                    : tabKey === 'stories'
                     ? BookOpen
                     : tabKey === 'audiobooks'
                       ? Headphones

@@ -15,6 +15,7 @@ import type {
   LearnerProfile,
   LocaleConfig,
 } from '@/packages/contracts/types';
+import { Select } from '@/components/tm-ui/Select';
 
 interface LearnerOnboardingFlowProps {
   interfaceLocale: string;
@@ -269,7 +270,7 @@ export function LearnerOnboardingFlow({
                   className={`text-left rounded-xl border p-4 space-y-1.5 transition-colors cursor-pointer ${
                     !isStudentMode
                       ? 'border-accent bg-accent-soft'
-                      : 'border-hairline glass/60 hover:border-hairline-strong'
+                      : 'border-hairline glass hover:border-hairline-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -297,7 +298,7 @@ export function LearnerOnboardingFlow({
                   className={`text-left rounded-xl border p-4 space-y-1.5 transition-colors cursor-pointer ${
                     isStudentMode
                       ? 'border-accent bg-accent-soft'
-                      : 'border-hairline glass/60 hover:border-hairline-strong'
+                      : 'border-hairline glass hover:border-hairline-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -367,7 +368,7 @@ export function LearnerOnboardingFlow({
                       className={`text-left rounded-xl border p-4 space-y-1.5 transition-colors cursor-pointer ${
                         selected
                           ? 'border-accent bg-accent-soft'
-                          : 'border-hairline glass/60 hover:border-hairline-strong'
+                          : 'border-hairline glass hover:border-hairline-strong'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -397,27 +398,27 @@ export function LearnerOnboardingFlow({
                 <span className="text-xs font-semibold text-muted">
                   {isVi ? 'Tuổi cụ thể' : 'Exact age'}
                 </span>
-                <select
+                <Select
                   value={ageYears}
-                  onChange={(e) => handleAgeChange(Number(e.target.value))}
-                  className="w-full field field-lg"
+                  onChange={(value) => handleAgeChange(Number(value))}
+                  size="lg"
                 >
                   {Array.from({ length: 16 }, (_, idx) => idx + 3).map((age) => (
                     <option key={age} value={age}>
                       {age} {isVi ? 'tuổi' : 'years old'}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {isVi ? 'Cấp lớp hiện tại' : 'Current grade'}
                 </span>
-                <select
+                <Select
                   value={gradeLevel}
-                  onChange={(e) => setGradeLevel(Number(e.target.value))}
-                  className="w-full field field-lg"
+                  onChange={(value) => setGradeLevel(Number(value))}
+                  size="lg"
                 >
                   <option value={0}>
                     {isVi ? 'Mầm non (Chưa vào lớp 1)' : 'Preschool'}
@@ -427,7 +428,7 @@ export function LearnerOnboardingFlow({
                       {isVi ? `Lớp ${g}` : `Grade ${g}`}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
 
@@ -482,11 +483,7 @@ export function LearnerOnboardingFlow({
                 <span className="text-sm font-semibold text-strong">
                   {isVi ? 'Ngôn ngữ muốn học' : 'Target learning language'}
                 </span>
-                <select
-                  value={learningLocale}
-                  onChange={(e) => setLearningLocale(e.target.value)}
-                  className="w-full field"
-                >
+                <Select value={learningLocale} onChange={setLearningLocale}>
                   {(learningLocales.length > 0
                     ? learningLocales
                     : [{ locale: 'en', nativeName: 'English' }]
@@ -495,18 +492,14 @@ export function LearnerOnboardingFlow({
                       {loc.nativeName} ({loc.locale.toUpperCase()})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="space-y-1.5">
                 <span className="text-sm font-semibold text-strong">
                   {isVi ? 'Ngôn ngữ giải thích' : 'Explanation language'}
                 </span>
-                <select
-                  value={explanationLocale}
-                  onChange={(e) => setExplanationLocale(e.target.value)}
-                  className="w-full field"
-                >
+                <Select value={explanationLocale} onChange={setExplanationLocale}>
                   {(explanationLocales.length > 0
                     ? explanationLocales
                     : [
@@ -518,7 +511,7 @@ export function LearnerOnboardingFlow({
                       {loc.nativeName} ({loc.locale.toUpperCase()})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
 

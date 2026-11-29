@@ -31,8 +31,8 @@ import type {
   SafetyReviewResult,
   StaffAuditLogEntry,
   StaffRoleRecord,
+  ProviderDefinitionView,
   StorageConnectionView,
-  StorageProviderKind,
   StoryBook,
   StoryCategoryKey,
   StoryReadingPosition,
@@ -43,15 +43,6 @@ import type {
   VoiceProfile,
 } from '@/packages/contracts/types';
 import { getParentIdToken } from '@/lib/firebaseAuth';
-
-export interface SupportedAIProviderMeta {
-  key: string;
-  name: string;
-  family: string;
-  defaultBaseUrl: string;
-  keyless: boolean;
-  docsUrl: string;
-}
 
 // Kept strictly in JS memory (never written to localStorage/sessionStorage)
 // so staff admin requests remain authenticated even inside cross-origin iframes where third-party cookies are restricted.
@@ -526,7 +517,7 @@ export const apiClient = {
       connections: AIProviderConnectionView[];
       envFallbackAvailable: boolean;
       envFallbackModel: string;
-      supportedProviders: SupportedAIProviderMeta[];
+      supportedProviders: ProviderDefinitionView[];
     }>(
       `/api/v1/admin/providers/ai${options?.includeArchived ? '?includeArchived=1' : ''}`
     ),
@@ -550,6 +541,12 @@ export const apiClient = {
     apiFetch<{ removed: boolean; mode: DeleteMode }>(
       `/api/v1/admin/providers/ai/${encodeURIComponent(connectionId)}?mode=${mode}`,
       { method: 'DELETE' }
+    ),
+
+  rotateAIProviderKey: (connectionId: string, apiKey: string) =>
+    apiFetch<{ connection: AIProviderConnectionView }>(
+      `/api/v1/admin/providers/ai/${encodeURIComponent(connectionId)}`,
+      { method: 'PATCH', body: JSON.stringify({ apiKey }) }
     ),
 
   restoreAIProvider: (connectionId: string) =>
@@ -585,6 +582,7 @@ export const apiClient = {
       connections: StorageConnectionView[];
       envFallbackAvailable: boolean;
       envFallbackBucket: string | null;
+      supportedProviders: ProviderDefinitionView[];
     }>(
       `/api/v1/admin/providers/storage${options?.includeArchived ? '?includeArchived=1' : ''}`
     ),
@@ -592,14 +590,8 @@ export const apiClient = {
   saveStorageProvider: (payload: {
     connectionId?: string;
     name: string;
-    provider: StorageProviderKind;
-    endpoint: string;
-    region?: string;
-    bucket: string;
-    publicBaseUrl?: string;
-    pathPrefix?: string;
-    accessKeyId?: string;
-    secretAccessKey?: string;
+    provider: string;
+    values: Record<string, string>;
     isDefault?: boolean;
     enabled?: boolean;
   }) =>
@@ -611,9 +603,66 @@ export const apiClient = {
       }
     ),
 
-  deleteStorageProvider: (connectionId: string, mode: DeleteMode = 'soft') =>
+  deleteStorageProvider: (
+    connectionId: string,
+    mode: DeleteMode = 'soft',
+    purgeObjects = false
+  ) =>
+    apiFetch<{
+      removed: boolean;
+      mode: DeleteMode;
+      purgedObjects?: number;
+    }>(
+      `/api/v1/admin/providers/storage/${encodeURIComponent(connectionId)}?mode=${mode}${
+        mode === 'hard' && purgeObjects ? '&purgeObjects=1' : ''
+      }`,
+      { method: 'DELETE' }
+    ),
+
+  rotateStorageProviderKeys: (
+    connectionId: string,
+    credentials: { accessKeyId: string; secretAccessKey: string }
+  ) =>
+    apiFetch<{ connection: StorageConnectionView }>(
+      `/api/v1/admin/providers/storage/${encodeURIComponent(connectionId)}`,
+      { method: 'PATCH', body: JSON.stringify(credentials) }
+    ),
+
+  // ---------- Provider Catalog (custom `provider_definitions`) ----------
+  listProviderCatalog: (options?: {
+    kind?: 'ai' | 'storage';
+    includeArchived?: boolean;
+  }) => {
+    const params = new URLSearchParams();
+    if (options?.kind) params.set('kind', options.kind);
+    if (options?.includeArchived) params.set('includeArchived', '1');
+    const query = params.toString();
+    return apiFetch<{ definitions: ProviderDefinitionView[] }>(
+      `/api/v1/admin/providers/catalog${query ? `?${query}` : ''}`
+    );
+  },
+
+  saveProviderDefinition: (payload: {
+    key: string;
+    kind: 'ai' | 'storage';
+    name: string;
+    adapter: 's3' | 'supabase' | 'cloudinary' | 'openai_compatible' | 'google_ai';
+    description?: string;
+    docsUrl?: string;
+    defaultValues?: Record<string, string>;
+  }) =>
+    apiFetch<{ definition: ProviderDefinitionView }>(
+      '/api/v1/admin/providers/catalog',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  deleteProviderDefinition: (
+    kind: 'ai' | 'storage',
+    key: string,
+    mode: DeleteMode = 'soft'
+  ) =>
     apiFetch<{ removed: boolean; mode: DeleteMode }>(
-      `/api/v1/admin/providers/storage/${encodeURIComponent(connectionId)}?mode=${mode}`,
+      `/api/v1/admin/providers/catalog/${kind}/${encodeURIComponent(key)}?mode=${mode}`,
       { method: 'DELETE' }
     ),
 

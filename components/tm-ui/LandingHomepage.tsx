@@ -156,7 +156,7 @@ export function LandingHomepage({
               key={group.id}
               type="button"
               onClick={() => onCreateAccount(group.id)}
-              className="group text-left rounded-2xl border border-hairline glass/70 p-5 flex flex-col justify-between gap-4 hover:border-accent transition-colors cursor-pointer"
+              className="group text-left rounded-2xl border border-hairline glass p-5 flex flex-col justify-between gap-4 hover:border-accent transition-colors cursor-pointer"
             >
               <div className="space-y-2.5">
                 <div className="text-xs text-subtle tabular-nums">
@@ -243,7 +243,7 @@ export function LandingHomepage({
       {/* 4. Focused Conversion Band */}
       <section
         id="start"
-        className="rounded-2xl border border-hairline glass/80 p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+        className="rounded-2xl border border-hairline glass p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
       >
         <div className="space-y-2 max-w-2xl">
           <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-strong">

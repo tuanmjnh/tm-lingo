@@ -2,6 +2,7 @@ export interface UiMessages {
   nav: {
     home: string;
     learn: string;
+    games: string;
     stories: string;
     audiobooks: string;
     parents: string;
@@ -49,6 +50,55 @@ export interface UiMessages {
     matchPicPrompt: string;
     matchedCount: string;
     checkpointSaved: string;
+  };
+  games: {
+    heading: string;
+    description: string;
+    pageTitle: string;
+    pageSubtitle: string;
+    packageLabel: string;
+    loadError: string;
+    retry: string;
+    backToGames: string;
+    play: string;
+    playAgain: string;
+    listen: string;
+    memoryTitle: string;
+    memoryDesc: string;
+    spellTitle: string;
+    spellDesc: string;
+    sprintTitle: string;
+    sprintDesc: string;
+    spellPrompt: string;
+    spellHint: string;
+    spellCorrect: string;
+    spellWrong: string;
+    wordsDone: string;
+    clear: string;
+    score: string;
+    timeLeft: string;
+    combo: string;
+    correctAnswers: string;
+    sprintPrompt: string;
+    sprintOverTitle: string;
+    sprintOverBody: string;
+    listenTitle: string;
+    listenDesc: string;
+    listenPrompt: string;
+    listenOverTitle: string;
+    listenOverBody: string;
+    guessTitle: string;
+    guessDesc: string;
+    guessPrompt: string;
+    guessLives: string;
+    guessCorrect: string;
+    guessWrong: string;
+    guessSolved: string;
+    guessMissed: string;
+    guessOverTitle: string;
+    guessOverBody: string;
+    needMoreWords: string;
+    greatRound: string;
   };
   story: {
     heading: string;
@@ -132,6 +182,7 @@ const VI_MESSAGES: UiMessages = {
   nav: {
     home: 'Trang chủ',
     learn: 'Học bài',
+    games: 'Trò chơi',
     stories: 'Truyện kể',
     audiobooks: 'Sách nói',
     parents: 'Phụ huynh',
@@ -182,6 +233,57 @@ const VI_MESSAGES: UiMessages = {
     matchPicPrompt: '2. Chọn bức tranh tương ứng',
     matchedCount: 'Đã ghép đúng',
     checkpointSaved: 'Đã lưu tiến độ',
+  },
+  games: {
+    heading: 'Trò chơi ôn tập từ vựng',
+    pageTitle: 'Khu trò chơi từ vựng',
+    pageSubtitle:
+      'Chọn bộ từ đang học rồi chơi các trò khác nhau để ghi nhớ từ vựng một cách tự nhiên.',
+    packageLabel: 'Bộ từ vựng đang chơi',
+    loadError: 'Không tải được từ vựng cho trò chơi.',
+    retry: 'Thử lại',
+    description:
+      'Chọn một trò chơi ngắn để ôn lại từ vựng của bài học. Chơi bao nhiêu lần cũng được, không tính điểm áp lực.',
+    backToGames: 'Chọn trò khác',
+    play: 'Chơi ngay',
+    playAgain: 'Chơi lại',
+    listen: 'Nghe phát âm',
+    memoryTitle: 'Lật thẻ ghi nhớ',
+    memoryDesc: 'Lật hai thẻ để ghép hình minh họa với từ tương ứng.',
+    spellTitle: 'Xếp chữ vui vẻ',
+    spellDesc: 'Chạm các chữ cái theo đúng thứ tự để viết thành từ.',
+    sprintTitle: 'Nghe nhanh đoán hình',
+    sprintDesc: 'Nghe từ rồi chọn thật nhanh bức tranh đúng trong 45 giây.',
+    spellPrompt: 'Xếp các chữ cái thành từ đúng',
+    spellHint: 'Gợi ý nghĩa',
+    spellCorrect: 'Đúng rồi! Bé viết đúng từ.',
+    spellWrong: 'Chưa đúng, mình thử lại nhé!',
+    wordsDone: 'Từ đã xếp',
+    clear: 'Xoá hết',
+    score: 'Điểm',
+    timeLeft: 'Còn lại',
+    combo: 'Chuỗi đúng',
+    correctAnswers: 'Số câu đúng',
+    sprintPrompt: 'Nghe và chọn bức tranh đúng',
+    sprintOverTitle: 'Hết giờ rồi!',
+    sprintOverBody: 'Bé đã chơi rất giỏi. Thử lại để phá kỷ lục nhé!',
+    listenTitle: 'Nghe và chọn từ',
+    listenDesc: 'Nghe phát âm rồi chọn đúng từ vừa nghe trong 4 lựa chọn.',
+    listenPrompt: 'Nghe thật kỹ rồi chọn từ đúng',
+    listenOverTitle: 'Hoàn thành lượt nghe!',
+    listenOverBody: 'Bé đã luyện tai rất tốt. Chơi lại để nhớ thêm từ mới nhé!',
+    guessTitle: 'Đoán từ bí ẩn',
+    guessDesc: 'Nhìn hình và nghĩa, đoán chữ cái để mở khóa từ bí ẩn.',
+    guessPrompt: 'Chạm chữ cái để đoán từ',
+    guessLives: 'Lượt đoán',
+    guessCorrect: 'Bé đoán đúng rồi!',
+    guessWrong: 'Hết lượt rồi, đáp án là',
+    guessSolved: 'Từ đoán được',
+    guessMissed: 'Từ bỏ lỡ',
+    guessOverTitle: 'Xong vòng đoán từ!',
+    guessOverBody: 'Mỗi lần chơi bé sẽ nhớ mặt chữ tốt hơn. Thử vòng mới nhé!',
+    needMoreWords: 'Bài học cần ít nhất 2 từ vựng để chơi trò này.',
+    greatRound: 'Tuyệt vời! Bé đã hoàn thành trò chơi.',
   },
   story: {
     heading: 'Thư viện Sách nói & Truyện kể',
@@ -272,6 +374,7 @@ const EN_MESSAGES: UiMessages = {
   nav: {
     home: 'Home',
     learn: 'Learn',
+    games: 'Games',
     stories: 'Stories',
     audiobooks: 'Audiobooks',
     parents: 'Parents',
@@ -322,6 +425,57 @@ const EN_MESSAGES: UiMessages = {
     matchPicPrompt: '2. Tap the matching picture',
     matchedCount: 'Matched',
     checkpointSaved: 'Progress saved',
+  },
+  games: {
+    heading: 'Vocabulary mini games',
+    pageTitle: 'Vocabulary playground',
+    pageSubtitle:
+      'Pick the word set you are learning and play different games to remember the words naturally.',
+    packageLabel: 'Vocabulary set',
+    loadError: 'Could not load vocabulary for the games.',
+    retry: 'Retry',
+    description:
+      'Pick a short game to review the words from this lesson. Play as many times as you like — no pressure scoring.',
+    backToGames: 'Pick another game',
+    play: 'Play now',
+    playAgain: 'Play again',
+    listen: 'Listen',
+    memoryTitle: 'Memory Match',
+    memoryDesc: 'Flip two cards to match each picture with its word.',
+    spellTitle: 'Word Builder',
+    spellDesc: 'Tap the letters in the right order to spell the word.',
+    sprintTitle: 'Picture Sprint',
+    sprintDesc: 'Listen and tap the matching picture fast — 45 seconds.',
+    spellPrompt: 'Build the word with the letter tiles',
+    spellHint: 'Meaning hint',
+    spellCorrect: 'Correct! You spelled the word.',
+    spellWrong: 'Not quite — let us try again!',
+    wordsDone: 'Words built',
+    clear: 'Clear',
+    score: 'Score',
+    timeLeft: 'Time left',
+    combo: 'Combo',
+    correctAnswers: 'Correct',
+    sprintPrompt: 'Listen and tap the right picture',
+    sprintOverTitle: 'Time is up!',
+    sprintOverBody: 'Great playing! Try again to beat your best score.',
+    listenTitle: 'Listen & Pick',
+    listenDesc: 'Hear the word, then pick the one you just heard from four options.',
+    listenPrompt: 'Listen closely and tap the right word',
+    listenOverTitle: 'Listening round complete!',
+    listenOverBody: 'Great ears! Play again to learn even more words.',
+    guessTitle: 'Mystery Word',
+    guessDesc: 'Look at the picture and meaning, then guess letters to unlock the word.',
+    guessPrompt: 'Tap letters to guess the word',
+    guessLives: 'Guesses left',
+    guessCorrect: 'You guessed it!',
+    guessWrong: 'Out of guesses — the answer was',
+    guessSolved: 'Words solved',
+    guessMissed: 'Words missed',
+    guessOverTitle: 'Word round complete!',
+    guessOverBody: 'Every round makes the spelling stick. Try a new round!',
+    needMoreWords: 'This lesson needs at least 2 words to play.',
+    greatRound: 'Wonderful! You finished the game.',
   },
   story: {
     heading: 'Multilingual Story Reader',

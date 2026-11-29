@@ -19,6 +19,7 @@ import type {
 } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
+import { Select } from '@/components/tm-ui/Select';
 
 interface AdminAgeGroupsPanelProps {
   interfaceLocale: string;
@@ -451,10 +452,9 @@ export function AdminAgeGroupsPanel({
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Phân bậc' : 'Stage'}
               </span>
-              <select
+              <Select size="sm"
                 value={newStage}
-                onChange={(e) => setNewStage(e.target.value as AgeGroupStage)}
-                className="field field-sm"
+                onChange={(value) => setNewStage(value as AgeGroupStage)}
               >
                 <option value="preschool">{isVi ? 'Mầm non' : 'Preschool'}</option>
                 <option value="primary_lower">{isVi ? 'Tiểu học nền tảng' : 'Lower Primary'}</option>
@@ -462,16 +462,15 @@ export function AdminAgeGroupsPanel({
                 <option value="middle_school">{isVi ? 'THCS' : 'Middle School'}</option>
                 <option value="high_school">{isVi ? 'THPT' : 'High School'}</option>
                 <option value="custom">{isVi ? 'Tùy chỉnh' : 'Custom'}</option>
-              </select>
+              </Select>
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Mức độ mặc định' : 'Default Level'}
               </span>
-              <select
+              <Select
                 value={newLevel}
-                onChange={(e) => setNewLevel(e.target.value as LearningLevel)}
-                className="w-full control-h-sm rounded-xl border border-hairline glass-strong px-3 text-sm"
+                onChange={(value) => setNewLevel(value as LearningLevel)}
               >
                 <option value="starter">Starter</option>
                 <option value="foundation">Foundation</option>
@@ -479,7 +478,7 @@ export function AdminAgeGroupsPanel({
                 <option value="intermediate">Intermediate</option>
                 <option value="upper_intermediate">Upper-Intermediate</option>
                 <option value="advanced">Advanced</option>
-              </select>
+              </Select>
             </label>
           </div>
 
@@ -575,16 +574,15 @@ export function AdminAgeGroupsPanel({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <select
+                    <Select size="sm"
                       disabled={!canPublish || isBusy || isArchived}
                       value={group.contentStatus}
-                      onChange={(e) =>
+                      onChange={(value) =>
                         void handlePatch(group, {
-                          contentStatus: e.target.value as ContentStatus,
+                          contentStatus: value as ContentStatus,
                         })
                       }
                       aria-label={isVi ? 'Trạng thái học liệu' : 'Content status'}
-                      className="rounded-lg border border-hairline glass-strong px-2.5 py-1.5 text-xs font-semibold text-strong"
                     >
                       <option value="ready">
                         {isVi ? 'Sẵn sàng' : 'Ready'}
@@ -595,7 +593,7 @@ export function AdminAgeGroupsPanel({
                       <option value="planned">
                         {isVi ? 'Dự kiến' : 'Planned'}
                       </option>
-                    </select>
+                    </Select>
 
                     <button
                       type="button"
@@ -662,18 +660,17 @@ export function AdminAgeGroupsPanel({
                       <span className="text-xs font-semibold text-strong">
                         {isVi ? 'Mật độ giao diện' : 'Visual density'}
                       </span>
-                      <select
+                      <Select
                         disabled={!canPublish || isBusy}
                         value={group.uiProfile.visualDensity}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           void handlePatch(group, {
                             uiProfile: {
-                              visualDensity: e.target
-                                .value as AgeGroupUiProfile['visualDensity'],
+                              visualDensity:
+                                value as AgeGroupUiProfile['visualDensity'],
                             },
                           })
                         }
-                        className="field"
                       >
                         <option value="low">
                           {isVi ? 'Thoáng rộng (Trẻ nhỏ)' : 'Spacious (Young kids)'}
@@ -684,25 +681,24 @@ export function AdminAgeGroupsPanel({
                         <option value="high">
                           {isVi ? 'Tập trung (THPT)' : 'Focused (High School)'}
                         </option>
-                      </select>
+                      </Select>
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-strong">
                         {isVi ? 'Tỷ lệ hình ảnh & chữ' : 'Media emphasis'}
                       </span>
-                      <select
+                      <Select size="sm"
                         disabled={!canPublish || isBusy}
                         value={group.uiProfile.illustrationEmphasis}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           void handlePatch(group, {
                             uiProfile: {
-                              illustrationEmphasis: e.target
-                                .value as AgeGroupUiProfile['illustrationEmphasis'],
+                              illustrationEmphasis:
+                                value as AgeGroupUiProfile['illustrationEmphasis'],
                             },
                           })
                         }
-                        className="w-full control-h rounded-lg border border-hairline glass-strong px-2.5 text-xs font-medium text-strong"
                       >
                         <option value="picture-first">
                           {isVi ? 'Ưu tiên tranh minh họa' : 'Picture-first'}
@@ -713,48 +709,46 @@ export function AdminAgeGroupsPanel({
                         <option value="text-focused">
                           {isVi ? 'Ưu tiên nội dung học thuật' : 'Text-focused'}
                         </option>
-                      </select>
+                      </Select>
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-strong">
                         {isVi ? 'Thời lượng gợi ý / ngày' : 'Daily goal (min)'}
                       </span>
-                      <select
+                      <Select size="sm"
                         disabled={!canPublish || isBusy}
                         value={group.uiProfile.defaultDailyMinutes}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           void handlePatch(group, {
                             uiProfile: {
-                              defaultDailyMinutes: Number(e.target.value),
+                              defaultDailyMinutes: Number(value),
                             },
                           })
                         }
-                        className="w-full control-h rounded-lg border border-hairline glass-strong px-2.5 text-xs font-medium text-strong tabular-nums"
                       >
                         {[10, 15, 20, 25, 30, 40, 45, 60].map((m) => (
                           <option key={m} value={m}>
                             {m} {isVi ? 'phút' : 'min'}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-strong">
                         {isVi ? 'Tốc độ giọng đọc mặc định' : 'Default audio speed'}
                       </span>
-                      <select
+                      <Select size="sm"
                         disabled={!canPublish || isBusy}
                         value={group.uiProfile.defaultAudioSpeed}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           void handlePatch(group, {
                             uiProfile: {
-                              defaultAudioSpeed: Number(e.target.value),
+                              defaultAudioSpeed: Number(value),
                             },
                           })
                         }
-                        className="w-full control-h rounded-lg border border-hairline glass-strong px-2.5 text-xs font-medium text-strong tabular-nums"
                       >
                         {[0.8, 0.85, 0.9, 0.92, 0.95, 0.98, 1.0, 1.05, 1.1].map(
                           (s) => (
@@ -763,50 +757,47 @@ export function AdminAgeGroupsPanel({
                             </option>
                           )
                         )}
-                      </select>
+                      </Select>
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-strong">
                         {isVi ? 'Tông màu nhấn' : 'Accent tone'}
                       </span>
-                      <select
+                      <Select size="sm"
                         disabled={!canPublish || isBusy}
                         value={group.uiProfile.accentTone}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           void handlePatch(group, {
                             uiProfile: {
-                              accentTone: e.target
-                                .value as AgeGroupUiProfile['accentTone'],
+                              accentTone: value as AgeGroupUiProfile['accentTone'],
                             },
                           })
                         }
-                        className="w-full control-h rounded-lg border border-hairline glass-strong px-2.5 text-xs font-medium text-strong"
                       >
                         <option value="sky">Sky</option>
                         <option value="emerald">Emerald</option>
                         <option value="amber">Amber</option>
                         <option value="indigo">Indigo</option>
                         <option value="violet">Violet</option>
-                      </select>
+                      </Select>
                     </label>
 
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-strong">
                         {isVi ? 'Nhịp độ tương tác' : 'Interaction pacing'}
                       </span>
-                      <select
+                      <Select size="sm"
                         disabled={!canPublish || isBusy}
                         value={group.uiProfile.interactionPacing}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           void handlePatch(group, {
                             uiProfile: {
-                              interactionPacing: e.target
-                                .value as AgeGroupUiProfile['interactionPacing'],
+                              interactionPacing:
+                                value as AgeGroupUiProfile['interactionPacing'],
                             },
                           })
                         }
-                        className="w-full control-h rounded-lg border border-hairline glass-strong px-2.5 text-xs font-medium text-strong"
                       >
                         <option value="child-led">
                           {isVi ? 'Bé tự khám phá' : 'Child-led'}
@@ -817,7 +808,7 @@ export function AdminAgeGroupsPanel({
                         <option value="self-paced">
                           {isVi ? 'Chủ động tốc độ' : 'Self-paced'}
                         </option>
-                      </select>
+                      </Select>
                     </label>
 
                     <label className="flex items-center gap-2 pt-5 cursor-pointer">

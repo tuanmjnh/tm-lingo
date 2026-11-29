@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -33,6 +33,7 @@ import { apiClient } from '@/lib/apiClient';
 import { saveFirestoreProgress } from '@/lib/firestoreService';
 import { speakText, stopSpeaking } from '@/lib/audio/speechPlayer';
 import { VoiceAccentControls } from '@/components/tm-ui/VoiceAccentControls';
+import { Select } from '@/components/tm-ui/Select';
 import {
   getDefaultAccentForLocale,
   loadVoiceSelection,
@@ -67,10 +68,6 @@ import {
 } from '@/lib/swPrecache';
 import { RENDERER_REGISTRY } from '@/components/experiences/renderers/ActivityRenderers';
 import {
-  MemoryMatchActivity,
-  type MemoryPairItem,
-} from '@/components/experiences/renderers/MemoryMatchActivity';
-import {
   MascotCompanion,
   type MascotMood,
 } from '@/components/tm-ui/MascotCompanion';
@@ -89,6 +86,7 @@ interface LessonPlayerProps {
   onOpenStickerBook?: () => void;
   onModeChange: (mode: ExperienceMode) => void;
   onOpenStory: () => void;
+  onOpenGames: () => void;
   onProgressUpdated: () => void;
   accountUid?: string | null;
 }
@@ -114,6 +112,7 @@ export function LessonPlayer({
   onOpenStickerBook,
   onModeChange,
   onOpenStory,
+  onOpenGames,
   onProgressUpdated,
   accountUid = null,
 }: LessonPlayerProps) {
@@ -130,8 +129,7 @@ export function LessonPlayer({
   const [finished, setFinished] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Feature upgrades state: Memory Match, Sound Effects mute, Sticker unlock, Hold-to-exit Focus Mode
-  const [miniGameOpen, setMiniGameOpen] = useState(false);
+  // Feature upgrades state: Sound Effects mute, Sticker unlock, Hold-to-exit Focus Mode
   const [sfxMuted, setSfxMuted] = useState(false);
   const [unlockedSticker, setUnlockedSticker] = useState<StickerDefinition | null>(
     null
@@ -249,7 +247,6 @@ export function LessonPlayer({
     setCompletedIds([]);
     setFeedback(null);
     setFinished(false);
-    setMiniGameOpen(false);
     setUnlockedSticker(null);
     stopSpeaking();
 
@@ -318,44 +315,6 @@ export function LessonPlayer({
   }, [activeLessonKey]);
 
   const activeActivity = lesson?.activities[currentIndex] ?? null;
-
-  // Build dynamic vocabulary pairs for the Memory Match mini-game
-  const memoryItems = useMemo<MemoryPairItem[]>(() => {
-    if (!lesson) return [];
-    const map = new Map<string, MemoryPairItem>();
-    for (const act of lesson.activities) {
-      if (act.options) {
-        for (const opt of act.options) {
-          const itemId = opt.conceptId || opt.id;
-          if (!map.has(itemId)) {
-            map.set(itemId, {
-              id: itemId,
-              term: opt.label,
-              translation: opt.explanationLabel,
-              assetRef: opt.assetRef,
-              audioUrl:
-                act.conceptId && act.conceptId === opt.conceptId
-                  ? act.spokenAudioUrl
-                  : undefined,
-            });
-          }
-        }
-      }
-      if (act.pairs) {
-        for (const pair of act.pairs) {
-          const itemId = pair.conceptId || pair.id;
-          if (!map.has(itemId)) {
-            map.set(itemId, {
-              id: itemId,
-              term: pair.term,
-              assetRef: pair.assetRef,
-            });
-          }
-        }
-      }
-    }
-    return Array.from(map.values()).slice(0, 6);
-  }, [lesson]);
 
   const persistCheckpoint = async (
     nextCompletedIds: string[],
@@ -498,7 +457,7 @@ export function LessonPlayer({
       const rewardResult = recordLearnerActivity(learner.id, {
         kind: 'lesson',
         sourceId: lesson.lessonId,
-        wordsCount: Math.max(3, memoryItems.length),
+        wordsCount: Math.max(3, lesson.activities.length),
       });
       if (rewardResult.newlyUnlocked) {
         setUnlockedSticker(rewardResult.newlyUnlocked);
@@ -557,19 +516,12 @@ export function LessonPlayer({
               ? 'Chưa đúng một chút thôi, con bấm loa nghe lại rồi chọn tiếp nhé!'
               : 'Almost there — tap Listen once more and try again!',
           }
-        : miniGameOpen
-          ? {
-              mood: 'idle',
-              message: isVi
-                ? 'Hãy lật hai thẻ giống nhau để ghép hình và từ vựng nhé!'
-                : 'Flip two cards to match each picture with its word!',
-            }
-          : {
-              mood: 'idle',
-              message: isVi
-                ? `Mình cùng khám phá bước ${currentIndex + 1} nào! Con có thể bấm nghe nhiều lần.`
-                : `Let us explore step ${currentIndex + 1} together! Tap Listen anytime.`,
-            };
+        : {
+            mood: 'idle',
+            message: isVi
+              ? `Mình cùng khám phá bước ${currentIndex + 1} nào! Con có thể bấm nghe nhiều lần.`
+              : `Let us explore step ${currentIndex + 1} together! Tap Listen anytime.`,
+          };
 
   if (loading) {
     return (
@@ -662,31 +614,19 @@ export function LessonPlayer({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {memoryItems.length >= 2 && (
-              <button
-                type="button"
-                onClick={() => {
-                  stopSpeaking();
-                  setMiniGameOpen((v) => !v);
-                }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                  miniGameOpen
-                    ? 'border-accent bg-accent-soft'
-                    : 'border-hairline glass text-muted hover:bg-surface'
-                }`}
-              >
-                <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>
-                  {miniGameOpen
-                    ? isVi
-                      ? 'Quay lại bài học'
-                      : 'Back to lesson'
-                    : isVi
-                      ? 'Lật thẻ ghi nhớ'
-                      : 'Memory Match'}
-                </span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                onOpenGames();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline glass text-xs font-semibold text-muted hover:bg-surface cursor-pointer transition-colors"
+            >
+              <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="whitespace-nowrap">
+                {isVi ? 'Mini game' : 'Mini games'}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -764,7 +704,7 @@ export function LessonPlayer({
         </div>
 
         {/* Stepping-Stone Visual Progress */}
-        {!miniGameOpen && (
+        {lesson.activities.length > 0 && (
           <div
             className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
             role="progressbar"
@@ -826,27 +766,7 @@ export function LessonPlayer({
           />
         )}
 
-        {miniGameOpen ? (
-          <MemoryMatchActivity
-            items={memoryItems}
-            learningLocale={lesson.learningLocale}
-            isVi={isVi}
-            audioSpeed={learner.preferences.audioSpeed}
-            voiceProfile={activeVoice}
-            accent={selectedAccent}
-            preschoolAssist={(learner.ageYears ?? 4) <= 6}
-            onComplete={() => {
-              const res = recordLearnerActivity(learner.id, {
-                kind: 'memory',
-                sourceId: lesson.lessonId,
-                wordsCount: memoryItems.length,
-              });
-              if (res.newlyUnlocked) {
-                setUnlockedSticker(res.newlyUnlocked);
-              }
-            }}
-          />
-        ) : finished ? (
+        {finished ? (
           <div className="py-8 text-center space-y-5 max-w-lg mx-auto">
             <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600">
               <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
@@ -896,21 +816,19 @@ export function LessonPlayer({
                   {messages.player.restartButton}
                 </span>
               </button>
-              {memoryItems.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFinished(false);
-                    setMiniGameOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-3 min-h-[38px] rounded-xl border border-sky-200 bg-sky-50 text-sky-900 font-semibold hover:bg-sky-100 cursor-pointer"
-                >
-                  <Gamepad2 className="w-4 h-4" aria-hidden="true" />
-                  <span className="whitespace-nowrap">
-                    {isVi ? 'Chơi lật thẻ ôn tập' : 'Play Memory Match'}
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  onOpenGames();
+                }}
+                className="inline-flex items-center gap-2 px-5 py-3 min-h-[38px] rounded-xl border border-accent bg-accent-soft text-strong font-semibold hover:bg-surface cursor-pointer"
+              >
+                <Gamepad2 className="w-4 h-4 text-accent" aria-hidden="true" />
+                <span className="whitespace-nowrap">
+                  {isVi ? 'Chơi mini game ôn tập' : 'Play mini games'}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={onOpenStory}
@@ -1036,7 +954,7 @@ export function LessonPlayer({
               aria-label="Experience modes"
             >
               {PLAYABLE_MODES.map((m, idx) => {
-                const active = !miniGameOpen && mode === m;
+                const active = mode === m;
                 const isSpanFull =
                   PLAYABLE_MODES.length % 2 === 1 &&
                   idx === PLAYABLE_MODES.length - 1;
@@ -1046,10 +964,7 @@ export function LessonPlayer({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => {
-                      setMiniGameOpen(false);
-                      onModeChange(m);
-                    }}
+                    onClick={() => onModeChange(m)}
                     className={`px-3 py-2.5 min-h-[38px] rounded-xl text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       isSpanFull ? 'col-span-2' : ''
                     } ${
@@ -1065,28 +980,19 @@ export function LessonPlayer({
             </div>
 
             <div className="grid grid-cols-1 gap-2">
-              {memoryItems.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopSpeaking();
-                    setMiniGameOpen((v) => !v);
-                  }}
-                  className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[38px] rounded-xl border text-sm font-semibold transition-colors cursor-pointer ${
-                    miniGameOpen
-                      ? 'border-accent bg-accent-soft'
-                      : 'border-hairline glass text-strong hover:bg-surface'
-                  }`}
-                >
-                  <Gamepad2
-                    className="w-4 h-4 text-accent"
-                    aria-hidden="true"
-                  />
-                  <span className="whitespace-nowrap">
-                    {isVi ? 'Mini-game lật thẻ ghi nhớ' : 'Memory Match Game'}
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  onOpenGames();
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[38px] rounded-xl border border-hairline glass text-sm font-semibold text-strong hover:bg-surface transition-colors cursor-pointer"
+              >
+                <Gamepad2 className="w-4 h-4 text-accent" aria-hidden="true" />
+                <span className="whitespace-nowrap">
+                  {isVi ? 'Mini game ôn tập' : 'Mini games'}
+                </span>
+              </button>
 
               <button
                 type="button"
@@ -1144,10 +1050,11 @@ export function LessonPlayer({
                 <span className="text-xs font-semibold text-muted">
                   {isVi ? 'Chọn gói bài học' : 'Select learning package'}
                 </span>
-                <select
+                <Select
                   value={activePackageId}
-                  onChange={(e) => onSelectPackage(e.target.value)}
-                  className="w-full font-medium field field-sm"
+                  onChange={onSelectPackage}
+                  size="sm"
+                  className="font-medium"
                 >
                   {packages.map((pkg) => (
                     <option key={pkg.id} value={pkg.id}>
@@ -1157,7 +1064,7 @@ export function LessonPlayer({
                         pkg.id}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
             <h3 className="text-base font-bold text-strong">

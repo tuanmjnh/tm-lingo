@@ -41,6 +41,7 @@ import {
   getMasteredWordsList,
   getTrickyWordsForReview,
 } from '@/lib/learnerRewards';
+import { Select } from '@/components/tm-ui/Select';
 
 interface StudentSelfHubProps {
   authUser: AuthUserProfile;
@@ -321,7 +322,7 @@ export function StudentSelfHub({
       </div>
 
       {/* Top Student Metrics Strip */}
-      <section className="surface-card rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-hairline/80 dark:divide-hairline">
+      <section className="surface-card rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-hairline">
         <div className="p-5 space-y-1">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Bài học đã hoàn thành' : 'Lessons completed'}
@@ -430,10 +431,10 @@ export function StudentSelfHub({
                 <span className="text-xs font-semibold text-muted">
                   {isVi ? 'Độ tuổi' : 'Age'}
                 </span>
-                <select
+                <Select
                   value={ageYears}
-                  onChange={(e) => {
-                    const nextAge = Number(e.target.value);
+                  onChange={(value) => {
+                    const nextAge = Number(value);
                     setAgeYears(nextAge);
                     setGradeLevel(
                       nextAge <= 5
@@ -443,7 +444,6 @@ export function StudentSelfHub({
                     const matched = matchAgeGroup(nextAge);
                     if (matched) setAgeBand(matched.id);
                   }}
-                  className="w-full field"
                 >
                   {Array.from({ length: 16 }, (_, idx) => idx + 3).map(
                     (age) => (
@@ -452,17 +452,16 @@ export function StudentSelfHub({
                       </option>
                     )
                   )}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {isVi ? 'Khối lớp' : 'Grade'}
                 </span>
-                <select
+                <Select
                   value={gradeLevel}
-                  onChange={(e) => setGradeLevel(Number(e.target.value))}
-                  className="w-full field"
+                  onChange={(value) => setGradeLevel(Number(value))}
                 >
                   <option value={0}>{isVi ? 'Mầm non' : 'Pre-K'}</option>
                   {Array.from({ length: 12 }, (_, idx) => idx + 1).map((g) => (
@@ -470,24 +469,20 @@ export function StudentSelfHub({
                       {isVi ? `Lớp ${g}` : `Grade ${g}`}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5 sm:col-span-2">
                 <span className="text-xs font-semibold text-muted">
                   {isVi ? 'Nhóm lộ trình học' : 'Curriculum pathway'}
                 </span>
-                <select
-                  value={ageBand}
-                  onChange={(e) => setAgeBand(e.target.value)}
-                  className="w-full field"
-                >
+                <Select value={ageBand} onChange={setAgeBand}>
                   {ageGroups.map((g) => (
                     <option key={g.id} value={g.id}>
                       {isVi ? g.displayNames.vi : g.displayNames.en} ({g.cefrRange})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
 
@@ -537,76 +532,64 @@ export function StudentSelfHub({
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.interfaceLocale}
                 </span>
-                <select
+                <Select
                   value={studentProfile.preferences.interfaceLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ interfaceLocale: e.target.value })
-                  }
-                  className="w-full field"
+                  onChange={(value) => void handlePrefChange({ interfaceLocale: value })}
                 >
                   {uiLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.learningLocale}
                 </span>
-                <select
+                <Select
                   value={studentProfile.preferences.learningLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ learningLocale: e.target.value })
-                  }
-                  className="w-full field"
+                  onChange={(value) => void handlePrefChange({ learningLocale: value })}
                 >
                   {learningLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.explanationLocale}
                 </span>
-                <select
+                <Select
                   value={studentProfile.preferences.explanationLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ explanationLocale: e.target.value })
-                  }
-                  className="w-full field"
+                  onChange={(value) => void handlePrefChange({ explanationLocale: value })}
                 >
                   {explanationLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.narrationLocale}
                 </span>
-                <select
+                <Select
                   value={studentProfile.preferences.narrationLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ narrationLocale: e.target.value })
-                  }
-                  className="w-full field"
+                  onChange={(value) => void handlePrefChange({ narrationLocale: value })}
                 >
                   {narrationLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
 

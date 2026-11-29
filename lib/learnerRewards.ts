@@ -168,7 +168,7 @@ export function saveLearnerRewards(
 export function recordLearnerActivity(
   learnerId: string,
   event: {
-    kind: 'lesson' | 'story' | 'memory';
+    kind: 'lesson' | 'story' | 'memory' | 'practice';
     sourceId: string;
     wordsCount?: number;
   }
@@ -185,7 +185,8 @@ export function recordLearnerActivity(
   const updatedDay: DailyActivityLogEntry = {
     dateKey: today,
     lessonsCompleted:
-      existingDay.lessonsCompleted + (event.kind === 'story' ? 0 : 1),
+      existingDay.lessonsCompleted +
+      (event.kind === 'lesson' || event.kind === 'memory' ? 1 : 0),
     storiesRead: existingDay.storiesRead + (event.kind === 'story' ? 1 : 0),
     wordsPracticed: existingDay.wordsPracticed + (event.wordsCount ?? 3),
   };

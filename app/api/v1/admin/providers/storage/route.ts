@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  jsonError,
-  withStaffCapability,
-} from '@/server/auth/guards';
+import { jsonError, withStaffCapability } from '@/server/auth/guards';
 import { recordStaffAudit } from '@/server/auth/hubClient';
+import { listProviderDefinitions } from '@/server/providers/providerCatalog';
 import {
   listStorageConnections,
   upsertStorageConnection,
@@ -13,14 +11,8 @@ import {
 const upsertStorageSchema = z.object({
   connectionId: z.string().max(80).optional(),
   name: z.string().min(1).max(80),
-  provider: z.enum(['cloudflare_r2', 'aws_s3', 's3_compatible']),
-  endpoint: z.string().url().max(240),
-  region: z.string().max(40).optional(),
-  bucket: z.string().min(1).max(120),
-  publicBaseUrl: z.string().max(240).optional(),
-  pathPrefix: z.string().max(120).optional(),
-  accessKeyId: z.string().max(256).optional(),
-  secretAccessKey: z.string().max(512).optional(),
+  provider: z.string().min(2).max(60),
+  values: z.record(z.string(), z.string().max(512)),
   isDefault: z.boolean().optional(),
   enabled: z.boolean().optional(),
 });
@@ -34,7 +26,10 @@ export async function GET(request: NextRequest) {
       const includeArchived =
         request.nextUrl.searchParams.get('includeArchived') === '1';
       const data = await listStorageConnections({ includeArchived });
-      return NextResponse.json(data);
+      const supportedProviders = await listProviderDefinitions({
+        kind: 'storage',
+      });
+      return NextResponse.json({ ...data, supportedProviders });
     }
   );
 }
@@ -59,7 +54,7 @@ export async function POST(request: NextRequest) {
           docId: connection.connectionId,
           actorName: staff.displayName || staff.email || 'Admin',
           actorEmail: staff.email || undefined,
-          summary: `Saved storage connection "${connection.name}" (${connection.provider})`,
+          summary: `${parsed.data.connectionId ? 'Updated' : 'Created'} storage connection "${connection.name}" (${connection.provider})`,
         });
         return NextResponse.json({ connection }, { status: 201 });
       } catch (err) {

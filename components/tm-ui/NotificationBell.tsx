@@ -211,7 +211,7 @@ export function NotificationBell({
                   )}
 
                   {/* Scrollable Notification List */}
-                  <div className="flex-1 overflow-y-auto divide-y divide-hairline/80">
+                  <div className="flex-1 overflow-y-auto divide-y divide-hairline">
                     {loading && items.length === 0 ? (
                       <div className="px-5 py-12 text-center text-sm text-subtle">
                         {isVi

@@ -51,6 +51,7 @@ import {
   isParentalGateEnabled,
   setParentalGateEnabled,
 } from '@/lib/learnerRewards';
+import { Select } from '@/components/tm-ui/Select';
 
 interface ParentPanelProps {
   authUser: AuthUserProfile | null;
@@ -660,10 +661,10 @@ export function ParentPanel({
                   <span className="text-xs font-semibold text-muted">
                     {messages.parent.ageLabel}
                   </span>
-                  <select
+                  <Select size="sm"
                     value={editAgeYears}
-                    onChange={(e) => {
-                      const nextAge = Number(e.target.value);
+                    onChange={(value) => {
+                      const nextAge = Number(value);
                       setEditAgeYears(nextAge);
                       setEditGradeLevel(
                         nextAge <= 5 ? 0 : Math.min(12, Math.max(1, nextAge - 5))
@@ -671,24 +672,22 @@ export function ParentPanel({
                       const matched = matchAgeGroup(nextAge);
                       if (matched) setEditAgeBand(matched.id);
                     }}
-                    className="w-full field field-sm"
                   >
                     {Array.from({ length: 16 }, (_, idx) => idx + 3).map((age) => (
                       <option key={age} value={age}>
                         {age} {isVi ? 'tuổi' : 'yrs'}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
 
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-muted">
                     {isVi ? 'Khối lớp' : 'Grade level'}
                   </span>
-                  <select
+                  <Select size="sm"
                     value={editGradeLevel}
-                    onChange={(e) => setEditGradeLevel(Number(e.target.value))}
-                    className="w-full field field-sm"
+                    onChange={(value) => setEditGradeLevel(Number(value))}
                   >
                     <option value={0}>{isVi ? 'Mầm non' : 'Pre-K'}</option>
                     {Array.from({ length: 12 }, (_, idx) => idx + 1).map((g) => (
@@ -696,24 +695,23 @@ export function ParentPanel({
                         {isVi ? `Lớp ${g}` : `Grade ${g}`}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
 
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-muted">
                     {isVi ? 'Nhóm lộ trình' : 'Curriculum band'}
                   </span>
-                  <select
+                  <Select size="sm"
                     value={editAgeBand}
-                    onChange={(e) => setEditAgeBand(e.target.value)}
-                    className="w-full field field-sm"
+                    onChange={(value) => setEditAgeBand(value)}
                   >
                     {ageGroups.map((g) => (
                       <option key={g.id} value={g.id}>
                         {isVi ? g.shortLabels.vi : g.shortLabels.en}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               </div>
 
@@ -765,32 +763,30 @@ export function ParentPanel({
                     <span className="text-xs font-semibold text-muted">
                       {messages.parent.ageLabel}
                     </span>
-                    <select
+                    <Select
                       value={ageYears}
-                      onChange={(e) => {
-                        const nextAge = Number(e.target.value);
+                      onChange={(value) => {
+                        const nextAge = Number(value);
                         setAgeYears(nextAge);
                         setGradeLevel(
                           nextAge <= 5 ? 0 : Math.min(12, Math.max(1, nextAge - 5))
                         );
                       }}
-                      className="w-full field"
                     >
                       {Array.from({ length: 16 }, (_, idx) => idx + 3).map((age) => (
                         <option key={age} value={age}>
                           {age} {isVi ? 'tuổi' : 'yrs'}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label className="block space-y-1.5">
                     <span className="text-xs font-semibold text-muted">
                       {isVi ? 'Khối lớp' : 'Grade level'}
                     </span>
-                    <select
+                    <Select
                       value={gradeLevel}
-                      onChange={(e) => setGradeLevel(Number(e.target.value))}
-                      className="w-full field"
+                      onChange={(value) => setGradeLevel(Number(value))}
                     >
                       <option value={0}>{isVi ? 'Mầm non' : 'Pre-K'}</option>
                       {Array.from({ length: 12 }, (_, idx) => idx + 1).map((g) => (
@@ -798,7 +794,7 @@ export function ParentPanel({
                           {isVi ? `Lớp ${g}` : `Grade ${g}`}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 </div>
 
@@ -876,76 +872,72 @@ export function ParentPanel({
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.interfaceLocale}
                 </span>
-                <select
+                <Select
                   value={activeLearner.preferences.interfaceLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ interfaceLocale: e.target.value })
+                  onChange={(value) =>
+                    void handlePrefChange({ interfaceLocale: value })
                   }
-                  className="w-full field"
                 >
                   {uiLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.learningLocale}
                 </span>
-                <select
+                <Select
                   value={activeLearner.preferences.learningLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ learningLocale: e.target.value })
+                  onChange={(value) =>
+                    void handlePrefChange({ learningLocale: value })
                   }
-                  className="w-full field"
                 >
                   {learningLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.explanationLocale}
                 </span>
-                <select
+                <Select
                   value={activeLearner.preferences.explanationLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ explanationLocale: e.target.value })
+                  onChange={(value) =>
+                    void handlePrefChange({ explanationLocale: value })
                   }
-                  className="w-full field"
                 >
                   {explanationLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {messages.parent.narrationLocale}
                 </span>
-                <select
+                <Select
                   value={activeLearner.preferences.narrationLocale}
-                  onChange={(e) =>
-                    void handlePrefChange({ narrationLocale: e.target.value })
+                  onChange={(value) =>
+                    void handlePrefChange({ narrationLocale: value })
                   }
-                  className="w-full field"
                 >
                   {narrationLocales.map((l) => (
                     <option key={l.locale} value={l.locale}>
                       {l.nativeName} ({l.locale})
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
 

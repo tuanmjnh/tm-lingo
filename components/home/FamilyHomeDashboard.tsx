@@ -8,12 +8,10 @@ import {
   BookOpen,
   Brain,
   Check,
-  ChevronDown,
   Clock,
   Compass,
   Crown,
   Flame,
-  Globe,
   GraduationCap,
   Headphones,
   Infinity as InfinityIcon,
@@ -55,6 +53,7 @@ import {
   type AchievementBadge,
   type AchievementIconKey,
 } from '@/lib/learnerRewards';
+import { Select } from '@/components/tm-ui/Select';
 
 export type WorkspaceDestination =
   | 'home'
@@ -581,16 +580,12 @@ export function FamilyHomeDashboard({
           </div>
 
           {/* Quick Language Switcher */}
-          <div className="relative inline-flex items-center rounded-xl border border-hairline glass hover:border-hairline-strong transition-colors">
-            <Globe
-              className="w-3.5 h-3.5 text-accent ml-3 shrink-0 pointer-events-none"
-              aria-hidden="true"
-            />
-            <select
+          <Select
+            size="sm"
+            className="w-auto"
               aria-label={isVi ? 'Ngôn ngữ giao diện' : 'Interface language'}
               value={interfaceLocale}
-              onChange={(e) => onChangeInterfaceLocale(e.target.value)}
-              className="appearance-none bg-transparent pl-1.5 pr-8 py-2 min-h-[38px] text-xs font-semibold text-muted focus:outline-none cursor-pointer"
+              onChange={(value) => onChangeInterfaceLocale(value)}
             >
               {quickInterfaceLocales.map((loc) => (
                 <option
@@ -601,12 +596,7 @@ export function FamilyHomeDashboard({
                   {loc.nativeName}
                 </option>
               ))}
-            </select>
-            <ChevronDown
-              className="w-3.5 h-3.5 text-subtle absolute right-2.5 pointer-events-none"
-              aria-hidden="true"
-            />
-          </div>
+          </Select>
         </div>
       </section>
 

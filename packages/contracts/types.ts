@@ -491,7 +491,7 @@ export interface MediaAssetRecord {
   id: string;
   parentAccountId: string;
   title: string;
-  kind: 'image' | 'audio';
+  kind: 'image' | 'audio' | 'document';
   locale: string;
   mimeType: string;
   sizeBytes: number;
@@ -526,12 +526,69 @@ export interface AIProviderConnectionView {
   updatedAt?: string;
 }
 
-export type StorageProviderKind = 'cloudflare_r2' | 'aws_s3' | 's3_compatible';
+export type StorageProviderKind =
+  | 'cloudflare_r2'
+  | 'aws_s3'
+  | 's3_compatible'
+  | 'supabase_storage'
+  | (string & {});
+
+export type ProviderKind = 'ai' | 'storage';
+
+export type ProviderFieldType = 'text' | 'password' | 'url' | 'select';
+
+export interface ProviderFieldOption {
+  value: string;
+  label: string;
+}
+
+/** One input rendered by the admin dynamic provider form. */
+export interface ProviderFieldDefinition {
+  key: string;
+  label: string;
+  type: ProviderFieldType;
+  required?: boolean;
+  /** Masked in the admin UI and never persisted in `settings`. */
+  secret?: boolean;
+  placeholder?: string;
+  defaultValue?: string;
+  helpText?: string;
+  options?: ProviderFieldOption[];
+}
+
+/**
+ * Catalog entry stored in the `provider_definitions` collection (or shipped as a
+ * built-in) that drives the dynamic connection forms and the adapter registry.
+ */
+export interface ProviderDefinitionView {
+  key: string;
+  kind: ProviderKind;
+  name: string;
+  description?: string;
+  adapter:
+    | 's3'
+    | 'supabase'
+    | 'cloudinary'
+    | 'openai_compatible'
+    | 'google_ai'
+    | (string & {});
+  docsUrl?: string;
+  fields: ProviderFieldDefinition[];
+  defaultValues?: Record<string, string>;
+  builtIn: boolean;
+  archivedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 export interface StorageConnectionView {
   connectionId: string;
   name: string;
   provider: StorageProviderKind;
+  /** Non-secret provider field values, for editing an existing connection. */
+  settings?: Record<string, string>;
+  /** Media assets recorded against this connection (deleted with a purge). */
+  objectCount?: number;
   endpoint: string;
   region: string;
   bucket: string;

@@ -6,6 +6,7 @@ import type { DeleteMode, VoiceProfile } from '@/packages/contracts/types';
 import { speakText } from '@/lib/audio/speechPlayer';
 import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
+import { Select } from '@/components/tm-ui/Select';
 
 interface AdminVoicesSectionProps {
   interfaceLocale: string;
@@ -290,17 +291,16 @@ export function AdminVoicesSection({
               <span className="text-xs font-semibold text-strong">
                 Provider
               </span>
-              <select
+              <Select size="sm"
                 value={newProviderId}
-                onChange={(e) => setNewProviderId(e.target.value)}
-                className="field field-sm"
+                onChange={(value) => setNewProviderId(value)}
               >
                 <option value="web-speech-adapter">web-speech-adapter</option>
                 <option value="gemini-3.8-flash-lite-tts">
                   gemini-3.8-flash-lite-tts
                 </option>
                 <option value="custom-audio-storage">custom-audio-storage</option>
-              </select>
+              </Select>
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-strong">
@@ -321,21 +321,20 @@ export function AdminVoicesSection({
               <span className="text-xs font-semibold text-strong">
                 {isVi ? 'Phong cách giọng' : 'Style tag'}
               </span>
-              <select
+              <Select size="sm"
                 value={newStyleTag}
-                onChange={(e) =>
+                onChange={(value) =>
                   setNewStyleTag(
-                    e.target.value as VoiceProfile['voiceStyleTags'][number]
+                    value as VoiceProfile['voiceStyleTags'][number]
                   )
                 }
-                className="field field-sm"
               >
                 {STYLE_TAG_OPTIONS.map((tag) => (
                   <option key={tag} value={tag}>
                     {tag}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
