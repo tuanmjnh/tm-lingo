@@ -161,7 +161,7 @@ export async function listAIConnections(options?: {
   return {
     connections,
     envFallbackAvailable,
-    envFallbackModel: env.GEMINI_TEXT_MODEL || 'gemini-4-hydrogen',
+    envFallbackModel: env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash',
   };
 }
 
@@ -212,8 +212,8 @@ export async function upsertAIConnection(input: {
         (input.providerKey === 'google_ai' || input.providerKey === 'gemini'
           ? [
               {
-                modelId: env.GEMINI_TEXT_MODEL || 'gemini-4-hydrogen',
-                displayName: 'Gemini 4 Hydrogen (Text & Structured)',
+                modelId: env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash',
+                displayName: 'Gemini 2.5 Flash (Text & Structured)',
                 enabled: true,
                 isPrimary: true,
               },
@@ -361,6 +361,59 @@ function isGoogleProvider(providerKey: string): boolean {
   );
 }
 
+function isGoogleChatModel(
+  modelId: string,
+  supportedActions?: string[]
+): boolean {
+  if (supportedActions && supportedActions.length > 0) {
+    return supportedActions.includes('generateContent');
+  }
+  return !/embedding|imagen|veo|image-generation|tts/i.test(modelId);
+}
+
+async function discoverGoogleModels(
+  ai: GoogleGenAI,
+  existing: StoredAIModel[]
+): Promise<StoredAIModel[]> {
+  const now = new Date().toISOString();
+  const existingById = new Map(existing.map((m) => [m.modelId, m]));
+  const seen = new Set<string>();
+  const rows: StoredAIModel[] = [];
+
+  const pager = await ai.models.list({ config: { pageSize: 50 } });
+  for await (const model of pager) {
+    const modelId = (model.name ?? '').replace(/^models\//, '').trim();
+    if (!modelId || seen.has(modelId)) continue;
+    if (!isGoogleChatModel(modelId, model.supportedActions)) continue;
+    seen.add(modelId);
+    const prev = existingById.get(modelId);
+    rows.push({
+      modelId,
+      displayName: model.displayName?.trim() || modelId,
+      enabled: prev ? prev.enabled : true,
+      isPrimary: prev ? Boolean(prev.isPrimary) : false,
+      discoveredAt: now,
+    });
+    if (rows.length >= 40) break;
+  }
+
+  if (rows.length === 0) return rows;
+
+  if (!rows.some((m) => m.isPrimary)) {
+    const preferred =
+      rows.find((m) => m.enabled && m.modelId === env.GEMINI_TEXT_MODEL) ??
+      rows.find((m) => m.enabled) ??
+      rows[0];
+    preferred.isPrimary = true;
+    preferred.enabled = true;
+  }
+
+  return rows.sort((a, b) => {
+    if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+    return a.modelId.localeCompare(b.modelId);
+  });
+}
+
 export async function testAIConnection(connectionId: string): Promise<{
   ok: boolean;
   message: string;
@@ -405,31 +458,50 @@ export async function testAIConnection(connectionId: string): Promise<{
         apiKey,
         httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
       });
+
+      let models = record.models;
+      let listWarning = '';
+      try {
+        const discovered = await discoverGoogleModels(ai, record.models);
+        if (discovered.length > 0) {
+          models = discovered;
+          await store.replaceModels(record.connectionId, discovered);
+        }
+      } catch (err) {
+        listWarning = ` Model list failed: ${
+          err instanceof Error ? err.message : 'unknown error'
+        }.`;
+      }
+
       const testModel =
-        record.models.find((m) => m.isPrimary && m.enabled)?.modelId ||
+        models.find((m) => m.isPrimary && m.enabled)?.modelId ||
+        models.find((m) => m.enabled)?.modelId ||
+        models[0]?.modelId ||
         env.GEMINI_TEXT_MODEL ||
-        'gemini-4-hydrogen';
+        'gemini-2.5-flash';
+
       const resp = await ai.models.generateContent({
         model: testModel,
         contents: 'Reply with OK.',
       });
-      const discovered: StoredAIModel[] =
-        record.models.length > 0
-          ? record.models
-          : [
-              {
-                modelId: env.GEMINI_TEXT_MODEL || 'gemini-4-hydrogen',
-                displayName: 'Gemini 4 Hydrogen',
-                enabled: true,
-                isPrimary: true,
-                discoveredAt: new Date().toISOString(),
-              },
-            ];
-      await store.replaceModels(record.connectionId, discovered);
+
+      if (models.length === 0) {
+        models = [
+          {
+            modelId: testModel,
+            displayName: testModel,
+            enabled: true,
+            isPrimary: true,
+            discoveredAt: new Date().toISOString(),
+          },
+        ];
+        await store.replaceModels(record.connectionId, models);
+      }
+
       return {
         ok: Boolean(resp.text !== undefined),
-        message: `Connected to Google AI (${testModel}).`,
-        discoveredModels: discovered.map((m) => ({
+        message: `Connected to Google AI (${testModel}). ${models.length} model(s) available.${listWarning}`,
+        discoveredModels: models.map((m) => ({
           modelId: m.modelId,
           displayName: m.displayName || m.modelId,
           enabled: m.enabled,
@@ -440,7 +512,8 @@ export async function testAIConnection(connectionId: string): Promise<{
     } catch (err) {
       return {
         ok: false,
-        message: err instanceof Error ? err.message : 'Google AI connection failed',
+        message:
+          err instanceof Error ? err.message : 'Google AI connection failed',
         discoveredModels: [],
       };
     }
@@ -574,7 +647,7 @@ async function runTextJsonCompletion(input: {
       chosen.models.find((m) => m.isPrimary && m.enabled)?.modelId ||
       chosen.models.find((m) => m.enabled)?.modelId ||
       env.GEMINI_TEXT_MODEL ||
-      'gemini-4-hydrogen';
+      'gemini-2.5-flash';
 
     if (isGoogleProvider(chosen.providerKey) && apiKey) {
       const ai = new GoogleGenAI({
@@ -633,7 +706,7 @@ async function runTextJsonCompletion(input: {
   }
 
   const fallbackModel =
-    input.modelOverride || env.GEMINI_TEXT_MODEL || 'gemini-4-hydrogen';
+    input.modelOverride || env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash';
   const ai = new GoogleGenAI({
     apiKey: fallbackKey,
     httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },

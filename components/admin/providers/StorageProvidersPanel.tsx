@@ -57,7 +57,14 @@ export function StorageProvidersPanel({
   const [quickConnect, setQuickConnect] = useState<{
     supabase_storage: boolean;
     cloudinary: boolean;
-  }>({ supabase_storage: false, cloudinary: false });
+    backblaze_b2: boolean;
+    uploadthing: boolean;
+  }>({
+    supabase_storage: false,
+    cloudinary: false,
+    backblaze_b2: false,
+    uploadthing: false,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -476,6 +483,28 @@ export function StorageProvidersPanel({
             >
               <Zap className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{isVi ? 'Kết nối nhanh Cloudinary' : 'Quick connect Cloudinary'}</span>
+            </button>
+          )}
+          {quickConnect.backblaze_b2 && (
+            <button
+              type="button"
+              onClick={() => void handleQuickConnect('backblaze_b2')}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isVi ? 'Kết nối nhanh Backblaze B2' : 'Quick connect Backblaze B2'}</span>
+            </button>
+          )}
+          {quickConnect.uploadthing && (
+            <button
+              type="button"
+              onClick={() => void handleQuickConnect('uploadthing')}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isVi ? 'Kết nối nhanh UploadThing' : 'Quick connect UploadThing'}</span>
             </button>
           )}
           <button

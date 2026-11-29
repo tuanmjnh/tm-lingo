@@ -10,5 +10,6 @@ overrides:
 allowBuilds:
   '@firebase/util': true
   esbuild: true
+  msgpackr-extract: false
   protobufjs: true
   workerd: true

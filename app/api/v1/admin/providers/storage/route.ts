@@ -58,16 +58,19 @@ export async function POST(request: NextRequest) {
               400
             );
           }
+          const quickConnectNames: Record<string, string> = {
+            supabase_storage: 'Supabase Storage (env)',
+            cloudinary: 'Cloudinary (env)',
+            backblaze_b2: 'Backblaze B2 (env)',
+            uploadthing: 'UploadThing (env)',
+          };
           payload = {
             ...payload,
-            name: payload.name ||
-              (payload.provider === 'supabase_storage'
-                ? 'Supabase Storage (env)'
-                : payload.provider === 'cloudinary'
-                  ? 'Cloudinary (env)'
-                  : payload.provider),
+            name:
+              payload.name || quickConnectNames[payload.provider] || payload.provider,
             values: quickValues,
           };
+
         }
         if (!payload.name) {
           return jsonError('Connection name is required', 400);

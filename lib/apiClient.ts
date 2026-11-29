@@ -582,7 +582,12 @@ export const apiClient = {
       connections: StorageConnectionView[];
       envFallbackAvailable: boolean;
       envFallbackBucket: string | null;
-      quickConnect: { supabase_storage: boolean; cloudinary: boolean };
+      quickConnect: {
+        supabase_storage: boolean;
+        cloudinary: boolean;
+        backblaze_b2: boolean;
+        uploadthing: boolean;
+      };
       supportedProviders: ProviderDefinitionView[];
     }>(
       `/api/v1/admin/providers/storage${options?.includeArchived ? '?includeArchived=1' : ''}`

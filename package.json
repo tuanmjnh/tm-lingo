@@ -15,39 +15,39 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:boundary": "node scripts/check-client-boundary.mjs",
-    "check": "npm run typecheck && npm run lint && npm run check:boundary"
+    "check": "tsc --noEmit && eslint . && node scripts/check-client-boundary.mjs"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1173.0",
+    "@aws-sdk/client-s3": "^3.1179.0",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^3.6.1",
-    "@opennextjs/cloudflare": "^1.20.18",
+    "@opennextjs/cloudflare": "^1.20.19",
     "@tailwindcss/postcss": "^4.3.5",
     "@tuanmjnh/tm-ai-client": "^0.4.2",
     "@tuanmjnh/tm-hub-client": "^1.2.2",
-    "@types/node": "^22.13.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4",
     "@uploadthing/shared": "7.1.10",
-    "eslint": "^9.0.0",
+    "eslint": "^9.39.5",
     "firebase": "^13.4.0",
     "jose": "^6.2.18",
-    "lucide-react": "^1.82.0",
-    "mongodb": "^6.14.0",
+    "lucide-react": "^1.83.0",
+    "mongodb": "^6.22.0",
     "motion": "^14.14.0",
     "next": "^16.4.6",
     "postcss": "^8.5.34",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.8.0",
+    "typescript": "^5.9.3",
     "uploadthing": "7.7.4",
     "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "eslint-config-next": "16.4.6",
-    "wrangler": "^4.166.0"
+    "wrangler": "^4.169.0"
   }
 }

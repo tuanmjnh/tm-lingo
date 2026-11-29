@@ -66,6 +66,17 @@ const serverEnvSchema = z.object({
   CLOUDINARY_API_KEY: z.string().default(''),
   CLOUDINARY_API_SECRET: z.string().default(''),
 
+  // Backblaze B2 (quick connect)
+  B2_REGION: z.string().default('us-west-004'),
+  B2_BUCKET_NAME: z.string().default(''),
+  B2_KEY_ID: z.string().default(''),
+  B2_APPLICATION_KEY: z.string().default(''),
+  B2_ENDPOINT: z.string().default(''),
+  B2_PUBLIC_URL: z.string().default(''),
+
+  // UploadThing (quick connect)
+  UPLOADTHING_TOKEN: z.string().default(''),
+
   // Standard W3C Web Push (VAPID)
   VAPID_SUBJECT: z.string().default('mailto:admin@tm-lingo.local'),
   VAPID_PUBLIC_KEY: z.string().default(''),

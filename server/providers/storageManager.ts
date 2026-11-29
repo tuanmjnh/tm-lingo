@@ -131,7 +131,12 @@ export async function listStorageConnections(options?: {
   connections: StorageConnectionView[];
   envFallbackAvailable: boolean;
   envFallbackBucket: string | null;
-  quickConnect: { supabase_storage: boolean; cloudinary: boolean };
+  quickConnect: {
+    supabase_storage: boolean;
+    cloudinary: boolean;
+    backblaze_b2: boolean;
+    uploadthing: boolean;
+  };
 }> {
   const includeArchived = Boolean(options?.includeArchived);
   const docs = (await listStoredDocs()).filter(
@@ -156,6 +161,12 @@ export async function listStorageConnections(options?: {
           env.CLOUDINARY_API_KEY?.trim() &&
           env.CLOUDINARY_API_SECRET?.trim()
       ),
+      backblaze_b2: Boolean(
+        env.B2_BUCKET_NAME?.trim() &&
+          env.B2_KEY_ID?.trim() &&
+          env.B2_APPLICATION_KEY?.trim()
+      ),
+      uploadthing: Boolean(env.UPLOADTHING_TOKEN?.trim()),
     },
   };
 }
@@ -605,6 +616,34 @@ export function getQuickConnectValues(provider: string): Record<string, string> 
       cloudName,
       accessKeyId: apiKey,
       secretAccessKey: apiSecret,
+      pathPrefix: 'media',
+    };
+  }
+  if (provider === 'backblaze_b2') {
+    const region = env.B2_REGION?.trim() || 'us-west-004';
+    const bucket = env.B2_BUCKET_NAME?.trim() ?? '';
+    const accessKeyId = env.B2_KEY_ID?.trim() ?? '';
+    const secretAccessKey = env.B2_APPLICATION_KEY?.trim() ?? '';
+    if (!bucket || !accessKeyId || !secretAccessKey) return null;
+    const endpoint =
+      env.B2_ENDPOINT?.trim() || `https://s3.${region}.backblazeb2.com`;
+    const publicBaseUrl =
+      env.B2_PUBLIC_URL?.trim() || `${endpoint}/${encodeURIComponent(bucket)}`;
+    return {
+      endpoint,
+      region,
+      bucket,
+      publicBaseUrl,
+      pathPrefix: 'media',
+      accessKeyId,
+      secretAccessKey,
+    };
+  }
+  if (provider === 'uploadthing') {
+    const token = env.UPLOADTHING_TOKEN?.trim() ?? '';
+    if (!token) return null;
+    return {
+      uploadthingToken: token,
       pathPrefix: 'media',
     };
   }
