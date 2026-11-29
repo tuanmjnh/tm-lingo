@@ -176,6 +176,38 @@ export function AiProvidersPanel({
       const res = await apiClient.testAIProvider(connectionId);
       if (res.ok) {
         setNotice(res.message);
+        if (res.discoveredModels && res.discoveredModels.length > 0) {
+          setConnections((prev) =>
+            prev.map((c) =>
+              c.connectionId === connectionId
+                ? { ...c, models: res.discoveredModels }
+                : c
+            )
+          );
+        }
+      } else {
+        setError(res.message);
+      }
+    });
+
+  const handleLoadModels = (connectionId: string) =>
+    runConnectionAction(connectionId, async () => {
+      const res = await apiClient.testAIProvider(connectionId);
+      if (res.ok) {
+        setNotice(
+          isVi
+            ? `Đã tải ${res.discoveredModels.length} model.`
+            : `Loaded ${res.discoveredModels.length} model(s).`
+        );
+        if (res.discoveredModels && res.discoveredModels.length > 0) {
+          setConnections((prev) =>
+            prev.map((c) =>
+              c.connectionId === connectionId
+                ? { ...c, models: res.discoveredModels }
+                : c
+            )
+          );
+        }
       } else {
         setError(res.message);
       }
@@ -431,6 +463,13 @@ export function AiProvidersPanel({
                         icon: <Wifi className="w-3.5 h-3.5" />,
                         hidden: isArchived,
                         onSelect: () => void handleTest(conn.connectionId),
+                      },
+                      {
+                        key: 'load-models',
+                        label: isVi ? 'Tải danh sách model' : 'Load models',
+                        icon: <RefreshCw className="w-3.5 h-3.5" />,
+                        hidden: isArchived,
+                        onSelect: () => void handleLoadModels(conn.connectionId),
                       },
                       {
                         key: 'edit',

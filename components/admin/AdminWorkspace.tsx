@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Globe,
   GraduationCap,
+  HardDrive,
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
@@ -40,7 +41,8 @@ import { AdminAuditPanel } from '@/components/admin/AdminAuditPanel';
 import { AdminCmsStudio } from '@/components/admin/AdminCmsStudio';
 import { AdminDashboardOverview } from '@/components/admin/AdminDashboardOverview';
 import { AdminLanguagesPanel } from '@/components/admin/AdminLanguagesPanel';
-import { AdminProvidersPanel } from '@/components/admin/AdminProvidersPanel';
+import { AiProvidersPanel } from '@/components/admin/providers/AiProvidersPanel';
+import { StorageProvidersPanel } from '@/components/admin/providers/StorageProvidersPanel';
 import { AdminStorySourcesPanel } from '@/components/admin/AdminStorySourcesPanel';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
@@ -52,7 +54,8 @@ export type AdminSection =
   | 'age-groups'
   | 'media'
   | 'notifications'
-  | 'providers'
+  | 'ai-providers'
+  | 'storage-providers'
   | 'languages'
   | 'users';
 
@@ -376,9 +379,14 @@ export function AdminWorkspace({
     ...(canManageProviders
       ? [
           {
-            key: 'providers' as const,
-            label: isVi ? 'AI & Lưu trữ' : 'AI & Storage',
+            key: 'ai-providers' as const,
+            label: isVi ? 'Kết nối AI' : 'AI Providers',
             icon: Cpu,
+          },
+          {
+            key: 'storage-providers' as const,
+            label: isVi ? 'Lưu trữ học liệu' : 'Media Storage',
+            icon: HardDrive,
           },
         ]
       : []),
@@ -555,8 +563,15 @@ export function AdminWorkspace({
         />
       )}
 
-      {section === 'providers' && canManageProviders && (
-        <AdminProvidersPanel
+      {section === 'ai-providers' && canManageProviders && (
+        <AiProvidersPanel
+          interfaceLocale={interfaceLocale}
+          canHardDelete={isRoot}
+        />
+      )}
+
+      {section === 'storage-providers' && canManageProviders && (
+        <StorageProvidersPanel
           interfaceLocale={interfaceLocale}
           canHardDelete={isRoot}
         />
