@@ -25,8 +25,8 @@ export async function GET(_request: Request, context: RouteContext) {
   }).catch(() => null);
 
   if (!object) {
-    // Older assets already have a direct URL; send the browser there.
-    if (asset.publicUrl && !asset.publicUrl.startsWith('/')) {
+    // Older assets already have a direct URL; send the browser there if http(s).
+    if (asset.publicUrl && /^https?:\/\//i.test(asset.publicUrl)) {
       return NextResponse.redirect(asset.publicUrl);
     }
     return new NextResponse('Not found', { status: 404 });
@@ -37,6 +37,7 @@ export async function GET(_request: Request, context: RouteContext) {
       'Content-Type': object.contentType || asset.mimeType,
       'Content-Length': String(object.body.byteLength),
       'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }

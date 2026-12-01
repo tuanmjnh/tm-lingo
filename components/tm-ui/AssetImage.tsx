@@ -1,4 +1,7 @@
+'use client';
+
 import { useState } from 'react';
+import Image from 'next/image';
 import { ImageOff } from 'lucide-react';
 import { resolveVisualAsset } from '@/lib/assetRegistry';
 
@@ -31,9 +34,12 @@ export function AssetImage({
   }
 
   return (
-    <img
+    <Image
       src={entry.src}
       alt={altOverride ?? entry.alt}
+      width={0}
+      height={0}
+      sizes="100vw"
       referrerPolicy="no-referrer"
       onError={() => setFailedSrc(entry.src)}
       className={className}

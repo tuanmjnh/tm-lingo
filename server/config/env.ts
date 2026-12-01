@@ -1,158 +1,308 @@
 import crypto from 'node:crypto';
-import { z } from 'zod';
-import firebaseAppletConfig from '../../firebase-applet-config.json';
 
-// Next.js natively loads .env and .env.local; serverless/Cloudflare runtimes inject process.env directly.
+// Next.js natively loads .env and .env.local; serverless/Cloudflare runtimes inject
+// process.env dynamically per request. Reading process.env through live getters ensures
+// Cloudflare Workers secrets and dynamic runtime env updates are always observed.
 
 const EPHEMERAL_SESSION_FALLBACK = crypto.randomBytes(32).toString('hex');
 
-const serverEnvSchema = z.object({
-  // Runtime
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  APP_BASE_URL: z.string().default('http://localhost:3000'),
-  CAPACITOR_SERVER_URL: z.string().default('https://app.tm-lingo.app'),
+function readStr(value: string | undefined, fallback = ''): string {
+  return typeof value === 'string' && value.length > 0 ? value : fallback;
+}
 
-  // Client
-  VITE_APP_NAME: z.string().default('TM-Lingo'),
-  VITE_DEFAULT_INTERFACE_LOCALE: z.string().default('vi'),
-  VITE_DEFAULT_LEARNING_LOCALE: z.string().default('en'),
+function readFirstStr(values: Array<string | undefined>, fallback = ''): string {
+  for (const val of values) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val;
+    }
+  }
+  return fallback;
+}
 
-  // MongoDB Primary Application Database
-  MONGODB_URI: z.string().default(''),
-  MONGODB_DATABASE: z.string().default('tm_lingo'),
+function readNodeEnv(): 'development' | 'test' | 'production' {
+  const raw = process.env.NODE_ENV;
+  if (raw === 'production' || raw === 'test') return raw;
+  return 'development';
+}
 
-  // AES-256-GCM master secret for self-managed AI & Storage providers
-  AI_CONFIG_SECRET: z.string().default(''),
+function readPort(): number {
+  const raw = Number(process.env.PORT);
+  if (Number.isInteger(raw) && raw >= 1 && raw <= 65535) return raw;
+  return 3000;
+}
 
-  // TM-Hub Control Plane (Staff IAM, RBAC, Users, Audit Logs)
-  AUTH_PROVIDER: z.string().default('hub'),
-  VITE_PUBLIC_HUB_URL: z.string().default(''),
-  VITE_PUBLIC_HUB_APP_ID: z.string().default(''),
-  VITE_HUB_APP_SECRET: z.string().default(''),
-  AUTH_JWT_SECRET: z.string().default(''),
-
-  // Hub legacy compatibility keys
-  HUB_BASE_URL: z.string().default(''),
-  HUB_APP_ID: z.string().default(''),
-  HUB_APP_SECRET: z.string().default(''),
-  HUB_DEVICE_ID: z.string().default(''),
-  HUB_DEVICE_SECRET: z.string().default(''),
-
-  // Firebase optional client VAPID key
-  NEXT_PUBLIC_FIREBASE_VAPID_KEY: z.string().default(''),
-
-  // Server-side Gemini AI
-  GEMINI_API_KEY: z.string().default(''),
-  GEMINI_TEXT_MODEL: z.string().default('gemini-2.5-flash'),
-  GEMINI_IMAGE_MODEL: z.string().default('gemini-2.5-flash-image'),
-  GEMINI_TTS_MODEL: z.string().default('gemini-2.5-flash-preview-tts'),
-
-  // Object Storage (Cloudflare R2 / S3-compatible)
-  OBJECT_STORAGE_ENDPOINT: z.string().default(''),
-  OBJECT_STORAGE_REGION: z.string().default('auto'),
-  OBJECT_STORAGE_BUCKET: z.string().default('assets'),
-  OBJECT_STORAGE_ACCESS_KEY: z.string().default(''),
-  OBJECT_STORAGE_SECRET_KEY: z.string().default(''),
-  OBJECT_STORAGE_PUBLIC_BASE_URL: z.string().default(''),
-
-  // Supabase Storage (quick connect)
-  SUPABASE_URL: z.string().default(''),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
-  SUPABASE_STORAGE_BUCKET: z.string().default('assets'),
-
-  // Cloudinary (quick connect)
-  CLOUDINARY_CLOUD_NAME: z.string().default(''),
-  CLOUDINARY_API_KEY: z.string().default(''),
-  CLOUDINARY_API_SECRET: z.string().default(''),
-
-  // Backblaze B2 (quick connect)
-  B2_REGION: z.string().default('us-west-004'),
-  B2_BUCKET_NAME: z.string().default(''),
-  B2_KEY_ID: z.string().default(''),
-  B2_APPLICATION_KEY: z.string().default(''),
-  B2_ENDPOINT: z.string().default(''),
-  B2_PUBLIC_URL: z.string().default(''),
-
-  // UploadThing (quick connect)
-  UPLOADTHING_TOKEN: z.string().default(''),
-
-  // Standard W3C Web Push (VAPID)
-  VAPID_SUBJECT: z.string().default('mailto:admin@tm-lingo.local'),
-  VAPID_PUBLIC_KEY: z.string().default(''),
-  VAPID_PRIVATE_KEY: z.string().default(''),
-
-  // Session Signing Secret
-  SESSION_SECRET: z.string().default(''),
-});
-
-const hubUrl =
-  process.env.VITE_PUBLIC_HUB_URL ||
-  process.env.NEXT_PUBLIC_HUB_URL ||
-  process.env.HUB_BASE_URL ||
-  process.env.HUB_URL ||
-  process.env.NUXT_PUBLIC_HUB_URL ||
-  '';
+function readHubUrl(): string {
+  return readFirstStr([
+    process.env.HUB_BASE_URL,
+    process.env.NEXT_PUBLIC_HUB_URL,
+    process.env.VITE_PUBLIC_HUB_URL,
+    process.env.HUB_URL,
+    process.env.NUXT_PUBLIC_HUB_URL,
+  ]);
+}
 
 // Server-side Hub identity comes from the explicit server keys first: the public
 // aliases are browser build vars and can drift from the id registered in the Hub
 // `apps` table, which makes every Hub call answer "Invalid or inactive App ID".
-const hubAppId =
-  process.env.HUB_APP_ID ||
-  process.env.NUXT_PUBLIC_HUB_APP_ID ||
-  process.env.VITE_PUBLIC_HUB_APP_ID ||
-  process.env.NEXT_PUBLIC_HUB_APP_ID ||
-  process.env.APP_ID ||
-  '';
-
-const hubAppSecret =
-  process.env.VITE_HUB_APP_SECRET ||
-  process.env.HUB_APP_SECRET ||
-  process.env.NUXT_HUB_APP_SECRET ||
-  '';
-
-const rawEnv = {
-  ...process.env,
-  VITE_APP_NAME:
-    process.env.NEXT_PUBLIC_APP_NAME ||
-    process.env.VITE_APP_NAME ||
-    'TM-Lingo',
-  VITE_DEFAULT_INTERFACE_LOCALE:
-    process.env.NEXT_PUBLIC_DEFAULT_INTERFACE_LOCALE ||
-    process.env.VITE_DEFAULT_INTERFACE_LOCALE ||
-    'vi',
-  VITE_DEFAULT_LEARNING_LOCALE:
-    process.env.NEXT_PUBLIC_DEFAULT_LEARNING_LOCALE ||
-    process.env.VITE_DEFAULT_LEARNING_LOCALE ||
-    'en',
-  AUTH_PROVIDER:
-    process.env.AUTH_PROVIDER ||
-    process.env.NEXT_PUBLIC_AUTH_PROVIDER ||
-    'hub',
-  VITE_PUBLIC_HUB_URL: hubUrl,
-  VITE_PUBLIC_HUB_APP_ID: hubAppId,
-  VITE_HUB_APP_SECRET: hubAppSecret,
-  HUB_BASE_URL: hubUrl,
-  HUB_APP_ID: hubAppId,
-  HUB_APP_SECRET: hubAppSecret,
-  AUTH_JWT_SECRET: process.env.AUTH_JWT_SECRET || '',
-  NEXT_PUBLIC_FIREBASE_VAPID_KEY:
-    process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
-    process.env.VITE_FIREBASE_VAPID_KEY ||
-    '',
-};
-
-const parsed = serverEnvSchema.safeParse(rawEnv);
-if (!parsed.success) {
-  console.warn(
-    'Warning: Server environment configuration validation failed:',
-    parsed.error.flatten().fieldErrors
-  );
+function readHubAppId(): string {
+  return readFirstStr([
+    process.env.HUB_APP_ID,
+    process.env.NEXT_PUBLIC_HUB_APP_ID,
+    process.env.NUXT_PUBLIC_HUB_APP_ID,
+    process.env.VITE_PUBLIC_HUB_APP_ID,
+    process.env.APP_ID,
+  ]);
 }
 
-export const env = parsed.success
-  ? parsed.data
-  : (serverEnvSchema.parse({}) as z.infer<typeof serverEnvSchema>);
+function readHubAppSecret(): string {
+  return readFirstStr([
+    process.env.HUB_APP_SECRET,
+    process.env.VITE_HUB_APP_SECRET,
+    process.env.NUXT_HUB_APP_SECRET,
+  ]);
+}
+
+export interface ServerEnv {
+  NODE_ENV: 'development' | 'test' | 'production';
+  PORT: number;
+  APP_BASE_URL: string;
+  CAPACITOR_SERVER_URL: string;
+  VITE_APP_NAME: string;
+  VITE_DEFAULT_INTERFACE_LOCALE: string;
+  VITE_DEFAULT_LEARNING_LOCALE: string;
+  FIREBASE_PROJECT_ID: string;
+  NEXT_PUBLIC_FIREBASE_PROJECT_ID: string;
+  NEXT_PUBLIC_FIREBASE_DATABASE_ID: string;
+  NEXT_PUBLIC_FIREBASE_VAPID_KEY: string;
+  MONGODB_URI: string;
+  MONGODB_DATABASE: string;
+  AI_CONFIG_SECRET: string;
+  AUTH_PROVIDER: string;
+  VITE_PUBLIC_HUB_URL: string;
+  VITE_PUBLIC_HUB_APP_ID: string;
+  VITE_HUB_APP_SECRET: string;
+  AUTH_JWT_SECRET: string;
+  HUB_BASE_URL: string;
+  HUB_APP_ID: string;
+  HUB_APP_SECRET: string;
+  HUB_DEVICE_ID: string;
+  HUB_DEVICE_SECRET: string;
+  GEMINI_API_KEY: string;
+  GEMINI_TEXT_MODEL: string;
+  GEMINI_IMAGE_MODEL: string;
+  GEMINI_TTS_MODEL: string;
+  OBJECT_STORAGE_ENDPOINT: string;
+  OBJECT_STORAGE_REGION: string;
+  OBJECT_STORAGE_BUCKET: string;
+  OBJECT_STORAGE_ACCESS_KEY: string;
+  OBJECT_STORAGE_SECRET_KEY: string;
+  OBJECT_STORAGE_PUBLIC_BASE_URL: string;
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  SUPABASE_STORAGE_BUCKET: string;
+  CLOUDINARY_CLOUD_NAME: string;
+  CLOUDINARY_API_KEY: string;
+  CLOUDINARY_API_SECRET: string;
+  B2_REGION: string;
+  B2_BUCKET_NAME: string;
+  B2_KEY_ID: string;
+  B2_APPLICATION_KEY: string;
+  B2_ENDPOINT: string;
+  B2_PUBLIC_URL: string;
+  UPLOADTHING_TOKEN: string;
+  VAPID_SUBJECT: string;
+  VAPID_PUBLIC_KEY: string;
+  VAPID_PRIVATE_KEY: string;
+  SESSION_SECRET: string;
+}
+
+export const env: ServerEnv = {
+  get NODE_ENV() {
+    return readNodeEnv();
+  },
+  get PORT() {
+    return readPort();
+  },
+  get APP_BASE_URL() {
+    return readStr(process.env.APP_BASE_URL, 'http://localhost:3000');
+  },
+  get CAPACITOR_SERVER_URL() {
+    return readStr(process.env.CAPACITOR_SERVER_URL, 'https://app.tm-lingo.app');
+  },
+  get VITE_APP_NAME() {
+    return readFirstStr(
+      [process.env.NEXT_PUBLIC_APP_NAME, process.env.VITE_APP_NAME],
+      'TM-Lingo'
+    );
+  },
+  get VITE_DEFAULT_INTERFACE_LOCALE() {
+    return readFirstStr(
+      [
+        process.env.NEXT_PUBLIC_DEFAULT_INTERFACE_LOCALE,
+        process.env.VITE_DEFAULT_INTERFACE_LOCALE,
+      ],
+      'vi'
+    );
+  },
+  get VITE_DEFAULT_LEARNING_LOCALE() {
+    return readFirstStr(
+      [
+        process.env.NEXT_PUBLIC_DEFAULT_LEARNING_LOCALE,
+        process.env.VITE_DEFAULT_LEARNING_LOCALE,
+      ],
+      'en'
+    );
+  },
+  get FIREBASE_PROJECT_ID() {
+    return readFirstStr([
+      process.env.FIREBASE_PROJECT_ID,
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+      process.env.VITE_FIREBASE_PROJECT_ID,
+    ]);
+  },
+  get NEXT_PUBLIC_FIREBASE_PROJECT_ID() {
+    return readFirstStr([
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+      process.env.FIREBASE_PROJECT_ID,
+      process.env.VITE_FIREBASE_PROJECT_ID,
+    ]);
+  },
+  get NEXT_PUBLIC_FIREBASE_DATABASE_ID() {
+    return readFirstStr([
+      process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID,
+      process.env.VITE_FIREBASE_DATABASE_ID,
+    ]);
+  },
+  get NEXT_PUBLIC_FIREBASE_VAPID_KEY() {
+    return readFirstStr([
+      process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
+      process.env.VITE_FIREBASE_VAPID_KEY,
+    ]);
+  },
+  get MONGODB_URI() {
+    return readStr(process.env.MONGODB_URI);
+  },
+  get MONGODB_DATABASE() {
+    return readStr(process.env.MONGODB_DATABASE, 'tm_lingo');
+  },
+  get AI_CONFIG_SECRET() {
+    return readStr(process.env.AI_CONFIG_SECRET);
+  },
+  get AUTH_PROVIDER() {
+    return readFirstStr(
+      [process.env.AUTH_PROVIDER, process.env.NEXT_PUBLIC_AUTH_PROVIDER],
+      'hub'
+    );
+  },
+  get VITE_PUBLIC_HUB_URL() {
+    return readHubUrl();
+  },
+  get VITE_PUBLIC_HUB_APP_ID() {
+    return readHubAppId();
+  },
+  get VITE_HUB_APP_SECRET() {
+    return readHubAppSecret();
+  },
+  get AUTH_JWT_SECRET() {
+    return readStr(process.env.AUTH_JWT_SECRET);
+  },
+  get HUB_BASE_URL() {
+    return readHubUrl();
+  },
+  get HUB_APP_ID() {
+    return readHubAppId();
+  },
+  get HUB_APP_SECRET() {
+    return readHubAppSecret();
+  },
+  get HUB_DEVICE_ID() {
+    return readStr(process.env.HUB_DEVICE_ID);
+  },
+  get HUB_DEVICE_SECRET() {
+    return readStr(process.env.HUB_DEVICE_SECRET);
+  },
+  get GEMINI_API_KEY() {
+    return readStr(process.env.GEMINI_API_KEY);
+  },
+  get GEMINI_TEXT_MODEL() {
+    return readStr(process.env.GEMINI_TEXT_MODEL, 'gemini-2.5-flash');
+  },
+  get GEMINI_IMAGE_MODEL() {
+    return readStr(process.env.GEMINI_IMAGE_MODEL, 'gemini-2.5-flash-image');
+  },
+  get GEMINI_TTS_MODEL() {
+    return readStr(process.env.GEMINI_TTS_MODEL, 'gemini-2.5-flash-preview-tts');
+  },
+  get OBJECT_STORAGE_ENDPOINT() {
+    return readStr(process.env.OBJECT_STORAGE_ENDPOINT);
+  },
+  get OBJECT_STORAGE_REGION() {
+    return readStr(process.env.OBJECT_STORAGE_REGION, 'auto');
+  },
+  get OBJECT_STORAGE_BUCKET() {
+    return readStr(process.env.OBJECT_STORAGE_BUCKET, 'assets');
+  },
+  get OBJECT_STORAGE_ACCESS_KEY() {
+    return readStr(process.env.OBJECT_STORAGE_ACCESS_KEY);
+  },
+  get OBJECT_STORAGE_SECRET_KEY() {
+    return readStr(process.env.OBJECT_STORAGE_SECRET_KEY);
+  },
+  get OBJECT_STORAGE_PUBLIC_BASE_URL() {
+    return readStr(process.env.OBJECT_STORAGE_PUBLIC_BASE_URL);
+  },
+  get SUPABASE_URL() {
+    return readStr(process.env.SUPABASE_URL);
+  },
+  get SUPABASE_SERVICE_ROLE_KEY() {
+    return readStr(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  },
+  get SUPABASE_STORAGE_BUCKET() {
+    return readStr(process.env.SUPABASE_STORAGE_BUCKET, 'assets');
+  },
+  get CLOUDINARY_CLOUD_NAME() {
+    return readStr(process.env.CLOUDINARY_CLOUD_NAME);
+  },
+  get CLOUDINARY_API_KEY() {
+    return readStr(process.env.CLOUDINARY_API_KEY);
+  },
+  get CLOUDINARY_API_SECRET() {
+    return readStr(process.env.CLOUDINARY_API_SECRET);
+  },
+  get B2_REGION() {
+    return readStr(process.env.B2_REGION, 'us-west-004');
+  },
+  get B2_BUCKET_NAME() {
+    return readStr(process.env.B2_BUCKET_NAME);
+  },
+  get B2_KEY_ID() {
+    return readStr(process.env.B2_KEY_ID);
+  },
+  get B2_APPLICATION_KEY() {
+    return readStr(process.env.B2_APPLICATION_KEY);
+  },
+  get B2_ENDPOINT() {
+    return readStr(process.env.B2_ENDPOINT);
+  },
+  get B2_PUBLIC_URL() {
+    return readStr(process.env.B2_PUBLIC_URL);
+  },
+  get UPLOADTHING_TOKEN() {
+    return readStr(process.env.UPLOADTHING_TOKEN);
+  },
+  get VAPID_SUBJECT() {
+    return readStr(process.env.VAPID_SUBJECT, 'mailto:admin@tm-lingo.local');
+  },
+  get VAPID_PUBLIC_KEY() {
+    return readStr(process.env.VAPID_PUBLIC_KEY);
+  },
+  get VAPID_PRIVATE_KEY() {
+    return readStr(process.env.VAPID_PRIVATE_KEY);
+  },
+  get SESSION_SECRET() {
+    return readStr(process.env.SESSION_SECRET);
+  },
+};
 
 /**
  * Returns a valid 32-byte Uint8Array AES-256-GCM key for encrypting AI & Storage credentials.
@@ -185,23 +335,15 @@ export function isTmHubConfigured(): boolean {
   if (env.AUTH_PROVIDER && env.AUTH_PROVIDER !== 'hub') {
     return false;
   }
-  return Boolean(env.VITE_PUBLIC_HUB_URL.trim() || env.HUB_BASE_URL.trim());
+  return Boolean(env.HUB_BASE_URL.trim());
 }
 
 export function getRuntimeEnvironmentSummary(mongoStatus?: {
   connected: boolean;
   lastError: string | null;
 }) {
-  const firebaseConfigured = Boolean(
-    (
-      process.env.FIREBASE_PROJECT_ID ||
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-      process.env.VITE_FIREBASE_PROJECT_ID ||
-      firebaseAppletConfig?.projectId ||
-      ''
-    ).trim()
-  );
   const has = (val: string) => Boolean(val && val.trim().length > 0);
+  const firebaseConfigured = has(env.FIREBASE_PROJECT_ID);
   const mongodbConfigured = has(env.MONGODB_URI);
   const tmHubConfigured = isTmHubConfigured();
   const objectStorageConfigured =
@@ -233,9 +375,9 @@ export function getRuntimeEnvironmentSummary(mongoStatus?: {
       firebaseConfigured,
       authProvider: env.AUTH_PROVIDER,
       tmHubConfigured,
-      hubBaseUrl: env.HUB_BASE_URL || env.VITE_PUBLIC_HUB_URL,
-      hubAppId: env.HUB_APP_ID || env.VITE_PUBLIC_HUB_APP_ID,
-      hubAppSecretConfigured: has(env.HUB_APP_SECRET || env.VITE_HUB_APP_SECRET),
+      hubBaseUrl: env.HUB_BASE_URL,
+      hubAppId: env.HUB_APP_ID,
+      hubAppSecretConfigured: has(env.HUB_APP_SECRET),
       authJwtSecretConfigured: has(env.AUTH_JWT_SECRET),
       aiConfigSecretConfigured: has(env.AI_CONFIG_SECRET),
       webPushConfigured: has(env.VAPID_PUBLIC_KEY) && has(env.VAPID_PRIVATE_KEY),
@@ -249,12 +391,13 @@ export function getRuntimeEnvironmentSummary(mongoStatus?: {
     },
     configuredKeys: {
       APP_BASE_URL: has(env.APP_BASE_URL),
-      FIREBASE_APPLET_CONFIG: firebaseConfigured,
+      FIREBASE_PROJECT_ID: firebaseConfigured,
+      FIREBASE_DATABASE_ID: has(env.NEXT_PUBLIC_FIREBASE_DATABASE_ID),
       AUTH_PROVIDER: has(env.AUTH_PROVIDER),
       HUB_BASE_URL: tmHubConfigured,
-      HUB_APP_ID: has(env.HUB_APP_ID || env.VITE_PUBLIC_HUB_APP_ID),
+      HUB_APP_ID: has(env.HUB_APP_ID),
       HUB_DEVICE_CREDENTIAL: has(env.HUB_DEVICE_ID) && has(env.HUB_DEVICE_SECRET),
-      HUB_APP_SECRET: has(env.HUB_APP_SECRET || env.VITE_HUB_APP_SECRET),
+      HUB_APP_SECRET: has(env.HUB_APP_SECRET),
       AUTH_JWT_SECRET: has(env.AUTH_JWT_SECRET),
       AI_CONFIG_SECRET: has(env.AI_CONFIG_SECRET),
       VAPID_SUBJECT: has(env.VAPID_SUBJECT),

@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
 import type { AgeGroupConfig } from '@/packages/contracts/types';
 
@@ -115,16 +116,19 @@ export function LandingHomepage({
         </div>
 
         <div className="lg:col-span-6">
-          <div className="h-full min-h-[280px] sm:min-h-[360px] rounded-2xl overflow-hidden border border-hairline surface-muted-strong">
-            <img
+          <div className="relative h-full min-h-[280px] sm:min-h-[360px] rounded-2xl overflow-hidden border border-hairline surface-muted-strong">
+            <Image
               src="/images/hero_tmlingo_editorial_1795256602555.jpg"
               alt={
                 isVi
                   ? 'Không gian học ngoại ngữ và đọc truyện tranh TM-Lingo cho gia đình'
                   : 'Calm family reading and language study space with TM-Lingo'
               }
+              fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              priority
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
+              className="object-cover"
             />
           </div>
         </div>
@@ -207,16 +211,18 @@ export function LandingHomepage({
             </h2>
           </div>
 
-          <div className="aspect-[4/3] rounded-2xl overflow-hidden border border-hairline surface-muted-strong">
-            <img
+          <div className="relative aspect-[4/3] rounded-2xl overflow-hidden border border-hairline surface-muted-strong">
+            <Image
               src="/images/showcase_bilingual_reading_1795256602911.jpg"
               alt={
                 isVi
                   ? 'Truyện tranh song ngữ và sổ ghi chú từ vựng TM-Lingo'
                   : 'Bilingual storybooks and language study notebooks'
               }
+              fill
+              sizes="(max-width: 1024px) 100vw, 42vw"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
+              className="object-cover"
             />
           </div>
         </div>

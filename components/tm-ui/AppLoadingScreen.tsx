@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import { BRAND_ICON_SRC } from '@/components/tm-ui/BrandLogo';
 
@@ -267,9 +268,11 @@ export function AppLoadingScreen({
       >
         {/* Compact Brand Crest Badge */}
         <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-hairline glass px-3 py-1 shadow-soft backdrop-blur-sm">
-          <img
+          <Image
             src={BRAND_ICON_SRC}
             alt="TM-Lingo"
+            width={20}
+            height={20}
             referrerPolicy="no-referrer"
             className="w-5 h-5 rounded-md object-cover"
           />

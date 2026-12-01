@@ -67,12 +67,16 @@ export async function withParentAuth<TContext = unknown>(
     return jsonError('Parent authentication required. Please sign in with Firebase.', 401);
   }
 
-  return handler({
+  const response = await handler({
     request,
     context,
     parent,
     parentAccountId: resolveParentId(parent),
   });
+  if (!response.headers.has('Cache-Control')) {
+    response.headers.set('Cache-Control', 'private, no-store');
+  }
+  return response;
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -148,6 +152,10 @@ export async function withStaffCapability<TContext = unknown>(
       },
       request
     );
+  }
+
+  if (!response.headers.has('Cache-Control')) {
+    response.headers.set('Cache-Control', 'private, no-store');
   }
 
   return response;

@@ -472,7 +472,7 @@ export async function loginStaffWithCredentials(input: {
   }
 
   throw new Error(
-    'TM-Hub chưa được cấu hình. Vui lòng thiết lập VITE_PUBLIC_HUB_URL (hoặc HUB_BASE_URL) trong biến môi trường để đăng nhập quản trị.'
+    'TM-Hub chưa được cấu hình. Vui lòng thiết lập HUB_BASE_URL (hoặc NEXT_PUBLIC_HUB_URL) trong biến môi trường để đăng nhập quản trị.'
   );
 }
 

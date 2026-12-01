@@ -3,14 +3,18 @@ dist/
 .next/
 .next-dev/
 .open-next/
+.wrangler/
+.vercel/
+.netlify/
 coverage/
 *.tsbuildinfo
 .env*
 !.env.example
+firebase-applet-config.json
 .DS_Store
 *.log
+# Local uses pnpm (pnpm-lock.yaml tracked); AI Studio uses bun/npm (ignored).
 bun.lock
 bun.lockb
-# pnpm locally (lockfile committed), npm on Google AI Studio.
 package-lock.json
 yarn.lock

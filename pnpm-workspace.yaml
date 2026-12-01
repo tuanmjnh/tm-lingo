@@ -1,6 +1,11 @@
 packages:
   - '.'
 
+# pnpm 11+ native workspace settings (kept out of .npmrc so npm/bun in AI Studio stay clean).
+shamefullyHoist: true
+strictPeerDependencies: false
+autoInstallPeers: true
+
 # Vá @grpc/grpc-js kéo theo bởi firebase (advisory GHSA-m9gg-hp2v-232j,
 # GHSA-f596-whhp-79r4; Firestore pin ~1.9.0).
 overrides:

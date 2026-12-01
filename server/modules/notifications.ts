@@ -75,35 +75,61 @@ function createInitialCampaigns(): NotificationCampaign[] {
 }
 
 class NotificationService {
-  private vapidPublicKey: string;
-  private vapidPrivateKey: string;
+  private vapidPublicKey = '';
+  private vapidPrivateKey = '';
+  private vapidConfigured = false;
   private subscriptions: Map<string, StoredSubscription> = new Map();
   private campaigns: Map<string, NotificationCampaign> = new Map();
   private deliveryLogs: NotificationDeliveryLog[] = [];
   private seededMongoCampaigns = false;
 
   constructor() {
-    if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
-      this.vapidPublicKey = env.VAPID_PUBLIC_KEY;
-      this.vapidPrivateKey = env.VAPID_PRIVATE_KEY;
-    } else {
-      const generated = webpush.generateVAPIDKeys();
-      this.vapidPublicKey = generated.publicKey;
-      this.vapidPrivateKey = generated.privateKey;
-    }
-
-    webpush.setVapidDetails(
-      env.VAPID_SUBJECT || 'mailto:admin@tm-lingo.local',
-      this.vapidPublicKey,
-      this.vapidPrivateKey
-    );
-
     for (const c of createInitialCampaigns()) {
       this.campaigns.set(c.id, c);
     }
   }
 
+  private ensureVapidConfigured(): void {
+    const envPub = env.VAPID_PUBLIC_KEY.trim();
+    const envPriv = env.VAPID_PRIVATE_KEY.trim();
+    if (envPub && envPriv) {
+      if (
+        !this.vapidConfigured ||
+        this.vapidPublicKey !== envPub ||
+        this.vapidPrivateKey !== envPriv
+      ) {
+        this.vapidPublicKey = envPub;
+        this.vapidPrivateKey = envPriv;
+        try {
+          webpush.setVapidDetails(
+            env.VAPID_SUBJECT || 'mailto:admin@tm-lingo.local',
+            this.vapidPublicKey,
+            this.vapidPrivateKey
+          );
+          this.vapidConfigured = true;
+        } catch (err) {
+          console.warn('[WebPush] Invalid VAPID env keys, falling back:', err);
+          this.vapidConfigured = false;
+        }
+      }
+      if (this.vapidConfigured) return;
+    }
+
+    if (!this.vapidConfigured) {
+      const generated = webpush.generateVAPIDKeys();
+      this.vapidPublicKey = generated.publicKey;
+      this.vapidPrivateKey = generated.privateKey;
+      webpush.setVapidDetails(
+        env.VAPID_SUBJECT || 'mailto:admin@tm-lingo.local',
+        this.vapidPublicKey,
+        this.vapidPrivateKey
+      );
+      this.vapidConfigured = true;
+    }
+  }
+
   getPublicKey(): string {
+    this.ensureVapidConfigured();
     return this.vapidPublicKey;
   }
 
@@ -396,6 +422,10 @@ class NotificationService {
 
     let sentCount = 0;
     let failedCount = 0;
+
+    if (matchingSubs.length > 0) {
+      this.ensureVapidConfigured();
+    }
 
     for (const sub of matchingSubs) {
       try {

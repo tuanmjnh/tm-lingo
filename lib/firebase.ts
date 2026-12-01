@@ -1,20 +1,91 @@
-import { getApp, getApps, initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 import {
   getMessaging,
   getToken,
   isSupported as isMessagingSupported,
 } from 'firebase/messaging';
-import firebaseConfig from '@/firebase-applet-config.json';
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+// Static dot-access is required so Next.js inlines NEXT_PUBLIC_* into client bundles.
+const apiKey = (
+  process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
+  process.env.VITE_FIREBASE_API_KEY ||
+  ''
+).trim();
+const authDomain = (
+  process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
+  process.env.VITE_FIREBASE_AUTH_DOMAIN ||
+  ''
+).trim();
+const projectId = (
+  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+  process.env.VITE_FIREBASE_PROJECT_ID ||
+  ''
+).trim();
+const storageBucket = (
+  process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+  process.env.VITE_FIREBASE_STORAGE_BUCKET ||
+  ''
+).trim();
+const messagingSenderId = (
+  process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ||
+  process.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
+  ''
+).trim();
+const appId = (
+  process.env.NEXT_PUBLIC_FIREBASE_APP_ID ||
+  process.env.VITE_FIREBASE_APP_ID ||
+  ''
+).trim();
+const measurementId = (
+  process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID ||
+  process.env.VITE_FIREBASE_MEASUREMENT_ID ||
+  ''
+).trim();
+const firestoreDatabaseId = (
+  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID ||
+  process.env.VITE_FIREBASE_DATABASE_ID ||
+  ''
+).trim();
+
+export const isFirebaseConfigured = Boolean(apiKey && projectId);
+export const firebaseProjectId = projectId;
+export const firebaseDatabaseId = firestoreDatabaseId;
+
+const firebaseConfig = {
+  apiKey,
+  authDomain: authDomain || (projectId ? `${projectId}.firebaseapp.com` : ''),
+  projectId,
+  storageBucket: storageBucket || (projectId ? `${projectId}.firebasestorage.app` : ''),
+  messagingSenderId,
+  appId,
+  ...(measurementId ? { measurementId } : {}),
+};
+
+let app: FirebaseApp | null = null;
+let db: Firestore | null = null;
+let auth: Auth | null = null;
+
+if (isFirebaseConfigured) {
+  app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  db =
+    firestoreDatabaseId && firestoreDatabaseId !== '(default)'
+      ? getFirestore(app, firestoreDatabaseId)
+      : getFirestore(app);
+  auth = getAuth(app);
+}
+
+export { app, auth, db };
 export const googleProvider = new GoogleAuthProvider();
-export const firebaseProjectId = firebaseConfig.projectId;
 
 export async function requestFcmWebPushToken(): Promise<string | null> {
+  if (!app) return null;
   const vapidKey = (
     process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
     process.env.VITE_FIREBASE_VAPID_KEY ||
@@ -66,16 +137,17 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const currentUser = auth?.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -88,7 +160,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -101,6 +173,6 @@ async function testConnection() {
   }
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && db) {
   void testConnection();
 }

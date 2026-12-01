@@ -19,11 +19,21 @@ const SERVER_ONLY_ENV_KEYS = [
   'AI_CONFIG_SECRET',
   'VAPID_PRIVATE_KEY',
   'GEMINI_API_KEY',
+  'AZURE_SPEECH_KEY',
   'OBJECT_STORAGE_SECRET_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'CLOUDINARY_API_SECRET',
+  'B2_APPLICATION_KEY',
+  'UPLOADTHING_TOKEN',
+  'FIREBASE_SERVICE_ACCOUNT',
 ];
 
 const FORBIDDEN = [
   { name: "import from '@/server/*'", regex: /from\s+['"]@\/server\// },
+  {
+    name: 'import of firebase-applet-config.json',
+    regex: /firebase-applet-config\.json/,
+  },
   ...SERVER_ONLY_MODULES.map((mod) => ({
     name: `server-only module "${mod}"`,
     regex: new RegExp(`from\\s+['"]${mod}['"]`),

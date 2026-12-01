@@ -19,5 +19,8 @@ export async function GET(request: NextRequest) {
   const inbox = campaigns
     .filter((c) => c.status === 'sent' || c.status === 'scheduled')
     .slice(0, 12);
-  return NextResponse.json({ notifications: inbox });
+  return NextResponse.json(
+    { notifications: inbox },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  );
 }

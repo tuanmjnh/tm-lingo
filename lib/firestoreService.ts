@@ -12,6 +12,7 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
@@ -25,6 +26,15 @@ import type {
   StoryReadingPosition,
 } from '@/packages/contracts/types';
 import { db, handleFirestoreError, OperationType } from '@/lib/firebase';
+
+function requireDb(): Firestore {
+  if (!db) {
+    throw new Error(
+      'Firestore chưa được cấu hình. Vui lòng thiết lập biến môi trường NEXT_PUBLIC_FIREBASE_* (xem .env.example).'
+    );
+  }
+  return db;
+}
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 const VALID_AGE_BAND_REGEX = /^[a-zA-Z0-9_-]+$/;
@@ -115,6 +125,7 @@ export interface ConsumerAccountDoc {
 export async function getAccountDoc(
   uid: string
 ): Promise<ConsumerAccountDoc | null> {
+  if (!db) return null;
   const safeUid = sanitizeId(uid, 128);
   const docPath = `parents/${safeUid}`;
   try {
@@ -141,10 +152,11 @@ export async function upsertAccountDoc(
   displayName: string,
   accountType: AccountType
 ): Promise<ConsumerAccountDoc> {
+  const firestore = requireDb();
   const safeUid = sanitizeId(uid, 128);
   const safeName = sanitizeText(displayName, 80, accountType === 'student' ? 'Student' : 'Parent');
   const docPath = `parents/${safeUid}`;
-  const ref = doc(db, 'parents', safeUid);
+  const ref = doc(firestore, 'parents', safeUid);
   try {
     const snap = await getDoc(ref);
     if (!snap.exists()) {
@@ -187,11 +199,12 @@ export async function ensureParentAccount(
   displayName: string,
   defaultAccountType: AccountType = 'parent'
 ): Promise<ConsumerAccountDoc> {
+  const firestore = requireDb();
   const existing = await getAccountDoc(parentId);
   if (existing) {
     // Backfill accountType if legacy doc existed without it
     const safeUid = sanitizeId(parentId, 128);
-    const snap = await getDoc(doc(db, 'parents', safeUid));
+    const snap = await getDoc(doc(firestore, 'parents', safeUid));
     if (snap.exists() && !snap.data().accountType) {
       return upsertAccountDoc(safeUid, existing.displayName, defaultAccountType);
     }
@@ -248,10 +261,15 @@ export function subscribeLearners(
   onChange: (learners: LearnerProfile[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
+  const firestore = db;
+  if (!firestore) {
+    onChange([]);
+    return () => undefined;
+  }
   const safeParentId = sanitizeId(parentId, 128);
   const colPath = `parents/${safeParentId}/learners`;
   const q = query(
-    collection(db, 'parents', safeParentId, 'learners'),
+    collection(firestore, 'parents', safeParentId, 'learners'),
     where('parentId', '==', safeParentId)
   );
   return onSnapshot(
@@ -266,7 +284,7 @@ export function subscribeLearners(
           typeof d.gradeLevel !== 'number' ||
           typeof d.storyDailyMinutesLimit !== 'number'
         ) {
-          void updateDoc(doc(db, 'parents', safeParentId, 'learners', docSnap.id), {
+          void updateDoc(doc(firestore, 'parents', safeParentId, 'learners', docSnap.id), {
             ageBand: mapped.ageBand,
             gradeLevel: mapped.gradeLevel ?? 0,
             storyDailyMinutesLimit: mapped.preferences.storyDailyMinutesLimit ?? 15,
@@ -291,6 +309,7 @@ export function subscribeLearners(
 export async function listFirestoreLearners(
   parentId: string
 ): Promise<LearnerProfile[]> {
+  if (!db) return [];
   const safeParentId = sanitizeId(parentId, 128);
   const colPath = `parents/${safeParentId}/learners`;
   try {
@@ -372,7 +391,7 @@ export async function createFirestoreLearner(
   };
 
   try {
-    await setDoc(doc(db, 'parents', safeParentId, 'learners', learnerId), payload);
+    await setDoc(doc(requireDb(), 'parents', safeParentId, 'learners', learnerId), payload);
     const nowIso = new Date().toISOString();
     return {
       id: learnerId,
@@ -456,7 +475,7 @@ export async function updateFirestoreLearnerProfile(
 
   try {
     await updateDoc(
-      doc(db, 'parents', safeParentId, 'learners', safeLearnerId),
+      doc(requireDb(), 'parents', safeParentId, 'learners', safeLearnerId),
       updatePayload
     );
   } catch (error) {
@@ -510,7 +529,7 @@ export async function updateFirestoreLearnerPreferences(
 
   try {
     await updateDoc(
-      doc(db, 'parents', safeParentId, 'learners', safeLearnerId),
+      doc(requireDb(), 'parents', safeParentId, 'learners', safeLearnerId),
       updatePayload
     );
   } catch (error) {
@@ -540,6 +559,10 @@ export function subscribeProgress(
   onChange: (records: LessonProgressRecord[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
+  if (!db) {
+    onChange([]);
+    return () => undefined;
+  }
   const safeParentId = sanitizeId(parentId, 128);
   const safeLearnerId = sanitizeId(learnerId, 64);
   const colPath = `parents/${safeParentId}/progress`;
@@ -568,6 +591,7 @@ export function subscribeProgress(
 export async function listAllFirestoreProgress(
   parentId: string
 ): Promise<LessonProgressRecord[]> {
+  if (!db) return [];
   const safeParentId = sanitizeId(parentId, 128);
   const colPath = `parents/${safeParentId}/progress`;
   try {
@@ -588,6 +612,7 @@ export async function saveFirestoreProgress(
   parentId: string,
   record: Omit<LessonProgressRecord, 'updatedAt'>
 ): Promise<void> {
+  const firestore = requireDb();
   const safeParentId = sanitizeId(parentId, 128);
   const safeLearnerId = sanitizeId(record.learnerId, 64);
   const safeLessonId = sanitizeId(record.lessonId, 64);
@@ -597,7 +622,7 @@ export async function saveFirestoreProgress(
     128
   );
   const docPath = `parents/${safeParentId}/progress/${progressId}`;
-  const ref = doc(db, 'parents', safeParentId, 'progress', progressId);
+  const ref = doc(firestore, 'parents', safeParentId, 'progress', progressId);
 
   const safeActivityIds = record.completedActivityIds
     .slice(0, 50)
@@ -639,6 +664,7 @@ export async function getFirestoreStoryPosition(
   learnerId: string,
   storyId: string
 ): Promise<StoryReadingPosition | null> {
+  if (!db) return null;
   const safeParentId = sanitizeId(parentId, 128);
   const safeLearnerId = sanitizeId(learnerId, 64);
   const safeStoryId = sanitizeId(storyId, 64);
@@ -672,12 +698,13 @@ export async function saveFirestoreStoryPosition(
     segmentIndex: number;
   }
 ): Promise<void> {
+  const firestore = requireDb();
   const safeParentId = sanitizeId(parentId, 128);
   const safeLearnerId = sanitizeId(input.learnerId, 64);
   const safeStoryId = sanitizeId(input.storyId, 64);
   const positionId = sanitizeId(`${safeLearnerId}_${safeStoryId}`, 128);
   const docPath = `parents/${safeParentId}/storyPositions/${positionId}`;
-  const ref = doc(db, 'parents', safeParentId, 'storyPositions', positionId);
+  const ref = doc(firestore, 'parents', safeParentId, 'storyPositions', positionId);
 
   try {
     const existingSnap = await getDoc(ref);
@@ -762,7 +789,7 @@ export async function createStudentInviteCode(
       : inferGradeFromAge(safeAge);
 
   try {
-    await setDoc(doc(db, 'familyInvites', code), {
+    await setDoc(doc(requireDb(), 'familyInvites', code), {
       inviteCode: code,
       studentUid: safeStudentUid,
       studentName: sanitizeText(studentProfile.nickname, 32, 'Student'),
@@ -798,6 +825,10 @@ export function subscribeStudentInvites(
   studentUid: string,
   onChange: (invites: FamilyInviteRecord[]) => void
 ): Unsubscribe {
+  if (!db) {
+    onChange([]);
+    return () => undefined;
+  }
   const safeStudentUid = sanitizeId(studentUid, 128);
   const q = query(
     collection(db, 'familyInvites'),
@@ -821,7 +852,7 @@ export async function revokeStudentInvite(inviteCode: string): Promise<void> {
   const code = inviteCode.trim().toUpperCase();
   const docPath = `familyInvites/${code}`;
   try {
-    await updateDoc(doc(db, 'familyInvites', code), {
+    await updateDoc(doc(requireDb(), 'familyInvites', code), {
       status: 'revoked',
       updatedAt: serverTimestamp(),
     });
@@ -835,13 +866,14 @@ export async function redeemStudentInviteCode(
   parentDisplayName: string,
   rawCode: string
 ): Promise<ObserverLinkRecord> {
+  const firestore = requireDb();
   const safeParentUid = sanitizeId(parentUid, 128);
   const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!/^[A-Z0-9]{6}$/.test(code)) {
     throw new Error('Mã liên kết phải gồm đúng 6 ký tự chữ/số (ví dụ: AB3K9P).');
   }
 
-  const inviteRef = doc(db, 'familyInvites', code);
+  const inviteRef = doc(firestore, 'familyInvites', code);
   const inviteSnap = await getDoc(inviteRef);
   if (!inviteSnap.exists()) {
     throw new Error('Không tìm thấy mã liên kết này. Vui lòng kiểm tra lại với con.');
@@ -859,11 +891,11 @@ export async function redeemStudentInviteCode(
   }
 
   const linkId = `${safeParentUid}_${invite.studentUid}`;
-  const linkRef = doc(db, 'observerLinks', linkId);
+  const linkRef = doc(firestore, 'observerLinks', linkId);
   const safeParentName = sanitizeText(parentDisplayName, 80, 'Parent');
 
   try {
-    const batch = writeBatch(db);
+    const batch = writeBatch(firestore);
     batch.update(inviteRef, {
       status: 'claimed',
       claimedByParentUid: safeParentUid,
@@ -919,6 +951,10 @@ export function subscribeObserverLinksForParent(
   parentUid: string,
   onChange: (links: ObserverLinkRecord[]) => void
 ): Unsubscribe {
+  if (!db) {
+    onChange([]);
+    return () => undefined;
+  }
   const safeParentUid = sanitizeId(parentUid, 128);
   const q = query(
     collection(db, 'observerLinks'),
@@ -943,6 +979,10 @@ export function subscribeObserverLinksForStudent(
   studentUid: string,
   onChange: (links: ObserverLinkRecord[]) => void
 ): Unsubscribe {
+  if (!db) {
+    onChange([]);
+    return () => undefined;
+  }
   const safeStudentUid = sanitizeId(studentUid, 128);
   const q = query(
     collection(db, 'observerLinks'),
@@ -977,6 +1017,7 @@ export async function syncStudentObserverSnapshots(
     dailyMinutesGoal: number;
   }
 ): Promise<void> {
+  if (!db) return;
   const safeStudentUid = sanitizeId(studentUid, 128);
   try {
     const q = query(
@@ -1021,7 +1062,7 @@ export async function unlinkObserverLink(linkId: string): Promise<void> {
   const safeLinkId = sanitizeId(linkId, 128);
   const docPath = `observerLinks/${safeLinkId}`;
   try {
-    await deleteDoc(doc(db, 'observerLinks', safeLinkId));
+    await deleteDoc(doc(requireDb(), 'observerLinks', safeLinkId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }

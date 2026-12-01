@@ -1,5 +1,4 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import firebaseAppletConfig from '../../firebase-applet-config.json';
 import type { AuthUserProfile } from '../../packages/contracts/types';
 import { getMongoCollection } from '../db/mongo';
 
@@ -15,15 +14,7 @@ export function getFirebaseProjectId(): string | null {
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
     process.env.VITE_FIREBASE_PROJECT_ID ||
     '';
-  if (fromEnv.trim()) {
-    return fromEnv.trim();
-  }
-
-  const fromConfig =
-    typeof firebaseAppletConfig?.projectId === 'string'
-      ? firebaseAppletConfig.projectId.trim()
-      : '';
-  return fromConfig || null;
+  return fromEnv.trim() || null;
 }
 
 interface ParentAccountDoc {

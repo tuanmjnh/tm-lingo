@@ -205,11 +205,11 @@ Trước khi bàn giao thay đổi lớn: `pnpm run build` phải pass.
 
 Lưu ý môi trường:
 
-- **Package manager kép**: local dùng **pnpm** (`pnpm-lock.yaml` được commit); Google AI Studio dùng **npm** (`package-lock.json` không track). Không chạy `npm install` trong `node_modules` do pnpm tạo (npm sẽ lỗi `Cannot read properties of null`).
-- **pnpm 11+**: mọi setting (`overrides`, `allowBuilds`) nằm trong `pnpm-workspace.yaml`, **không** đặt trong `package.json`. `onlyBuiltDependencies` đã bị bỏ; thêm gói cần postinstall vào `allowBuilds` với giá trị `true`.
-- Dev server: `pnpm exec next dev --hostname 127.0.0.1 --port 3111` (AI Studio: `npm run dev -- --hostname …`). Next.js 16 chỉ nhận `--hostname`/`-H`, **không** nhận `--host`.
-- Env được Next.js nạp tự động từ `.env` / `.env.local`; không tự gọi `dotenv` trong code server.
-- Deploy hỗ trợ Cloudflare (`pnpm run cf-build` → `wrangler`), Vercel, Netlify. Không commit `.env*` (trừ `.env.example`).
+- **Package manager kép**: local dùng **pnpm** (`pnpm-lock.yaml` được commit); Google AI Studio dùng **bun** hoặc **npm** (`bun.lock`, `package-lock.json` không track). Không đặt `"packageManager"` cố định trong `package.json` và không tạo `.npmrc` chứa key riêng của pnpm; không chạy `npm install` đè lên `node_modules` do pnpm tạo.
+- **pnpm 11+**: mọi setting (`shamefullyHoist`, `strictPeerDependencies`, `autoInstallPeers`, `overrides`, `allowBuilds`) nằm trong `pnpm-workspace.yaml`, **không** đặt trong `package.json` hay `.npmrc`. `onlyBuiltDependencies` đã bị bỏ; thêm gói cần postinstall vào `allowBuilds` với giá trị `true`.
+- Dev server: `pnpm run dev:local` hoặc `pnpm exec next dev --hostname 127.0.0.1 --port 3111` (AI Studio: `bun run dev` / `npm run dev`). Next.js 16 chỉ nhận `--hostname`/`-H`, **không** nhận `--host`.
+- Env được Next.js nạp tự động từ `.env` / `.env.local` (và Cloudflare/Vercel/Netlify inject `process.env` lúc runtime); không tự gọi `dotenv` trong code server. Cấu hình Firebase đọc 100% từ biến môi trường `NEXT_PUBLIC_FIREBASE_*` / `FIREBASE_PROJECT_ID`, **không** dùng `firebase-applet-config.json`.
+- Deploy hỗ trợ Cloudflare (`pnpm run cf-build` → `wrangler`), Vercel, Netlify (`next build`). Không commit `.env*` (trừ `.env.example`) hoặc `firebase-applet-config.json`.
 - **Nợ kỹ thuật đã biết**: 4 rule tư vấn của React Compiler (`react-hooks/set-state-in-effect`, `refs`, `purity`, `immutability`) đang tắt trong `eslint.config.js` vì codebase chưa chuyển sang pattern của React Compiler; bật lại khi refactor state/effect.
 
 <!-- BEGIN:nextjs-agent-rules -->

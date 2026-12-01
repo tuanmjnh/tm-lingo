@@ -763,10 +763,27 @@ export async function uploadObjectToActiveStorage(input: {
   }
 
   // Local public/uploads fallback so local development & CMS testing works even before R2 credentials are entered
+  const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
   const safePath = input.relativeKey.replace(/\.\./g, '').replace(/^\/+/, '');
-  const diskTarget = path.resolve(process.cwd(), 'public', 'uploads', safePath);
-  await fs.mkdir(path.dirname(diskTarget), { recursive: true });
-  await fs.writeFile(diskTarget, input.buffer);
+  const diskTarget = path.resolve(uploadsRoot, safePath);
+  if (!diskTarget.startsWith(`${uploadsRoot}${path.sep}`)) {
+    throw new Error('Invalid local storage path.');
+  }
+  try {
+    await fs.mkdir(path.dirname(diskTarget), { recursive: true });
+    await fs.writeFile(diskTarget, input.buffer);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM' || code === 'ENOSYS') {
+      throw new Error(
+        'Môi trường serverless (Vercel/Netlify/Cloudflare) không hỗ trợ lưu tệp cục bộ. Vui lòng cấu hình một Storage Provider (R2, S3, Cloudinary, UploadThing hoặc Supabase Storage) trong Admin → Storage Providers.'
+      );
+    }
+    throw err;
+  }
 
   return {
     bucket: 'local-public',
@@ -784,10 +801,11 @@ export async function readStoredObject(input: {
   storageProvider?: string;
 }): Promise<{ body: Buffer; contentType?: string } | null> {
   if (input.storageProvider === 'local-public' || input.storageBucket === 'local-public') {
+    const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
     const cleanRel = input.storagePath.replace(/^uploads\//, '').replace(/\.\./g, '');
-    const body = await fs
-      .readFile(path.resolve(process.cwd(), 'public', 'uploads', cleanRel))
-      .catch(() => null);
+    const diskPath = path.resolve(uploadsRoot, cleanRel);
+    if (!diskPath.startsWith(`${uploadsRoot}${path.sep}`)) return null;
+    const body = await fs.readFile(diskPath).catch(() => null);
     return body ? { body } : null;
   }
 
@@ -828,8 +846,10 @@ export async function deleteObjectFromStorage(input: {
   storageProvider?: string;
 }): Promise<void> {
   if (input.storageProvider === 'local-public' || input.storageBucket === 'local-public') {
+    const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
     const cleanRel = input.storagePath.replace(/^uploads\//, '').replace(/\.\./g, '');
-    const diskPath = path.resolve(process.cwd(), 'public', 'uploads', cleanRel);
+    const diskPath = path.resolve(uploadsRoot, cleanRel);
+    if (!diskPath.startsWith(`${uploadsRoot}${path.sep}`)) return;
     await fs.unlink(diskPath).catch(() => undefined);
     return;
   }

@@ -8,14 +8,28 @@ import {
   signInWithPopup,
   signOut,
   updateProfile,
+  type Auth,
   type User,
 } from 'firebase/auth';
-import { auth, firebaseProjectId, googleProvider } from '@/lib/firebase';
+import {
+  auth,
+  googleProvider,
+  isFirebaseConfigured,
+} from '@/lib/firebase';
 
-export const isFirebaseAuthConfigured = Boolean(firebaseProjectId);
+export const isFirebaseAuthConfigured = isFirebaseConfigured;
+
+function requireAuth(): Auth {
+  if (!auth) {
+    throw new Error(
+      'Firebase chưa được cấu hình. Vui lòng thiết lập các biến môi trường NEXT_PUBLIC_FIREBASE_* (xem .env.example).'
+    );
+  }
+  return auth;
+}
 
 export async function getParentIdToken(forceRefresh = false): Promise<string | null> {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   if (!user) return null;
   try {
     return await user.getIdToken(forceRefresh);
@@ -25,7 +39,7 @@ export async function getParentIdToken(forceRefresh = false): Promise<string | n
 }
 
 export async function signInParentWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
+  const result = await signInWithPopup(requireAuth(), googleProvider);
   return result.user;
 }
 
@@ -34,7 +48,7 @@ export async function signInParentWithEmail(
   password: string
 ): Promise<User> {
   const result = await signInWithEmailAndPassword(
-    auth,
+    requireAuth(),
     email.trim(),
     password
   );
@@ -47,7 +61,7 @@ export async function signUpParentWithEmail(
   displayName?: string
 ): Promise<User> {
   const result = await createUserWithEmailAndPassword(
-    auth,
+    requireAuth(),
     email.trim(),
     password
   );
@@ -63,26 +77,32 @@ export async function signUpParentWithEmail(
 }
 
 export async function resendParentVerificationEmail(): Promise<void> {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   if (!user) return;
   await sendEmailVerification(user);
 }
 
 export async function reloadParentAuthUser(): Promise<User | null> {
-  const user = auth.currentUser;
+  const currentAuth = auth;
+  const user = currentAuth?.currentUser;
   if (!user) return null;
   await user.reload();
   await user.getIdToken(true);
-  return auth.currentUser;
+  return currentAuth.currentUser;
 }
 
 export async function signOutParent(): Promise<void> {
+  if (!auth) return;
   await signOut(auth);
 }
 
 export function subscribeParentAuth(
   callback: (user: User | null) => void
 ): () => void {
+  if (!auth) {
+    callback(null);
+    return () => undefined;
+  }
   try {
     return onAuthStateChanged(
       auth,
