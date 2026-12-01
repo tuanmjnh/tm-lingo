@@ -475,8 +475,22 @@ interface AIConnectionTestOutcome {
 async function runAIConnectionTest(
   connectionId: string
 ): Promise<AIConnectionTestOutcome> {
-  const store = await getStore();
-  const all = await store.listConnections();
+  let store: Awaited<ReturnType<typeof getStore>>;
+  let all: StoredAIConnection[];
+  try {
+    store = await getStore();
+    all = await store.listConnections();
+  } catch (err) {
+    return {
+      ok: false,
+      message:
+        err instanceof Error
+          ? `Cannot load AI connections store: ${err.message}`
+          : 'Cannot load AI connections store.',
+      discoveredModels: [],
+      connectionMissing: true,
+    };
+  }
   const record = all.find((c) => c.connectionId === connectionId);
   if (!record) {
     return {
@@ -644,13 +658,17 @@ export async function testAIConnection(connectionId: string): Promise<{
   const testedAt = new Date().toISOString();
 
   if (!outcome.connectionMissing) {
-    await recordAIHealth({
-      connectionId,
-      ok: outcome.ok,
-      testedAt,
-      message: outcome.message,
-      latencyMs,
-    });
+    try {
+      await recordAIHealth({
+        connectionId,
+        ok: outcome.ok,
+        testedAt,
+        message: outcome.message,
+        latencyMs,
+      });
+    } catch (err) {
+      console.warn('[AI Manager] recordAIHealth failed (non-fatal):', err);
+    }
   }
 
   return {

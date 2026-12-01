@@ -102,7 +102,43 @@ export function resolvePiperVoiceId(
   return null;
 }
 
+const LEGACY_PIPER_HF_BASE =
+  'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/';
+const OFFICIAL_PIPER_HF_BASE =
+  'https://huggingface.co/rhasspy/piper-voices/resolve/main/';
+
+let piperFetchInstalled = false;
+
+function installPiperFetchRewrite(): void {
+  if (typeof window === 'undefined' || piperFetchInstalled) return;
+  piperFetchInstalled = true;
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof input === 'string' && input.startsWith(LEGACY_PIPER_HF_BASE)) {
+      const rewritten =
+        OFFICIAL_PIPER_HF_BASE + input.slice(LEGACY_PIPER_HF_BASE.length);
+      return originalFetch(rewritten, init);
+    }
+    if (input instanceof URL && input.href.startsWith(LEGACY_PIPER_HF_BASE)) {
+      const rewritten =
+        OFFICIAL_PIPER_HF_BASE + input.href.slice(LEGACY_PIPER_HF_BASE.length);
+      return originalFetch(rewritten, init);
+    }
+    if (
+      typeof Request !== 'undefined' &&
+      input instanceof Request &&
+      input.url.startsWith(LEGACY_PIPER_HF_BASE)
+    ) {
+      const rewritten =
+        OFFICIAL_PIPER_HF_BASE + input.url.slice(LEGACY_PIPER_HF_BASE.length);
+      return originalFetch(new Request(rewritten, input), init);
+    }
+    return originalFetch(input, init);
+  };
+}
+
 async function loadPiperModule() {
+  installPiperFetchRewrite();
   return import('@mintplex-labs/piper-tts-web');
 }
 

@@ -11,8 +11,24 @@ export async function POST(request: NextRequest, context: RouteContext) {
     'tm-lingo.providers.manage',
     async () => {
       const { connectionId } = await context.params;
-      const result = await testAIConnection(connectionId);
-      return NextResponse.json(result);
+      try {
+        const result = await testAIConnection(connectionId);
+        return NextResponse.json(result);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message:
+              err instanceof Error
+                ? err.message
+                : 'AI connection test failed unexpectedly.',
+            discoveredModels: [],
+            latencyMs: 0,
+            testedAt: new Date().toISOString(),
+          },
+          { status: 200 }
+        );
+      }
     }
   );
 }
