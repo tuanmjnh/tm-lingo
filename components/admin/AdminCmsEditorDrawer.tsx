@@ -1,16 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
   Copy,
   Eye,
   GripVertical,
+  ImagePlus,
   Languages,
+  Loader2,
   Plus,
   Save,
   Sparkles,
+  Square,
   Trash2,
   Volume2,
   X,
@@ -27,10 +31,13 @@ import type {
 import { apiClient } from '@/lib/apiClient';
 import { ASSET_REGISTRY } from '@/lib/assetRegistry';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
+import { Button } from '@/components/tm-ui/Button';
 import { speakText, stopSpeaking } from '@/lib/audio/speechPlayer';
 import { Select } from '@/components/tm-ui/Select';
 import { AutosaveIndicator } from '@/components/tm-ui/AutosaveIndicator';
 import { useCmsAutosave } from '@/hooks/useCmsAutosave';
+
+type GeminiTtsVoice = 'Kore' | 'Puck' | 'Zephyr' | 'Charon' | 'Fenrir';
 
 const BUILTIN_ASSET_KEYS = Object.keys(ASSET_REGISTRY);
 
@@ -85,12 +92,26 @@ export function PackageEditorModal({
       ),
     }))
   );
-  const [ttsVoice, setTtsVoice] = useState<'Kore' | 'Puck' | 'Zephyr'>('Kore');
+  const [ttsVoice, setTtsVoice] = useState<GeminiTtsVoice>('Kore');
   const [ttsBusyKey, setTtsBusyKey] = useState<string | null>(null);
+  const [imgBusyIdx, setImgBusyIdx] = useState<number | null>(null);
+  const [batchTts, setBatchTts] = useState<{ done: number; total: number } | null>(null);
+  const batchCancelRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragConceptIdx, setDragConceptIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving && !batchTts && imgBusyIdx === null) {
+        stopSpeaking();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, saving, batchTts, imgBusyIdx]);
 
   // Autosave keeps the server copy in step with the draft without touching the
   // form state, so an in-flight save can never overwrite what is being typed.
@@ -229,6 +250,134 @@ export function PackageEditorModal({
     }
   };
 
+  const missingAudioConceptIndexes = concepts
+    .map((concept, idx) => {
+      const loc = concept.localizations[editLocale];
+      return loc?.term?.trim() && !loc.audioUrl?.trim() ? idx : -1;
+    })
+    .filter((idx) => idx >= 0);
+
+  const audioReadyConceptCount = concepts.filter((concept) =>
+    Boolean(concept.localizations[editLocale]?.audioUrl?.trim())
+  ).length;
+
+  const handleBatchGenerateTts = async () => {
+    if (missingAudioConceptIndexes.length === 0 || batchTts || ttsBusyKey) return;
+    batchCancelRef.current = false;
+    const targets = [...missingAudioConceptIndexes];
+    const targetLocale = editLocale;
+    setBatchTts({ done: 0, total: targets.length });
+    setError(null);
+    setNotice(null);
+
+    let succeeded = 0;
+    let failed = 0;
+    let lastErr = '';
+
+    for (let i = 0; i < targets.length; i += 1) {
+      if (batchCancelRef.current) break;
+      const idx = targets[i];
+      const concept = concepts[idx];
+      const loc = concept?.localizations[targetLocale];
+      const term = (loc?.term || '').trim();
+      if (!term) {
+        setBatchTts({ done: i + 1, total: targets.length });
+        continue;
+      }
+      setTtsBusyKey(`${idx}:${targetLocale}`);
+      try {
+        const res = await apiClient.generateCmsTts({
+          text: loc?.example ? `${term}. ${loc.example}` : term,
+          locale: targetLocale,
+          title: `${term} (${targetLocale.toUpperCase()})`,
+          voiceName: ttsVoice,
+        });
+        updateConceptLoc(idx, targetLocale, { audioUrl: res.asset.publicUrl });
+        succeeded += 1;
+      } catch (err) {
+        failed += 1;
+        lastErr = err instanceof Error ? err.message : 'TTS failed';
+      }
+      setBatchTts({ done: i + 1, total: targets.length });
+    }
+
+    setTtsBusyKey(null);
+    setBatchTts(null);
+    if (succeeded > 0) {
+      onMediaChanged();
+    }
+    if (batchCancelRef.current) {
+      setNotice(
+        isVi
+          ? `Đã dừng tạo giọng hàng loạt (${succeeded}/${targets.length} thẻ đã hoàn thành).`
+          : `Stopped batch voice generation (${succeeded}/${targets.length} completed).`
+      );
+    } else if (failed > 0) {
+      setError(
+        isVi
+          ? `Tạo giọng hàng loạt xong: ${succeeded} thành công, ${failed} lỗi${lastErr ? ` (${lastErr})` : ''}.`
+          : `Batch voice finished: ${succeeded} succeeded, ${failed} failed${lastErr ? ` (${lastErr})` : ''}.`
+      );
+    } else if (succeeded > 0) {
+      setNotice(
+        isVi
+          ? `Đã tạo giọng đọc AI (${ttsVoice}) cho ${succeeded} từ vựng (${targetLocale.toUpperCase()}).`
+          : `Generated AI voice (${ttsVoice}) for ${succeeded} concept(s) (${targetLocale.toUpperCase()}).`
+      );
+    }
+  };
+
+  const handleGenerateConceptImage = async (idx: number) => {
+    if (imgBusyIdx !== null) return;
+    const concept = concepts[idx];
+    const loc = concept?.localizations[editLocale];
+    const enLoc = concept?.localizations.en;
+    const term = (enLoc?.term || loc?.term || '').trim();
+    const example = (enLoc?.example || loc?.example || '').trim();
+    if (!term) {
+      setError(
+        isVi
+          ? 'Hãy nhập từ vựng trước khi tạo ảnh minh họa AI.'
+          : 'Enter a vocabulary term before generating an AI illustration.'
+      );
+      return;
+    }
+
+    setImgBusyIdx(idx);
+    setError(null);
+    setNotice(null);
+    try {
+      const prompt = example
+        ? `${term}. Visual context: ${example}`
+        : `${term} — single clear educational vocabulary object`;
+      const res = await apiClient.generateCmsImage({
+        prompt,
+        title: `${loc?.term || term} (${pkg.id})`.slice(0, 80),
+        locale: editLocale,
+        style: 'flashcard',
+        aspectRatio: '4:3',
+        ageBand: selectedAgeBands[0],
+      });
+      setConcepts((prev) =>
+        prev.map((c, i) =>
+          i === idx ? { ...c, assetRef: res.asset.publicUrl } : c
+        )
+      );
+      onMediaChanged();
+      setNotice(
+        isVi
+          ? `Đã tạo ảnh minh họa AI cho "${loc?.term || term}" (${res.modelUsed}). Nhớ bấm Lưu thay đổi.`
+          : `Generated AI illustration for "${loc?.term || term}" (${res.modelUsed}). Remember to save changes.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'AI illustration generation failed'
+      );
+    } finally {
+      setImgBusyIdx(null);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     setError(null);
@@ -251,12 +400,18 @@ export function PackageEditorModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
       className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? 'Chỉnh sửa gói bài học' : 'Edit learning package'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) {
+          stopSpeaking();
+          onClose();
+        }
+      }}
     >
       <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-hairline flex items-center justify-between gap-4">
@@ -287,13 +442,15 @@ export function PackageEditorModal({
             <Select size="sm"
               value={ttsVoice}
               onChange={(value) =>
-                setTtsVoice(value as 'Kore' | 'Puck' | 'Zephyr')
+                setTtsVoice(value as GeminiTtsVoice)
               }
               aria-label={isVi ? 'Giọng đọc AI' : 'AI voice'}
             >
               <option value="Kore">{isVi ? 'Giọng Kore (Ấm áp)' : 'Voice: Kore (Warm)'}</option>
-              <option value="Puck">{isVi ? 'Giọng Puck (Vui tươi)' : 'Voice: Puck (Cheerful)'}</option>
               <option value="Zephyr">{isVi ? 'Giọng Zephyr (Dịu dàng)' : 'Voice: Zephyr (Gentle)'}</option>
+              <option value="Puck">{isVi ? 'Giọng Puck (Vui tươi)' : 'Voice: Puck (Cheerful)'}</option>
+              <option value="Charon">{isVi ? 'Giọng Charon (Trầm rõ)' : 'Voice: Charon (Clear)'}</option>
+              <option value="Fenrir">{isVi ? 'Giọng Fenrir (Năng động)' : 'Voice: Fenrir (Energetic)'}</option>
             </Select>
             <button
               type="button"
@@ -377,7 +534,7 @@ export function PackageEditorModal({
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
                         checked
                           ? 'border-accent bg-accent-soft text-accent'
-                          : 'border-hairline glass-strong text-muted hover:border-slate-300'
+                          : 'border-hairline glass-strong text-muted hover:border-hairline-strong'
                       }`}
                     >
                       {isVi ? g.shortLabels.vi : g.shortLabels.en}
@@ -407,19 +564,67 @@ export function PackageEditorModal({
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <h3 className="text-sm font-bold text-strong tabular-nums">
-                {isVi ? 'Danh sách từ vựng' : 'Vocabulary Concepts'} (
-                {concepts.length})
-              </h3>
-              <button
-                type="button"
-                onClick={handleAddConcept}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isVi ? 'Thêm từ vựng' : 'Add Concept'}</span>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-strong tabular-nums">
+                  {isVi ? 'Danh sách từ vựng' : 'Vocabulary Concepts'} (
+                  {concepts.length})
+                </h3>
+                <span className="rounded-md border border-hairline surface-muted px-2 py-0.5 text-[11px] text-muted tabular-nums">
+                  {isVi ? 'Âm thanh' : 'Audio'} ({editLocale.toUpperCase()}):{' '}
+                  {audioReadyConceptCount}/{concepts.length}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {batchTts ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent tabular-nums">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      {isVi
+                        ? `Đang tạo giọng ${batchTts.done}/${batchTts.total}…`
+                        : `Generating ${batchTts.done}/${batchTts.total}…`}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        batchCancelRef.current = true;
+                      }}
+                      icon={<Square className="w-3 h-3" aria-hidden="true" />}
+                    >
+                      {isVi ? 'Dừng' : 'Stop'}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={missingAudioConceptIndexes.length === 0 || Boolean(ttsBusyKey)}
+                    onClick={() => void handleBatchGenerateTts()}
+                    icon={<Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
+                  >
+                    {missingAudioConceptIndexes.length > 0
+                      ? isVi
+                        ? `Tạo giọng hàng loạt (${missingAudioConceptIndexes.length} thiếu)`
+                        : `Batch Voice (${missingAudioConceptIndexes.length} missing)`
+                      : isVi
+                        ? `Đủ giọng đọc (${editLocale.toUpperCase()})`
+                        : `All voiced (${editLocale.toUpperCase()})`}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={Boolean(batchTts)}
+                  onClick={handleAddConcept}
+                  icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  {isVi ? 'Thêm từ vựng' : 'Add Concept'}
+                </Button>
+              </div>
             </div>
 
             {concepts.map((concept, idx) => {
@@ -521,6 +726,29 @@ export function PackageEditorModal({
                           </optgroup>
                         )}
                       </Select>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        block
+                        disabled={imgBusyIdx !== null || Boolean(batchTts)}
+                        onClick={() => void handleGenerateConceptImage(idx)}
+                        icon={
+                          imgBusyIdx === idx ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                          )
+                        }
+                      >
+                        {imgBusyIdx === idx
+                          ? isVi
+                            ? 'Đang vẽ ảnh AI...'
+                            : 'Generating...'
+                          : isVi
+                            ? 'Tạo ảnh AI'
+                            : 'AI Illustration'}
+                      </Button>
                     </div>
 
                     <div className="md:col-span-9 space-y-3">
@@ -668,37 +896,42 @@ export function PackageEditorModal({
         </div>
 
         <div className="px-6 py-4 border-t border-hairline surface-muted flex items-center justify-end gap-2">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="md"
+            disabled={saving}
             onClick={() => {
               stopSpeaking();
               onClose();
             }}
-            className="px-4 py-2 rounded-xl border border-hairline glass-strong text-sm font-semibold text-strong hover:bg-surface cursor-pointer"
           >
             {isVi ? 'Đóng' : 'Cancel'}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="md"
             disabled={saving}
             onClick={() => void handleSave()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-solid text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+            icon={<Save className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <Save className="w-4 h-4" aria-hidden="true" />
-            <span>
-              {saving
-                ? isVi
-                  ? 'Đang lưu...'
-                  : 'Saving...'
-                : isVi
-                  ? 'Lưu thay đổi'
-                  : 'Save Changes'}
-            </span>
-          </button>
+            {saving
+              ? isVi
+                ? 'Đang lưu...'
+                : 'Saving...'
+              : isVi
+                ? 'Lưu thay đổi'
+                : 'Save Changes'}
+          </Button>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }
 
 interface StoryEditorProps {
@@ -748,12 +981,26 @@ export function StoryEditorModal({
       audioUrlByLocale: { ...(s.audioUrlByLocale ?? {}) },
     }))
   );
-  const [ttsVoice, setTtsVoice] = useState<'Kore' | 'Puck' | 'Zephyr'>('Zephyr');
+  const [ttsVoice, setTtsVoice] = useState<GeminiTtsVoice>('Zephyr');
   const [ttsBusyKey, setTtsBusyKey] = useState<string | null>(null);
+  const [imgBusyKey, setImgBusyKey] = useState<string | null>(null);
+  const [batchTts, setBatchTts] = useState<{ done: number; total: number } | null>(null);
+  const batchCancelRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragSegIdx, setDragSegIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving && !batchTts && !imgBusyKey) {
+        stopSpeaking();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, saving, batchTts, imgBusyKey]);
 
   // Same debounced autosave as the package editor: the draft is only read, never
   // replaced by the save response, so typing is never overwritten.
@@ -881,6 +1128,189 @@ export function StoryEditorModal({
     }
   };
 
+  const missingAudioSegmentIndexes = segments.reduce<number[]>((acc, seg, idx) => {
+    const text = (seg.textByLocale[editLocale] || '').trim();
+    const audioUrl = (seg.audioUrlByLocale?.[editLocale] || '').trim();
+    if (text && !audioUrl) acc.push(idx);
+    return acc;
+  }, []);
+
+  const audioReadySegmentCount = segments.filter((seg) =>
+    Boolean((seg.audioUrlByLocale?.[editLocale] || '').trim())
+  ).length;
+
+  const handleBatchGenerateTts = async () => {
+    if (missingAudioSegmentIndexes.length === 0 || batchTts || ttsBusyKey) return;
+    batchCancelRef.current = false;
+    const targets = [...missingAudioSegmentIndexes];
+    const targetLocale = editLocale;
+    setBatchTts({ done: 0, total: targets.length });
+    setError(null);
+    setNotice(null);
+
+    let succeeded = 0;
+    let failed = 0;
+    let lastErr = '';
+
+    for (let i = 0; i < targets.length; i += 1) {
+      if (batchCancelRef.current) break;
+      const idx = targets[i];
+      const seg = segments[idx];
+      const text = (seg?.textByLocale[targetLocale] || '').trim();
+      if (!text) {
+        setBatchTts({ done: i + 1, total: targets.length });
+        continue;
+      }
+      setTtsBusyKey(`${idx}:${targetLocale}`);
+      try {
+        const res = await apiClient.generateCmsTts({
+          text,
+          locale: targetLocale,
+          title: `${titles[targetLocale] || story.id} p${idx + 1} (${targetLocale.toUpperCase()})`,
+          voiceName: ttsVoice,
+        });
+        setSegments((prev) =>
+          prev.map((s, sIdx) =>
+            sIdx === idx
+              ? {
+                  ...s,
+                  audioUrlByLocale: {
+                    ...(s.audioUrlByLocale ?? {}),
+                    [targetLocale]: res.asset.publicUrl,
+                  },
+                }
+              : s
+          )
+        );
+        succeeded += 1;
+      } catch (err) {
+        failed += 1;
+        lastErr = err instanceof Error ? err.message : 'Voice generation failed';
+      }
+      setBatchTts({ done: i + 1, total: targets.length });
+    }
+
+    setTtsBusyKey(null);
+    setBatchTts(null);
+    if (succeeded > 0) {
+      onMediaChanged();
+    }
+    if (batchCancelRef.current) {
+      setNotice(
+        isVi
+          ? `Đã dừng tạo giọng hàng loạt (${succeeded}/${targets.length} trang đã hoàn thành).`
+          : `Stopped batch narration (${succeeded}/${targets.length} completed).`
+      );
+    } else if (failed > 0) {
+      setError(
+        isVi
+          ? `Tạo giọng hàng loạt xong: ${succeeded} thành công, ${failed} lỗi${lastErr ? ` (${lastErr})` : ''}.`
+          : `Batch narration finished: ${succeeded} succeeded, ${failed} failed${lastErr ? ` (${lastErr})` : ''}.`
+      );
+    } else if (succeeded > 0) {
+      setNotice(
+        isVi
+          ? `Đã tạo giọng đọc AI (${ttsVoice}) cho ${succeeded} trang truyện (${targetLocale.toUpperCase()}).`
+          : `Generated AI narration (${ttsVoice}) for ${succeeded} page(s) (${targetLocale.toUpperCase()}).`
+      );
+    }
+  };
+
+  const handleGenerateCoverImage = async () => {
+    if (imgBusyKey) return;
+    const titleText = (titles.en || titles[editLocale] || '').trim();
+    const summaryText = (summaries.en || summaries[editLocale] || '').trim();
+    if (!titleText && !summaryText) {
+      setError(
+        isVi
+          ? 'Hãy nhập tiêu đề hoặc tóm tắt truyện trước khi tạo ảnh bìa AI.'
+          : 'Enter a story title or summary before generating an AI cover.'
+      );
+      return;
+    }
+
+    setImgBusyKey('cover');
+    setError(null);
+    setNotice(null);
+    try {
+      const prompt = [titleText, summaryText].filter(Boolean).join('. ');
+      const res = await apiClient.generateCmsImage({
+        prompt: `Storybook cover scene: ${prompt}`,
+        title: `${titles[editLocale] || titleText || story.id} Cover`.slice(0, 80),
+        locale: editLocale,
+        style: 'storybook',
+        aspectRatio: '4:3',
+        ageBand: selectedAgeBands[0],
+      });
+      setCoverAssetRef(res.asset.publicUrl);
+      onMediaChanged();
+      setNotice(
+        isVi
+          ? `Đã tạo ảnh bìa AI (${res.modelUsed}). Nhớ bấm Lưu thay đổi.`
+          : `Generated AI cover illustration (${res.modelUsed}). Remember to save changes.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'AI cover generation failed'
+      );
+    } finally {
+      setImgBusyKey(null);
+    }
+  };
+
+  const handleGenerateSegmentImage = async (idx: number) => {
+    if (imgBusyKey) return;
+    const seg = segments[idx];
+    const sceneText = (
+      seg?.textByLocale.en ||
+      seg?.textByLocale[editLocale] ||
+      ''
+    ).trim();
+    if (!sceneText) {
+      setError(
+        isVi
+          ? 'Hãy nhập lời kể trang truyện trước khi tạo ảnh minh họa AI.'
+          : 'Enter page narration text before generating an AI illustration.'
+      );
+      return;
+    }
+
+    setImgBusyKey(`seg-${idx}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const storyTitle = (titles.en || titles[editLocale] || '').trim();
+      const prompt = storyTitle
+        ? `Children's story "${storyTitle}", page ${idx + 1}: ${sceneText}`
+        : sceneText;
+      const res = await apiClient.generateCmsImage({
+        prompt,
+        title: `${titles[editLocale] || story.id} p${idx + 1}`.slice(0, 80),
+        locale: editLocale,
+        style: 'storybook',
+        aspectRatio: '4:3',
+        ageBand: selectedAgeBands[0],
+      });
+      setSegments((prev) =>
+        prev.map((s, i) =>
+          i === idx ? { ...s, assetRef: res.asset.publicUrl } : s
+        )
+      );
+      onMediaChanged();
+      setNotice(
+        isVi
+          ? `Đã tạo ảnh minh họa AI cho trang ${idx + 1} (${res.modelUsed}). Nhớ bấm Lưu thay đổi.`
+          : `Generated AI illustration for page ${idx + 1} (${res.modelUsed}). Remember to save changes.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'AI illustration generation failed'
+      );
+    } finally {
+      setImgBusyKey(null);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     setError(null);
@@ -902,12 +1332,18 @@ export function StoryEditorModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
       className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? 'Chỉnh sửa truyện kể' : 'Edit picture story'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) {
+          stopSpeaking();
+          onClose();
+        }
+      }}
     >
       <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-hairline flex items-center justify-between gap-4">
@@ -937,12 +1373,14 @@ export function StoryEditorModal({
             <Select size="sm"
               value={ttsVoice}
               onChange={(value) =>
-                setTtsVoice(value as 'Kore' | 'Puck' | 'Zephyr')
+                setTtsVoice(value as GeminiTtsVoice)
               }
             >
               <option value="Zephyr">{isVi ? 'Giọng Zephyr (Dịu dàng)' : 'Voice: Zephyr (Gentle)'}</option>
               <option value="Kore">{isVi ? 'Giọng Kore (Ấm áp)' : 'Voice: Kore (Warm)'}</option>
               <option value="Puck">{isVi ? 'Giọng Puck (Vui tươi)' : 'Voice: Puck (Cheerful)'}</option>
+              <option value="Charon">{isVi ? 'Giọng Charon (Trầm rõ)' : 'Voice: Charon (Clear)'}</option>
+              <option value="Fenrir">{isVi ? 'Giọng Fenrir (Năng động)' : 'Voice: Fenrir (Energetic)'}</option>
             </Select>
             <button
               type="button"
@@ -993,7 +1431,7 @@ export function StoryEditorModal({
                     className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
                       checked
                         ? 'border-accent bg-accent-soft text-accent'
-                        : 'border-hairline glass-strong text-muted hover:border-slate-300'
+                        : 'border-hairline glass-strong text-muted hover:border-hairline-strong'
                     }`}
                   >
                     {isVi ? g.shortLabels.vi : g.shortLabels.en}
@@ -1033,10 +1471,34 @@ export function StoryEditorModal({
                 className="field field-sm"
               />
             </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-strong">
-                {isVi ? 'Ảnh bìa' : 'Cover asset'}
-              </span>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-strong">
+                  {isVi ? 'Ảnh bìa' : 'Cover asset'}
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={Boolean(imgBusyKey) || Boolean(batchTts)}
+                  onClick={() => void handleGenerateCoverImage()}
+                  icon={
+                    imgBusyKey === 'cover' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    )
+                  }
+                >
+                  {imgBusyKey === 'cover'
+                    ? isVi
+                      ? 'Đang vẽ...'
+                      : 'Generating...'
+                    : isVi
+                      ? 'Tạo bìa AI'
+                      : 'AI Cover'}
+                </Button>
+              </div>
               <Select size="sm"
                 value={coverAssetRef}
                 onChange={(value) => setCoverAssetRef(value)}
@@ -1052,22 +1514,70 @@ export function StoryEditorModal({
                   </option>
                 ))}
               </Select>
-            </label>
+            </div>
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <h3 className="text-sm font-bold text-strong tabular-nums">
-                {isVi ? 'Các trang truyện' : 'Story Segments'} ({segments.length})
-              </h3>
-              <button
-                type="button"
-                onClick={handleAddSegment}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isVi ? 'Thêm trang' : 'Add Page'}</span>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-strong tabular-nums">
+                  {isVi ? 'Các trang truyện' : 'Story Segments'} ({segments.length})
+                </h3>
+                <span className="rounded-md border border-hairline surface-muted px-2 py-0.5 text-[11px] text-muted tabular-nums">
+                  {isVi ? 'Âm thanh' : 'Audio'} ({editLocale.toUpperCase()}):{' '}
+                  {audioReadySegmentCount}/{segments.length}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {batchTts ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent tabular-nums">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      {isVi
+                        ? `Đang tạo giọng ${batchTts.done}/${batchTts.total}…`
+                        : `Generating ${batchTts.done}/${batchTts.total}…`}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        batchCancelRef.current = true;
+                      }}
+                      icon={<Square className="w-3 h-3" aria-hidden="true" />}
+                    >
+                      {isVi ? 'Dừng' : 'Stop'}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={missingAudioSegmentIndexes.length === 0 || Boolean(ttsBusyKey)}
+                    onClick={() => void handleBatchGenerateTts()}
+                    icon={<Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
+                  >
+                    {missingAudioSegmentIndexes.length > 0
+                      ? isVi
+                        ? `Tạo giọng hàng loạt (${missingAudioSegmentIndexes.length} thiếu)`
+                        : `Batch Narration (${missingAudioSegmentIndexes.length} missing)`
+                      : isVi
+                        ? `Đủ giọng đọc (${editLocale.toUpperCase()})`
+                        : `All narrated (${editLocale.toUpperCase()})`}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={Boolean(batchTts)}
+                  onClick={handleAddSegment}
+                  icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  {isVi ? 'Thêm trang' : 'Add Page'}
+                </Button>
+              </div>
             </div>
 
             {segments.map((seg, idx) => {
@@ -1148,6 +1658,29 @@ export function StoryEditorModal({
                           </option>
                         ))}
                       </Select>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        block
+                        disabled={Boolean(imgBusyKey) || Boolean(batchTts)}
+                        onClick={() => void handleGenerateSegmentImage(idx)}
+                        icon={
+                          imgBusyKey === `seg-${idx}` ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                          )
+                        }
+                      >
+                        {imgBusyKey === `seg-${idx}`
+                          ? isVi
+                            ? 'Đang vẽ ảnh AI...'
+                            : 'Generating...'
+                          : isVi
+                            ? 'Tạo ảnh trang AI'
+                            : 'AI Page Art'}
+                      </Button>
                     </div>
 
                     <div className="md:col-span-9 space-y-3">
@@ -1302,37 +1835,42 @@ export function StoryEditorModal({
         </div>
 
         <div className="px-6 py-4 border-t border-hairline surface-muted flex items-center justify-end gap-2">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="md"
+            disabled={saving}
             onClick={() => {
               stopSpeaking();
               onClose();
             }}
-            className="px-4 py-2 rounded-xl border border-hairline glass-strong text-sm font-semibold text-strong hover:bg-surface cursor-pointer"
           >
             {isVi ? 'Đóng' : 'Cancel'}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="md"
             disabled={saving}
             onClick={() => void handleSave()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-solid text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+            icon={<Save className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <Save className="w-4 h-4" aria-hidden="true" />
-            <span>
-              {saving
-                ? isVi
-                  ? 'Đang lưu...'
-                  : 'Saving...'
-                : isVi
-                  ? 'Lưu thay đổi'
-                  : 'Save Changes'}
-            </span>
-          </button>
+            {saving
+              ? isVi
+                ? 'Đang lưu...'
+                : 'Saving...'
+              : isVi
+                ? 'Lưu thay đổi'
+                : 'Save Changes'}
+          </Button>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }
 
 interface DraftPreviewModalProps {
@@ -1406,12 +1944,29 @@ export function DraftPreviewModal({
   const targetBands =
     target.kind === 'package' ? target.item.ageBand : target.item.ageBands;
 
-  return (
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        stopSpeaking();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const previewModal = (
     <div
       className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? 'Xem thử góc nhìn học sinh' : 'Live Learner Preview'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          stopSpeaking();
+          onClose();
+        }
+      }}
     >
       <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-2xl overflow-hidden">
         <div className="px-6 py-4 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
@@ -1465,7 +2020,7 @@ export function DraftPreviewModal({
           </div>
         </div>
 
-        <div className="p-6 space-y-5 bg-[#FAF8F2]/60">
+        <div className="p-6 space-y-5 surface-muted">
           {/* Stepping-stone progress bar */}
           <div className="flex items-center justify-center gap-2">
             {Array.from({ length: Math.max(1, totalSteps) }).map((_, idx) => (
@@ -1481,7 +2036,7 @@ export function DraftPreviewModal({
                   idx === step
                     ? 'w-8 bg-accent-solid'
                     : idx < step
-                      ? 'w-2.5 bg-success-soft0'
+                      ? 'w-2.5 bg-success-soft'
                       : 'w-2.5 track-inactive'
                 }`}
               />
@@ -1489,7 +2044,7 @@ export function DraftPreviewModal({
           </div>
 
           <div className="rounded-2xl border border-hairline glass-strong p-5 space-y-5">
-            <div className="aspect-[16/10] w-full rounded-xl overflow-hidden border border-hairline bg-[#FAF8F2]">
+            <div className="aspect-[16/10] w-full rounded-xl overflow-hidden border border-hairline surface-base">
               <AssetImage
                 assetRef={assetRef}
                 className="w-full h-full object-contain"
@@ -1587,4 +2142,8 @@ export function DraftPreviewModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(previewModal, document.body)
+    : previewModal;
 }

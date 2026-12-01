@@ -23,6 +23,10 @@
           "maxLength": 16,
           "description": "Consumer account mode: parent (family manager for ages 3-11) or student (independent self-study for ages 12-18)."
         },
+        "parentalGateEnabled": {
+          "type": "boolean",
+          "description": "Optional synced toggle requiring a parental gate check before opening Parent settings."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -457,6 +461,68 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LearnerRewards": {
+      "title": "LearnerRewards",
+      "description": "Synced stickers, placed sticker canvas, daily learning log, tricky review words, and goal streak records per learner.",
+      "type": "object",
+      "properties": {
+        "learnerId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unlockedStickerIds": {
+          "type": "array",
+          "description": "Bounded list (max 60) of unlocked sticker IDs."
+        },
+        "placedStickers": {
+          "type": "array",
+          "description": "Bounded list (max 40) of stickers placed on the learner's canvas."
+        },
+        "dailyLog": {
+          "type": "object",
+          "description": "Bounded map (max 180 recent dates) of YYYY-MM-DD activity counts."
+        },
+        "trickyWords": {
+          "type": "object",
+          "description": "Bounded map (max 200 words) of tricky words and mastery state for Smart Word Review."
+        },
+        "goalMetDates": {
+          "type": "array",
+          "description": "Bounded list (max 400) of YYYY-MM-DD strings when daily goal reached 100%."
+        },
+        "longestGoalStreak": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3650
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "learnerId",
+        "parentId",
+        "unlockedStickerIds",
+        "placedStickers",
+        "dailyLog",
+        "trickyWords",
+        "goalMetDates",
+        "longestGoalStreak",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -475,6 +541,10 @@
     "/parents/{parentId}/storyPositions/{positionId}": {
       "schema": { "$ref": "#/entities/StoryPosition" },
       "description": "Per-learner story and audiobook reading positions."
+    },
+    "/parents/{parentId}/rewards/{learnerId}": {
+      "schema": { "$ref": "#/entities/LearnerRewards" },
+      "description": "Per-learner synced stickers, daily study log, tricky word review list, and goal streak history."
     },
     "/familyInvites/{inviteCode}": {
       "schema": { "$ref": "#/entities/FamilyInvite" },

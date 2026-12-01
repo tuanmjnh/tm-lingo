@@ -19,6 +19,11 @@ const ttsRequestSchema = z.object({
     .trim()
     .regex(/^[a-zA-Z0-9_-]{1,64}$/)
     .optional(),
+  providerId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9._-]{2,64}$/)
+    .optional(),
   voiceName: z
     .enum(['Kore', 'Puck', 'Zephyr', 'Charon', 'Fenrir'])
     .optional(),
@@ -99,6 +104,7 @@ export async function POST(request: NextRequest) {
       locale: normalizedLocale,
       accent: parsed.data.accent,
       voiceId: parsed.data.voiceId,
+      providerId: parsed.data.providerId,
       voiceName: parsed.data.voiceName,
     });
 
@@ -109,6 +115,7 @@ export async function POST(request: NextRequest) {
         'Content-Type': result.mimeType,
         'Content-Length': String(bodyBytes.byteLength),
         'Cache-Control': 'public, max-age=86400',
+        'X-TTS-Engine': result.engine,
         'X-TTS-Locale': result.locale,
         'X-TTS-Accent': result.accent,
       },

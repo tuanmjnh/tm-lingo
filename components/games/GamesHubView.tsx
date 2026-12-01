@@ -1,7 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Gamepad2, RotateCcw, Sparkles, X } from 'lucide-react';
+import {
+  BookMarked,
+  Gamepad2,
+  Layers,
+  RotateCcw,
+  Shuffle,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react';
 import type {
   LearnerProfile,
   LearningPackageSummary,
@@ -12,12 +21,26 @@ import { apiClient } from '@/lib/apiClient';
 import { cacheContent, getCachedContent } from '@/lib/offlineQueue';
 import { getDefaultAccentForLocale } from '@/lib/voicePreferences';
 import {
+  getAllNotebookWords,
+  getTrickyWordsForReview,
+  LEARNER_REWARDS_UPDATED_EVENT,
+  loadGameBestScores,
+  recordGameBestScore,
   recordLearnerActivity,
   type StickerDefinition,
 } from '@/lib/learnerRewards';
-import { buildGameVocabulary } from '@/components/experiences/gameVocabulary';
-import { MiniGameHub } from '@/components/experiences/MiniGameHub';
+import {
+  buildGameVocabulary,
+  buildTrickyWordsGameVocabulary,
+  mergeMixedLessonsVocabulary,
+} from '@/components/experiences/gameVocabulary';
+import {
+  MiniGameHub,
+  type MiniGameId,
+} from '@/components/experiences/MiniGameHub';
 import { Select } from '@/components/tm-ui/Select';
+
+export type GameDeckMode = 'package' | 'tricky' | 'mixed';
 
 interface GamesHubViewProps {
   learner: LearnerProfile;
@@ -26,6 +49,8 @@ interface GamesHubViewProps {
   onSelectPackage: (packageId: string) => void;
   messages: UiMessages;
   onOpenStickerBook?: () => void;
+  initialDeckMode?: GameDeckMode;
+  onDeckModeConsumed?: () => void;
 }
 
 export function GamesHubView({
@@ -35,19 +60,51 @@ export function GamesHubView({
   onSelectPackage,
   messages,
   onOpenStickerBook,
+  initialDeckMode,
+  onDeckModeConsumed,
 }: GamesHubViewProps) {
   const isVi = learner.preferences.interfaceLocale === 'vi';
   const learningLocale = learner.preferences.learningLocale || 'en';
   const explanationLocale = learner.preferences.explanationLocale || 'vi';
 
+  const [deckMode, setDeckMode] = useState<GameDeckMode>(
+    initialDeckMode ?? 'package'
+  );
   const [lesson, setLesson] = useState<ResolvedLessonPayload | null>(null);
+  const [mixedLessons, setMixedLessons] = useState<ResolvedLessonPayload[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [rewardsTick, setRewardsTick] = useState(0);
   const [unlockedSticker, setUnlockedSticker] =
     useState<StickerDefinition | null>(null);
+  const [newBestBanner, setNewBestBanner] = useState<{
+    game: MiniGameId;
+    score: number;
+  } | null>(null);
 
   useEffect(() => {
+    if (initialDeckMode && initialDeckMode !== 'package') {
+      setDeckMode(initialDeckMode);
+      onDeckModeConsumed?.();
+    }
+  }, [initialDeckMode, onDeckModeConsumed]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onRewardsChanged = () => setRewardsTick((t) => t + 1);
+    window.addEventListener(LEARNER_REWARDS_UPDATED_EVENT, onRewardsChanged);
+    return () => {
+      window.removeEventListener(
+        LEARNER_REWARDS_UPDATED_EVENT,
+        onRewardsChanged
+      );
+    };
+  }, []);
+
+  // Load active package lesson (used in 'package' mode and as fallback padding in 'tricky' mode)
+  useEffect(() => {
+    if (deckMode === 'mixed') return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -84,6 +141,7 @@ export function GamesHubView({
       cancelled = true;
     };
   }, [
+    deckMode,
     activePackageId,
     learningLocale,
     explanationLocale,
@@ -91,10 +149,106 @@ export function GamesHubView({
     reloadNonce,
   ]);
 
-  const gameItems = useMemo(
+  // Load up to 4 published packages in parallel for 'mixed' mode
+  useEffect(() => {
+    if (deckMode !== 'mixed') return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    const ageBand = learner.ageBand;
+    const ageMatched = packages.filter((p) => p.ageBand.includes(ageBand));
+    const orderedIds = Array.from(
+      new Set([
+        ...ageMatched.map((p) => p.id),
+        ...packages.map((p) => p.id),
+      ])
+    ).slice(0, 4);
+
+    if (orderedIds.length === 0) {
+      orderedIds.push(activePackageId || 'lp-fruits-a1');
+    }
+
+    Promise.all(
+      orderedIds.map(async (lessonId) => {
+        const cacheKey = `lesson:${lessonId}:game:${learningLocale}:${explanationLocale}`;
+        try {
+          const res = await apiClient.getLesson({
+            lessonId,
+            mode: 'game',
+            learningLocale,
+            explanationLocale,
+          });
+          void cacheContent(cacheKey, res.lesson);
+          return res.lesson;
+        } catch {
+          return (
+            (await getCachedContent<ResolvedLessonPayload>(cacheKey)) ?? null
+          );
+        }
+      })
+    )
+      .then((results) => {
+        if (cancelled) return;
+        const loaded = results.filter(
+          (item): item is ResolvedLessonPayload => Boolean(item)
+        );
+        if (loaded.length === 0) {
+          setError(messages.games.loadError);
+        } else {
+          setMixedLessons(loaded);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    deckMode,
+    packages,
+    learner.ageBand,
+    activePackageId,
+    learningLocale,
+    explanationLocale,
+    reloadNonce,
+    messages.games.loadError,
+  ]);
+
+  const personalWords = useMemo(() => {
+    if (rewardsTick < 0) return [];
+    const unmastered = getTrickyWordsForReview(learner.id);
+    const all = getAllNotebookWords(learner.id);
+    return unmastered.length > 0 ? unmastered : all;
+  }, [learner.id, rewardsTick]);
+
+  const packageItems = useMemo(
     () => buildGameVocabulary(lesson, 8),
     [lesson]
   );
+
+  const trickyDeck = useMemo(
+    () => buildTrickyWordsGameVocabulary(personalWords, packageItems, isVi, 8),
+    [personalWords, packageItems, isVi]
+  );
+
+  const mixedItems = useMemo(
+    () => mergeMixedLessonsVocabulary(mixedLessons, 10),
+    [mixedLessons]
+  );
+
+  const gameItems = useMemo(() => {
+    if (deckMode === 'tricky') return trickyDeck.items;
+    if (deckMode === 'mixed') return mixedItems;
+    return packageItems;
+  }, [deckMode, trickyDeck.items, mixedItems, packageItems]);
+
+  const bestScores = useMemo(() => {
+    if (rewardsTick < 0) return {};
+    return loadGameBestScores(learner.id);
+  }, [learner.id, rewardsTick]);
 
   const accent = getDefaultAccentForLocale(learningLocale);
   const activePackage = packages.find((pkg) => pkg.id === activePackageId);
@@ -106,6 +260,21 @@ export function GamesHubView({
         Object.values(activePackage.titles)[0] ||
         activePackage.id
       : '');
+
+  const effectiveLearningLocale =
+    deckMode === 'mixed'
+      ? mixedLessons[0]?.learningLocale || learningLocale
+      : lesson?.learningLocale || learningLocale;
+
+  const gameLabel = (game: MiniGameId) => {
+    if (game === 'memory') return messages.games.memoryTitle;
+    if (game === 'word') return messages.games.spellTitle;
+    if (game === 'sprint') return messages.games.sprintTitle;
+    if (game === 'listen') return messages.games.listenTitle;
+    if (game === 'sentence') return messages.games.sentenceTitle;
+    if (game === 'dictation') return messages.games.dictationTitle;
+    return messages.games.guessTitle;
+  };
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -124,46 +293,183 @@ export function GamesHubView({
             </p>
           </div>
           <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-hairline glass text-xs font-semibold text-muted">
-            <span className="w-2 h-2 rounded-full bg-accent-solid" aria-hidden="true" />
+            <span
+              className="w-2 h-2 rounded-full bg-accent-solid"
+              aria-hidden="true"
+            />
             {learner.nickname}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-end gap-4 pt-1 border-t border-hairline">
-          <label className="flex-1 min-w-[220px] space-y-1.5 pt-3">
-            <span className="text-xs font-semibold text-muted">
-              {messages.games.packageLabel}
-            </span>
-            <Select
-              value={activePackageId}
-              onChange={onSelectPackage}
-              size="sm"
-              className="font-medium"
+        {/* Deck Source Mode Selector */}
+        <div className="pt-2 border-t border-hairline space-y-3">
+          <div
+            role="tablist"
+            aria-label={isVi ? 'Nguồn bộ từ chơi game' : 'Mini-game deck source'}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deckMode === 'package'}
+              onClick={() => setDeckMode('package')}
+              className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                deckMode === 'package'
+                  ? 'surface-selected'
+                  : 'border-hairline glass hover:border-hairline-strong'
+              }`}
             >
-              {packages.map((pkg) => (
-                <option key={pkg.id} value={pkg.id}>
-                  {pkg.titles[learner.preferences.interfaceLocale] ||
-                    pkg.titles.en ||
-                    Object.values(pkg.titles)[0] ||
-                    pkg.id}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {lessonTitle && (
-            <p className="text-xs text-subtle pb-2.5">
-              {isVi ? 'Bộ từ đang chơi' : 'Playing with'}:{' '}
-              <span className="font-semibold text-strong">{lessonTitle}</span>
-              {gameItems.length > 0 && (
-                <span className="tabular-nums">
-                  {' '}
-                  · {gameItems.length} {isVi ? 'từ' : 'words'}
+              <Layers className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-strong truncate">
+                  {isVi ? 'Theo gói bài học' : 'By lesson package'}
+                </p>
+                <p className="text-[11px] text-subtle truncate">
+                  {isVi ? 'Chơi đúng chủ đề đang chọn' : 'Play one selected topic'}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deckMode === 'tricky'}
+              onClick={() => setDeckMode('tricky')}
+              className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                deckMode === 'tricky'
+                  ? 'surface-selected'
+                  : 'border-hairline glass hover:border-hairline-strong'
+              }`}
+            >
+              <BookMarked className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-strong truncate">
+                  {isVi ? 'Sổ từ hay quên' : 'Personal Tricky Words'}
+                </p>
+                <p className="text-[11px] text-subtle truncate tabular-nums">
+                  {personalWords.length > 0
+                    ? isVi
+                      ? `${personalWords.length} từ trong sổ cá nhân`
+                      : `${personalWords.length} saved notebook words`
+                    : isVi
+                      ? 'Sẽ ghép thêm từ bài học'
+                      : 'Padded with lesson words'}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deckMode === 'mixed'}
+              onClick={() => setDeckMode('mixed')}
+              className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                deckMode === 'mixed'
+                  ? 'surface-selected'
+                  : 'border-hairline glass hover:border-hairline-strong'
+              }`}
+            >
+              <Shuffle className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-strong truncate">
+                  {isVi ? 'Trộn nhiều bài học' : 'Mixed All-Star Deck'}
+                </p>
+                <p className="text-[11px] text-subtle truncate">
+                  {isVi ? 'Thử thách tổng hợp đa chủ đề' : 'Cross-topic challenge'}
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {deckMode === 'package' && (
+            <div className="flex flex-wrap items-end gap-4">
+              <label className="flex-1 min-w-[220px] space-y-1.5">
+                <span className="text-xs font-semibold text-muted">
+                  {messages.games.packageLabel}
                 </span>
+                <Select
+                  value={activePackageId}
+                  onChange={onSelectPackage}
+                  size="sm"
+                  className="font-medium"
+                >
+                  {packages.map((pkg) => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.titles[learner.preferences.interfaceLocale] ||
+                        pkg.titles.en ||
+                        Object.values(pkg.titles)[0] ||
+                        pkg.id}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              {lessonTitle && (
+                <p className="text-xs text-subtle pb-2.5">
+                  {isVi ? 'Bộ từ đang chơi' : 'Playing with'}:{' '}
+                  <span className="font-semibold text-strong">{lessonTitle}</span>
+                  {gameItems.length > 0 && (
+                    <span className="tabular-nums">
+                      {' '}
+                      · {gameItems.length} {isVi ? 'từ' : 'words'}
+                    </span>
+                  )}
+                </p>
               )}
-            </p>
+            </div>
+          )}
+
+          {deckMode === 'tricky' && (
+            <div className="rounded-xl surface-muted px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>
+                {trickyDeck.personalCount > 0
+                  ? isVi
+                    ? `Đang dùng ${trickyDeck.personalCount} từ từ sổ tay cá nhân của ${learner.nickname}${gameItems.length > trickyDeck.personalCount ? ` (bổ sung ${gameItems.length - trickyDeck.personalCount} từ bài học để đủ bộ chơi)` : ''}.`
+                    : `Playing with ${trickyDeck.personalCount} words from ${learner.nickname}'s notebook${gameItems.length > trickyDeck.personalCount ? ` (+${gameItems.length - trickyDeck.personalCount} lesson words to complete the deck)` : ''}.`
+                  : isVi
+                    ? 'Sổ từ của bé chưa có từ nào — tạm dùng bộ từ bài học hiện tại. Chạm tra từ trong truyện hoặc học bài để tích lũy sổ từ nhé!'
+                    : 'No saved notebook words yet — using your active lesson deck for now. Tap words in stories or lessons to build your personal deck.'}
+              </span>
+              <span className="font-semibold text-strong tabular-nums">
+                {gameItems.length} {isVi ? 'từ' : 'words'}
+              </span>
+            </div>
+          )}
+
+          {deckMode === 'mixed' && (
+            <div className="rounded-xl surface-muted px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>
+                {isVi
+                  ? `Đang trộn từ vựng từ ${mixedLessons.length || 1} gói bài học phù hợp độ tuổi.`
+                  : `Shuffling vocabulary across ${mixedLessons.length || 1} age-matched lesson packages.`}
+              </span>
+              <span className="font-semibold text-strong tabular-nums">
+                {gameItems.length} {isVi ? 'từ' : 'words'}
+              </span>
+            </div>
           )}
         </div>
       </section>
+
+      {newBestBanner && (
+        <div className="rounded-2xl border border-success bg-success-soft px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Trophy className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
+            <p className="text-xs font-semibold text-strong tabular-nums">
+              {isVi
+                ? `Kỷ lục mới ở trò "${gameLabel(newBestBanner.game)}": ${newBestBanner.score} từ!`
+                : `New personal best in "${gameLabel(newBestBanner.game)}": ${newBestBanner.score} words!`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNewBestBanner(null)}
+            aria-label={isVi ? 'Đóng thông báo' : 'Dismiss'}
+            className="p-1.5 rounded-lg text-muted hover:text-strong hover:bg-surface cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {unlockedSticker && (
         <div className="rounded-2xl border border-warning bg-warning-soft px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -207,7 +513,7 @@ export function GamesHubView({
             <div className="h-32 rounded-2xl surface-muted-strong" />
           </div>
         </section>
-      ) : error || !lesson ? (
+      ) : error || gameItems.length === 0 ? (
         <section className="rounded-2xl border border-warning bg-warning-soft p-6 space-y-4 text-strong">
           <p className="text-sm font-semibold">
             {error ?? messages.games.loadError}
@@ -224,22 +530,35 @@ export function GamesHubView({
       ) : (
         <section className="surface-card rounded-2xl p-5 sm:p-6">
           <MiniGameHub
+            key={`${deckMode}:${activePackageId}:${gameItems.length}`}
             items={gameItems}
             messages={messages}
-            learningLocale={lesson.learningLocale}
+            learningLocale={effectiveLearningLocale}
             isVi={isVi}
             audioSpeed={learner.preferences.audioSpeed}
             accent={accent}
             preschoolAssist={(learner.ageYears ?? 4) <= 6}
-            onGameComplete={(_game, wordsCount) => {
+            bestScores={bestScores}
+            onGameComplete={(game, wordsCount) => {
+              const sourceId =
+                deckMode === 'tricky'
+                  ? 'games-tricky'
+                  : deckMode === 'mixed'
+                    ? 'games-mixed'
+                    : lesson?.lessonId || activePackageId;
+              const best = recordGameBestScore(learner.id, game, wordsCount);
+              if (best.isNewRecord) {
+                setNewBestBanner({ game, score: best.best });
+              }
               const res = recordLearnerActivity(learner.id, {
                 kind: 'practice',
-                sourceId: lesson.lessonId,
+                sourceId,
                 wordsCount,
               });
               if (res.newlyUnlocked) {
                 setUnlockedSticker(res.newlyUnlocked);
               }
+              setRewardsTick((t) => t + 1);
             }}
           />
         </section>

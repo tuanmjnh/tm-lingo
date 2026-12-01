@@ -28,9 +28,10 @@ import type {
 import { apiClient } from '@/lib/apiClient';
 import { formatRelativeTime } from '@/lib/formatRelativeTime';
 import { ActionMenu } from '@/components/tm-ui/ActionMenu';
+import { Button } from '@/components/tm-ui/Button';
 import { ConfirmDialog } from '@/components/tm-ui/ConfirmDialog';
 import { EmptyState } from '@/components/tm-ui/EmptyState';
-import { SlideOver } from '@/components/tm-ui/SlideOver';
+import { Modal } from '@/components/tm-ui/Modal';
 import { Select } from '@/components/tm-ui/Select';
 import { PasswordInput } from '@/components/tm-ui/PasswordInput';
 import {
@@ -520,25 +521,37 @@ export function StorageProvidersPanel({
               {isVi ? 'Lưu trữ' : 'Archived'} ({archivedConnections.length})
             </button>
           </div>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="md"
             onClick={() => void load()}
             aria-label={isVi ? 'Làm mới' : 'Refresh'}
-            className="p-2 rounded-xl border border-hairline text-strong hover:bg-surface cursor-pointer"
+            icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          <button
+            {isVi ? 'Làm mới' : 'Refresh'}
+          </Button>
+          <Button
             type="button"
+            variant="secondary"
+            size="md"
             onClick={() => {
               setCustomError(null);
               setCustomOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+            icon={<FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <FolderPlus className="w-4 h-4" aria-hidden="true" />
-            <span>{isVi ? 'Provider tùy biến' : 'Custom provider'}</span>
-          </button>
+            {isVi ? 'Provider tùy biến' : 'Custom provider'}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            onClick={() => openCreateFor()}
+            icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+          >
+            {isVi ? 'Thêm kho lưu trữ' : 'Add storage'}
+          </Button>
         </div>
       </div>
 
@@ -627,8 +640,10 @@ export function StorageProvidersPanel({
 
                   <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-0.5">
                     {envReady ? (
-                      <button
+                      <Button
                         type="button"
+                        variant="primary"
+                        size="sm"
                         onClick={() => void handleQuickConnect(definition.key, existing)}
                         disabled={isQuickBusy}
                         title={
@@ -638,9 +653,8 @@ export function StorageProvidersPanel({
                               : 'Overwrite the existing connection keys with the environment values'
                             : undefined
                         }
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-accent-solid text-white text-[11px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        icon={<Zap className="w-3.5 h-3.5" aria-hidden="true" />}
                       >
-                        <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                         {isQuickBusy
                           ? isVi
                             ? 'Đang lưu...'
@@ -652,19 +666,20 @@ export function StorageProvidersPanel({
                             : isVi
                               ? 'Kết nối nhanh'
                               : 'Quick connect'}
-                      </button>
+                      </Button>
                     ) : (
                       <span className="text-[11px] text-subtle">
                         {isVi ? 'Chưa đủ biến môi trường' : 'Env not configured'}
                       </span>
                     )}
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => openCreateFor(definition.key)}
-                      className="px-2.5 py-1.5 rounded-lg border border-hairline text-[11px] font-semibold text-strong hover:bg-surface cursor-pointer"
                     >
                       {isVi ? 'Cấu hình thủ công' : 'Configure manually'}
-                    </button>
+                    </Button>
                     {!definition.builtIn && (
                       <ActionMenu
                         label={isVi ? 'Thao tác provider' : 'Provider actions'}
@@ -730,17 +745,20 @@ export function StorageProvidersPanel({
                 : `${recordedObjects} recorded object(s)`}
             </span>
           </p>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => void handleTestAll()}
             disabled={testingAll || !activeConnections.some((conn) => conn.enabled)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface disabled:opacity-50 cursor-pointer"
+            icon={
+              testingAll ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+              )
+            }
           >
-            {testingAll ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
             {testingAll
               ? isVi
                 ? 'Đang kiểm tra…'
@@ -748,7 +766,7 @@ export function StorageProvidersPanel({
               : isVi
                 ? 'Kiểm tra tất cả'
                 : 'Test all'}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -944,13 +962,14 @@ export function StorageProvidersPanel({
         </div>
       )}
 
-      <SlideOver
+      <Modal
         open={Boolean(editor)}
         onClose={() => {
           if (!saving) setEditor(null);
         }}
         title={editorTitle}
-        width="lg"
+        sizeClassName="max-w-xl"
+        busy={saving}
         closeLabel={isVi ? 'Đóng' : 'Close'}
         description={
           editor?.mode === 'rotate'
@@ -963,17 +982,20 @@ export function StorageProvidersPanel({
         }
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => setEditor(null)}
               disabled={saving}
-              className="px-3 py-2 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface disabled:opacity-50 cursor-pointer"
             >
               {isVi ? 'Hủy' : 'Cancel'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form="storage-provider-editor"
+              variant="primary"
+              size="md"
               disabled={
                 saving ||
                 (editor?.mode === 'rotate' &&
@@ -982,9 +1004,8 @@ export function StorageProvidersPanel({
                       !rotateKeys.secretAccessKey.trim()))) ||
                 (editor?.mode !== 'rotate' && !name.trim())
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-solid text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {saving
                 ? isVi
                   ? 'Đang lưu...'
@@ -1000,7 +1021,7 @@ export function StorageProvidersPanel({
                     : isVi
                       ? 'Lưu khóa mới'
                       : 'Save new keys'}
-            </button>
+            </Button>
           </>
         }
       >
@@ -1127,14 +1148,16 @@ export function StorageProvidersPanel({
             )}
           </form>
         )}
-      </SlideOver>
+      </Modal>
 
-      <SlideOver
+      <Modal
         open={customOpen}
         onClose={() => {
           if (!customSaving) setCustomOpen(false);
         }}
         title={isVi ? 'Thêm provider tùy biến' : 'Add custom provider'}
+        sizeClassName="max-w-xl"
+        busy={customSaving}
         description={
           isVi
             ? 'Định nghĩa mới được lưu trong collection provider_definitions và xuất hiện ngay trong danh sách chọn provider.'
@@ -1143,21 +1166,23 @@ export function StorageProvidersPanel({
         closeLabel={isVi ? 'Đóng' : 'Close'}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => setCustomOpen(false)}
               disabled={customSaving}
-              className="px-3 py-2 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface disabled:opacity-50 cursor-pointer"
             >
               {isVi ? 'Hủy' : 'Cancel'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form="custom-provider-definition"
+              variant="primary"
+              size="md"
               disabled={customSaving}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-solid text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {customSaving
                 ? isVi
                   ? 'Đang lưu...'
@@ -1165,7 +1190,7 @@ export function StorageProvidersPanel({
                 : isVi
                   ? 'Lưu provider'
                   : 'Save provider'}
-            </button>
+            </Button>
           </>
         }
       >
@@ -1290,7 +1315,7 @@ export function StorageProvidersPanel({
             />
           </label>
         </form>
-      </SlideOver>
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}

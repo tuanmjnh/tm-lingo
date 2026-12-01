@@ -1077,6 +1077,88 @@ Return JSON with:
 
 // ---------- Gemini TTS Voice Synthesis (gemini-3.8-flash-lite-tts) ----------
 
+function ensureWavBuffer(raw: Buffer, mimeType?: string): Buffer {
+  // Gemini 3.8 unary TTS returns a complete RIFF WAV file; only wrap if headerless PCM is returned.
+  if (
+    raw.length >= 12 &&
+    raw[0] === 0x52 &&
+    raw[1] === 0x49 &&
+    raw[2] === 0x46 &&
+    raw[3] === 0x46
+  ) {
+    return raw;
+  }
+
+  let sampleRate = 24000;
+  const rateMatch = (mimeType || '').match(/rate=(\d+)/i);
+  if (rateMatch) {
+    const parsed = Number.parseInt(rateMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed >= 8000 && parsed <= 96000) {
+      sampleRate = parsed;
+    }
+  }
+
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + raw.length, 4);
+  header.write('WAVE', 8, 'ascii');
+  header.write('fmt ', 12, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(raw.length, 40);
+  return Buffer.concat([header, raw]);
+}
+
+export async function getGoogleTtsConfigStatus(): Promise<{
+  available: boolean;
+  source: 'provider' | 'env' | 'none';
+  providerName?: string;
+  model: string;
+}> {
+  const store = await getStore();
+  const archiveMap = await getAiArchiveMap();
+  const activeGoogle = (await store.listConnections()).find(
+    (c) =>
+      c.enabled &&
+      !archiveMap.get(c.connectionId) &&
+      isGoogleProvider(c.providerKey) &&
+      Boolean(c.apiKeyCipher)
+  );
+  if (activeGoogle) {
+    return {
+      available: true,
+      source: 'provider',
+      providerName:
+        providerDisplayName(activeGoogle.providerKey) ||
+        activeGoogle.connectionId,
+      model: 'gemini-3.8-flash-lite-tts',
+    };
+  }
+  if (env.GEMINI_API_KEY.trim()) {
+    return {
+      available: true,
+      source: 'env',
+      providerName: 'GEMINI_API_KEY (env)',
+      model: 'gemini-3.8-flash-lite-tts',
+    };
+  }
+  return {
+    available: false,
+    source: 'none',
+    model: 'gemini-3.8-flash-lite-tts',
+  };
+}
+
 export async function generateSpeechAudio(input: {
   text: string;
   locale: string;
@@ -1123,8 +1205,8 @@ export async function generateSpeechAudio(input: {
   const stylePrompt =
     input.style ||
     (input.locale.startsWith('vi')
-      ? 'Warm, gentle, clear early-childhood Vietnamese storyteller for ages 3 to 5'
-      : 'Warm, gentle, clear early-childhood storyteller for ages 3 to 5, slow and friendly');
+      ? 'Warm, natural, articulate Vietnamese narrator and educator for students'
+      : 'Warm, natural, articulate bilingual educator and storyteller, clear and friendly');
 
   const response = await ai.models.generateContent({
     model: modelUsed,
@@ -1151,15 +1233,170 @@ export async function generateSpeechAudio(input: {
     },
   });
 
-  const base64Audio =
-    response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+  const inlinePart = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+  const base64Audio = inlinePart?.data;
   if (!base64Audio) {
     throw new Error('Gemini TTS did not return audio data.');
   }
 
+  const rawBuffer = Buffer.from(base64Audio, 'base64');
+  const wavBuffer = ensureWavBuffer(rawBuffer, inlinePart?.mimeType);
+
   return {
-    wavBuffer: Buffer.from(base64Audio, 'base64'),
+    wavBuffer,
     mimeType: 'audio/wav',
+    providerUsed,
+    modelUsed,
+  };
+}
+
+// ---------- Gemini AI Illustration Generation (gemini-3.1-flash-lite-image) ----------
+
+export type IllustrationStyle =
+  | 'storybook'
+  | 'flashcard'
+  | 'watercolor'
+  | 'flat-vector';
+
+export type IllustrationAspectRatio = '1:1' | '4:3' | '3:4' | '16:9';
+
+const ILLUSTRATION_STYLE_PROMPTS: Record<IllustrationStyle, string> = {
+  storybook:
+    'Warm editorial children picture-book illustration, soft textured lighting, charming expressive details, cozy color palette, clean composition',
+  flashcard:
+    'Clean educational vocabulary flashcard illustration, single clear subject centered on a soft minimal pastel studio backdrop, crisp silhouette, easy to recognize at a glance',
+  watercolor:
+    'Gentle hand-painted watercolor and gouache illustration on warm cream paper texture, delicate washes, inviting storybook atmosphere',
+  'flat-vector':
+    'Modern rounded flat vector illustration for K-12 learning app, balanced geometric shapes, harmonious colors, friendly uncluttered layout',
+};
+
+function formatGeminiImageError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? 'Image generation failed');
+  if (/RESOURCE_EXHAUSTED|429|quota/i.test(raw)) {
+    return 'Gemini image generation quota exceeded or requires a billing-enabled API key. Select a paid API key in Settings > Secrets or try again later.';
+  }
+  if (/PERMISSION_DENIED|403|API_KEY_INVALID|400/i.test(raw)) {
+    return 'Gemini API key was rejected for image generation. Please check your selected API key in Settings > Secrets.';
+  }
+  return raw;
+}
+
+export async function generateIllustrationImage(input: {
+  prompt: string;
+  style?: IllustrationStyle;
+  aspectRatio?: IllustrationAspectRatio;
+  ageBand?: string;
+}): Promise<{
+  imageBuffer: Buffer;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  extension: 'png' | 'jpg' | 'webp';
+  providerUsed: string;
+  modelUsed: string;
+}> {
+  const store = await getStore();
+  const archiveMap = await getAiArchiveMap();
+  const activeGoogle = (await store.listConnections()).find(
+    (c) =>
+      c.enabled &&
+      !archiveMap.get(c.connectionId) &&
+      isGoogleProvider(c.providerKey) &&
+      Boolean(c.apiKeyCipher)
+  );
+
+  let apiKey = '';
+  let providerUsed = 'google_ai (env)';
+  if (activeGoogle) {
+    apiKey = await openConnectionKey(activeGoogle);
+    providerUsed = activeGoogle.providerKey;
+  } else {
+    apiKey = env.GEMINI_API_KEY.trim();
+  }
+
+  if (!apiKey) {
+    throw new Error(
+      'No Google AI key configured for image generation. Add a Google AI provider or configure GEMINI_API_KEY in Settings > Secrets.'
+    );
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+
+  const modelUsed = 'gemini-3.1-flash-lite-image';
+  const style: IllustrationStyle = input.style ?? 'storybook';
+  const aspectRatio: IllustrationAspectRatio = input.aspectRatio ?? '4:3';
+  const audienceHint = input.ageBand
+    ? `Suitable for learners aged ${input.ageBand}.`
+    : 'Suitable and safe for K-12 children and families.';
+
+  const fullPrompt = [
+    ILLUSTRATION_STYLE_PROMPTS[style],
+    `Subject: ${input.prompt.trim()}`,
+    audienceHint,
+    'Strict rule: Do NOT render any text, letters, numbers, labels, captions, or watermarks inside the image.',
+  ].join('\n');
+
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: modelUsed,
+      contents: {
+        parts: [{ text: fullPrompt }],
+      },
+      config: {
+        imageConfig: {
+          aspectRatio,
+        },
+      },
+    });
+  } catch (err) {
+    throw new Error(formatGeminiImageError(err));
+  }
+
+  const parts = response.candidates?.[0]?.content?.parts ?? [];
+  let base64Image: string | null = null;
+  let detectedMime = 'image/png';
+
+  for (const part of parts) {
+    if (part.inlineData?.data) {
+      base64Image = part.inlineData.data;
+      if (part.inlineData.mimeType) {
+        detectedMime = part.inlineData.mimeType.toLowerCase();
+      }
+      break;
+    }
+  }
+
+  if (!base64Image) {
+    throw new Error(
+      'Gemini did not return an image for this prompt. Try describing a concrete visual scene.'
+    );
+  }
+
+  const imageBuffer = Buffer.from(base64Image, 'base64');
+  if (imageBuffer.length === 0) {
+    throw new Error('Generated image payload was empty.');
+  }
+  if (imageBuffer.length > 10 * 1024 * 1024) {
+    throw new Error('Generated image exceeded the 10MB media limit.');
+  }
+
+  let mimeType: 'image/png' | 'image/jpeg' | 'image/webp' = 'image/png';
+  let extension: 'png' | 'jpg' | 'webp' = 'png';
+  if (detectedMime.includes('jpeg') || detectedMime.includes('jpg')) {
+    mimeType = 'image/jpeg';
+    extension = 'jpg';
+  } else if (detectedMime.includes('webp')) {
+    mimeType = 'image/webp';
+    extension = 'webp';
+  }
+
+  return {
+    imageBuffer,
+    mimeType,
+    extension,
     providerUsed,
     modelUsed,
   };
@@ -1555,3 +1792,289 @@ Write summary, check notes, and suggestions in ${reportLang}. Output ONLY valid 
     reviewedAt: new Date().toISOString(),
   };
 }
+
+const dictionaryLookupAiSchema = z.object({
+  lemma: z.string().max(60).optional(),
+  partOfSpeech: z.string().max(32).optional(),
+  phonetic: z.string().max(60).optional(),
+  meaningVi: z.string().min(1).max(220),
+  meaningEn: z.string().min(1).max(220),
+  example: z.string().max(220).optional(),
+});
+
+export async function lookupContextualWordWithAI(input: {
+  word: string;
+  sentence?: string;
+  sourceLocale: string;
+  targetLocale: string;
+  ageBand?: string;
+}): Promise<{
+  lemma?: string;
+  partOfSpeech?: string;
+  phonetic?: string;
+  meaningVi: string;
+  meaningEn: string;
+  example?: string;
+}> {
+  const ageGuidance = input.ageBand
+    ? `Target learner age band: ${input.ageBand}. Keep definitions warm, accurate, child-safe, and easy to understand for this age.`
+    : 'Keep definitions warm, accurate, child-safe, and concise for K-12 language learners.';
+
+  const systemPrompt = [
+    'You are a bilingual K-12 dictionary assistant for TM-Lingo.',
+    ageGuidance,
+    'Return ONLY a compact JSON object with keys: lemma, partOfSpeech (e.g. noun, verb, adjective, adverb, phrase), phonetic (simple IPA or syllable guide), meaningVi (clear Vietnamese meaning in context, max 120 chars), meaningEn (clear English meaning in context, max 120 chars), and example (one short natural example sentence in the source language, max 120 chars).',
+    'Never include markdown fences, offensive content, or commentary.',
+  ].join(' ');
+
+  const userPrompt = JSON.stringify({
+    word: input.word,
+    sourceLocale: input.sourceLocale,
+    targetLocale: input.targetLocale,
+    sentenceContext: input.sentence || '',
+  });
+
+  const geminiSchema = {
+    type: Type.OBJECT,
+    properties: {
+      lemma: { type: Type.STRING },
+      partOfSpeech: { type: Type.STRING },
+      phonetic: { type: Type.STRING },
+      meaningVi: { type: Type.STRING },
+      meaningEn: { type: Type.STRING },
+      example: { type: Type.STRING },
+    },
+    required: ['meaningVi', 'meaningEn'],
+  };
+
+  const { jsonText } = await runTextJsonCompletion({
+    systemPrompt,
+    userPrompt,
+    geminiSchema,
+  });
+
+  return dictionaryLookupAiSchema.parse(extractJsonObject(jsonText));
+}
+
+const pronunciationEvalAiSchema = z.object({
+  transcript: z.string().max(260),
+  score: z.number().min(0).max(100),
+  tipVi: z.string().min(1).max(220),
+  tipEn: z.string().min(1).max(220),
+});
+
+async function resolveGoogleAudioCredentials(): Promise<{
+  apiKey: string;
+  model: string;
+  providerUsed: string;
+} | null> {
+  const store = await getStore();
+  const archiveMap = await getAiArchiveMap();
+  const connections = (await store.listConnections()).filter(
+    (c) => c.enabled && !archiveMap.get(c.connectionId) && isGoogleProvider(c.providerKey)
+  );
+  const googleConn = connections.find((c) => c.apiKeyCipher);
+  if (googleConn) {
+    const apiKey = await openConnectionKey(googleConn);
+    if (apiKey) {
+      const model =
+        googleConn.models.find((m) => m.isPrimary && m.enabled)?.modelId ||
+        googleConn.models.find((m) => m.enabled)?.modelId ||
+        env.GEMINI_TEXT_MODEL ||
+        'gemini-4-hydrogen';
+      return { apiKey, model, providerUsed: googleConn.providerKey };
+    }
+  }
+  const fallbackKey = env.GEMINI_API_KEY.trim();
+  if (!fallbackKey) return null;
+  return {
+    apiKey: fallbackKey,
+    model: env.GEMINI_TEXT_MODEL || 'gemini-4-hydrogen',
+    providerUsed: 'google_ai (env)',
+  };
+}
+
+export async function evaluatePronunciationAudioWithAI(input: {
+  targetText: string;
+  spokenLocale: string;
+  mimeType: string;
+  audioBase64: string;
+}): Promise<{
+  transcript: string;
+  score: number;
+  tipVi: string;
+  tipEn: string;
+  providerUsed: string;
+  modelUsed: string;
+}> {
+  const creds = await resolveGoogleAudioCredentials();
+  if (!creds) {
+    throw new Error(
+      'AI_AUDIO_UNAVAILABLE: No Gemini API key configured on the server for audio pronunciation evaluation.'
+    );
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey: creds.apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+
+  const systemInstruction = [
+    'You are a warm, encouraging K-12 language pronunciation coach for TM-Lingo.',
+    'Listen carefully to the learner audio clip and compare it against the target phrase.',
+    'Be fair and encouraging for children and teen voices.',
+    'Return ONLY valid JSON with: transcript (what the speaker actually said, or empty string if silent/unclear), score (integer 0-100), tipVi (one short encouraging coaching tip in Vietnamese, max 160 chars), tipEn (one short encouraging coaching tip in English, max 160 chars).',
+  ].join(' ');
+
+  const audioPart = {
+    inlineData: {
+      mimeType: input.mimeType,
+      data: input.audioBase64,
+    },
+  };
+  const textPart = {
+    text: `Target phrase (${input.spokenLocale}): "${input.targetText}". Transcribe what you hear and score clarity/accuracy from 0 to 100.`,
+  };
+
+  const resp = await ai.models.generateContent({
+    model: creds.model,
+    contents: { parts: [audioPart, textPart] },
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          transcript: { type: Type.STRING },
+          score: { type: Type.NUMBER },
+          tipVi: { type: Type.STRING },
+          tipEn: { type: Type.STRING },
+        },
+        required: ['transcript', 'score', 'tipVi', 'tipEn'],
+      },
+    },
+  });
+
+  const parsed = pronunciationEvalAiSchema.parse(
+    extractJsonObject((resp.text ?? '').trim())
+  );
+
+  return {
+    transcript: parsed.transcript.trim(),
+    score: Math.round(parsed.score),
+    tipVi: parsed.tipVi.trim(),
+    tipEn: parsed.tipEn.trim(),
+    providerUsed: creds.providerUsed,
+    modelUsed: creds.model,
+  };
+}
+
+const roleplayTurnAiSchema = z.object({
+  reply: z.string().min(1).max(480),
+  translation: z.string().min(1).max(480),
+  coachTip: z.string().min(1).max(320),
+  betterExpression: z.string().max(260).optional(),
+  suggestedReplies: z.array(z.string().min(1).max(160)).min(2).max(3),
+  keyVocabulary: z
+    .array(
+      z.object({
+        term: z.string().min(1).max(60),
+        meaningVi: z.string().min(1).max(160),
+        meaningEn: z.string().min(1).max(160),
+      })
+    )
+    .max(3)
+    .default([]),
+});
+
+export async function generateRoleplayTurnWithAI(input: {
+  scenarioTitle: string;
+  partnerRole: string;
+  scenarioContext: string;
+  ageBand: string;
+  cefrHint: string;
+  learningLocale: string;
+  explanationLocale: string;
+  history: Array<{ role: 'user' | 'assistant'; text: string }>;
+  userMessage: string;
+}): Promise<{
+  reply: string;
+  translation: string;
+  coachTip: string;
+  betterExpression?: string;
+  suggestedReplies: string[];
+  keyVocabulary: Array<{ term: string; meaningVi: string; meaningEn: string }>;
+  providerUsed: string;
+  modelUsed: string;
+}> {
+  const systemPrompt = [
+    `You are a safe, warm bilingual roleplay tutor for TM-Lingo practicing with a K-12 learner in age band ${input.ageBand} (${input.cefrHint}).`,
+    `Scenario: ${input.scenarioTitle}. Your character role: ${input.partnerRole}. Context: ${input.scenarioContext}.`,
+    'STRICT CHILD-SAFETY RULES: Stay strictly inside this educational roleplay scenario. Never ask for or discuss personal identifying info (real address, phone, school name, social handles). Never output violent, romantic, political, or adult themes. If the student goes off-topic or writes anything unsafe, kindly and calmly steer the conversation back to the scenario.',
+    `Respond in-character in "${input.learningLocale}" with 1-3 clear, natural sentences suited to ${input.cefrHint}.`,
+    `Provide a faithful translation in "${input.explanationLocale}", one encouraging grammar/vocabulary coachTip in "${input.explanationLocale}", an optional betterExpression if the student's sentence can sound more natural, 2-3 short suggestedReplies in "${input.learningLocale}" for the student's next turn, and 1-2 useful keyVocabulary items from your reply.`,
+    'Output ONLY valid JSON matching the schema.',
+  ].join(' ');
+
+  const transcriptLines = input.history
+    .slice(-10)
+    .map((m) => `${m.role === 'user' ? 'Student' : 'Partner'}: ${m.text}`)
+    .join('\n');
+
+  const userPrompt = [
+    transcriptLines ? `Conversation so far:\n${transcriptLines}` : 'This is the first student turn.',
+    `Student just said: "${input.userMessage}"`,
+    'Continue the roleplay and provide coaching feedback in JSON.',
+  ].join('\n\n');
+
+  const geminiSchema = {
+    type: Type.OBJECT,
+    properties: {
+      reply: { type: Type.STRING },
+      translation: { type: Type.STRING },
+      coachTip: { type: Type.STRING },
+      betterExpression: { type: Type.STRING },
+      suggestedReplies: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+      keyVocabulary: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            term: { type: Type.STRING },
+            meaningVi: { type: Type.STRING },
+            meaningEn: { type: Type.STRING },
+          },
+          required: ['term', 'meaningVi', 'meaningEn'],
+        },
+      },
+    },
+    required: ['reply', 'translation', 'coachTip', 'suggestedReplies', 'keyVocabulary'],
+  };
+
+  const { jsonText, providerUsed, modelUsed } = await runTextJsonCompletion({
+    systemPrompt,
+    userPrompt,
+    geminiSchema,
+  });
+
+  const parsed = roleplayTurnAiSchema.parse(extractJsonObject(jsonText));
+  return {
+    reply: parsed.reply.trim(),
+    translation: parsed.translation.trim(),
+    coachTip: parsed.coachTip.trim(),
+    betterExpression: parsed.betterExpression?.trim() || undefined,
+    suggestedReplies: parsed.suggestedReplies.map((s) => s.trim()).filter(Boolean),
+    keyVocabulary: parsed.keyVocabulary.map((v) => ({
+      term: v.term.trim(),
+      meaningVi: v.meaningVi.trim(),
+      meaningEn: v.meaningEn.trim(),
+    })),
+    providerUsed,
+    modelUsed,
+  };
+}
+
+

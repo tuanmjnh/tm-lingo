@@ -12,6 +12,7 @@ import {
   Compass,
   Crown,
   Flame,
+  Gamepad2,
   GraduationCap,
   Headphones,
   Infinity as InfinityIcon,
@@ -49,6 +50,8 @@ import {
   getMasteredWordsList,
   getTodayDateKey,
   getTrickyWordsForReview,
+  getVocabularyNotebookSummary,
+  LEARNER_REWARDS_UPDATED_EVENT,
   loadLearnerRewards,
   type AchievementBadge,
   type AchievementIconKey,
@@ -58,6 +61,7 @@ import { Select } from '@/components/tm-ui/Select';
 export type WorkspaceDestination =
   | 'home'
   | 'learn'
+  | 'games'
   | 'stories'
   | 'audiobooks'
   | 'parents';
@@ -244,9 +248,17 @@ export function FamilyHomeDashboard({
   const isVi = interfaceLocale === 'vi';
   const isStudentAccount = accountType === 'student';
   const [viewMode, setViewMode] = useState<'overview' | 'detail'>('overview');
+  const [rewardsTick, setRewardsTick] = useState(0);
   const [progressByLearner, setProgressByLearner] = useState<
     Record<string, LessonProgressRecord[]>
   >(() => ({ [activeLearner.id]: activeLearnerProgress }));
+
+  useEffect(() => {
+    const onRewardsUpdated = () => setRewardsTick((v) => v + 1);
+    window.addEventListener(LEARNER_REWARDS_UPDATED_EVENT, onRewardsUpdated);
+    return () =>
+      window.removeEventListener(LEARNER_REWARDS_UPDATED_EVENT, onRewardsUpdated);
+  }, []);
 
   // Sync active learner progress from parent prop
   useEffect(() => {
@@ -340,6 +352,7 @@ export function FamilyHomeDashboard({
   // Compute rich, real per-child analytics
   const learnerSnapshots = useMemo(() => {
     const todayKey = getTodayDateKey();
+    if (rewardsTick < 0) return [];
     return learners.map((child) => {
       const records = progressByLearner[child.id] ?? [];
       const rewards = loadLearnerRewards(child.id);
@@ -396,7 +409,7 @@ export function FamilyHomeDashboard({
         activeToday,
       };
     });
-  }, [learners, progressByLearner, dailyUsedMinutesMap, storyUsedMinutesMap]);
+  }, [learners, progressByLearner, dailyUsedMinutesMap, storyUsedMinutesMap, rewardsTick]);
 
   // Aggregate family KPIs
   const familyTotals = useMemo(() => {
@@ -447,6 +460,13 @@ export function FamilyHomeDashboard({
   const activeSnapshot =
     learnerSnapshots.find((s) => s.learner.id === activeLearner.id) ??
     learnerSnapshots[0];
+
+  const activeVocabSummary = useMemo(() => {
+    if (rewardsTick < 0) {
+      return { totalCount: 0, dueCount: 0, learningCount: 0, masteredCount: 0 };
+    }
+    return getVocabularyNotebookSummary(activeLearner.id);
+  }, [activeLearner.id, rewardsTick]);
 
   const parentGreetingName =
     parentUser.displayName?.trim() ||
@@ -679,6 +699,49 @@ export function FamilyHomeDashboard({
           </p>
         </div>
       </section>
+
+      {activeVocabSummary.dueCount > 0 && (
+        <section
+          aria-label={isVi ? 'Nhắc ôn tập từ vựng SRS hôm nay' : 'Today SRS vocabulary reminder'}
+          className="surface-card rounded-2xl border border-accent px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+              <Brain className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-strong tabular-nums">
+                {isVi
+                  ? `${activeLearner.nickname} có ${activeVocabSummary.dueCount} từ vựng đến hạn ôn SRS hôm nay`
+                  : `${activeLearner.nickname} has ${activeVocabSummary.dueCount} ${activeVocabSummary.dueCount === 1 ? 'word' : 'words'} due for SRS review today`}
+              </p>
+              <p className="text-xs text-subtle tabular-nums">
+                {isVi
+                  ? `Tổng ${activeVocabSummary.totalCount} từ trong sổ tay · ${activeVocabSummary.masteredCount} từ đã thuộc`
+                  : `${activeVocabSummary.totalCount} total in notebook · ${activeVocabSummary.masteredCount} mastered`}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenWordReview}
+              className="btn-accent inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              <Brain className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isVi ? 'Ôn SRS ngay' : 'Review now'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('games')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline glass text-xs font-semibold text-muted hover:text-strong hover:bg-surface transition-colors cursor-pointer"
+            >
+              <Gamepad2 className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+              <span>{isVi ? 'Chơi Mini-Game' : 'Play Games'}</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {viewMode === 'overview' ? (
         <motion.div
@@ -954,14 +1017,14 @@ export function FamilyHomeDashboard({
             </div>
           </section>
 
-          {/* 3 Experience Pillars: Clear Separation of Timed Lessons, Timed Picture Stories, and Unlimited Audiobooks */}
+          {/* 4 Experience Pillars: Timed Lessons, Mini-Games, Timed Picture Stories, and Unlimited Audiobooks */}
           <section className="space-y-4">
             <h2 className="text-xl font-bold text-strong">
               {isVi
                 ? `Không gian trải nghiệm của ${activeLearner.nickname}`
                 : `${activeLearner.nickname}'s learning spaces`}
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               <button
                 type="button"
                 onClick={() => onNavigateTab('learn')}
@@ -990,6 +1053,42 @@ export function FamilyHomeDashboard({
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent group-hover:translate-x-0.5 transition-transform">
                   <span>{isVi ? 'Mở bài học ngay' : 'Open lessons'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigateTab('games')}
+                className="group surface-card rounded-2xl p-6 text-left flex flex-col justify-between gap-4 hover:border-amber-500 dark:hover:border-amber-400 transition-colors cursor-pointer"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-xs text-subtle tabular-nums">
+                    <span className="font-semibold text-amber-700 dark:text-amber-400 inline-flex items-center gap-1.5">
+                      <Gamepad2 className="w-4 h-4" aria-hidden="true" />
+                      <span>{isVi ? '5 trò chơi' : '5 mini-games'}</span>
+                    </span>
+                    <span>
+                      {activeSnapshot?.trickyWords.length
+                        ? isVi
+                          ? `${activeSnapshot.trickyWords.length} từ ôn`
+                          : `${activeSnapshot.trickyWords.length} to review`
+                        : isVi
+                          ? 'Sẵn sàng'
+                          : 'Ready'}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold text-strong">
+                    {isVi ? 'Trò chơi từ vựng' : 'Vocabulary Mini-Games'}
+                  </h3>
+                  <p className="text-sm text-muted leading-relaxed">
+                    {isVi
+                      ? 'Lật thẻ nhớ, ghép chữ, nghe chọn hình, đoán từ và thi tốc độ nhận thưởng sticker.'
+                      : 'Memory match, word builder, listen & pick, word guess, and picture sprint.'}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 group-hover:translate-x-0.5 transition-transform">
+                  <span>{isVi ? 'Chơi trò chơi ngay' : 'Play mini-games'}</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
               </button>

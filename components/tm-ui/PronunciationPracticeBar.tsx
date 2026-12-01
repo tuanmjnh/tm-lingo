@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import {
   AlertCircle,
   CheckCircle2,
+  Loader2,
   Mic,
   Play,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { playGentleTryAgain, playSuccessChime } from '@/lib/audio/soundEffects';
+import { apiClient } from '@/lib/apiClient';
 
 interface PronunciationPracticeBarProps {
   targetText: string;
@@ -124,7 +126,6 @@ function scorePronunciation(
   const sBase = normalizePhrase(spoken, !isViTarget);
   if (tBase === sBase) return 96;
 
-  // Token overlap score (forgiving for young learners speaking short sentences)
   const targetTokens = tBase.split(' ').filter(Boolean);
   const spokenTokens = sBase.split(' ').filter(Boolean);
   const matchedTokens = targetTokens.filter((tok) =>
@@ -137,12 +138,10 @@ function scorePronunciation(
   const tokenRatio =
     targetTokens.length > 0 ? matchedTokens / targetTokens.length : 0;
 
-  // Character-level Levenshtein similarity
   const maxLen = Math.max(tBase.length, sBase.length);
   const charSim =
     maxLen > 0 ? 1 - levenshteinDistance(tBase, sBase) / maxLen : 0;
 
-  // Diacritic-relaxed boost for Vietnamese learners still mastering tones
   let relaxedBoost = 0;
   if (isViTarget) {
     const tNoTone = normalizePhrase(target, true);
@@ -159,6 +158,23 @@ function scorePronunciation(
   return Math.max(0, Math.min(100, Math.round(combined * 100)));
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      if (commaIdx === -1) {
+        reject(new Error('Invalid audio data'));
+        return;
+      }
+      resolve(result.slice(commaIdx + 1));
+    };
+    reader.onerror = () => reject(new Error('Failed to encode audio clip'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export function PronunciationPracticeBar({
   targetText,
   spokenLocale,
@@ -167,9 +183,13 @@ export function PronunciationPracticeBar({
   onPlayModel,
   onPronunciationSuccess,
 }: PronunciationPracticeBarProps) {
-  const [status, setStatus] = useState<'idle' | 'listening' | 'recording'>('idle');
+  const [status, setStatus] = useState<
+    'idle' | 'listening' | 'recording' | 'analyzing'
+  >('idle');
   const [transcript, setTranscript] = useState<string | null>(null);
   const [score, setScore] = useState<number | null>(null);
+  const [aiTip, setAiTip] = useState<string | null>(null);
+  const [evalSource, setEvalSource] = useState<'browser' | 'ai' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [playingRecording, setPlayingRecording] = useState(false);
@@ -180,8 +200,15 @@ export function PronunciationPracticeBar({
   const recordTimerRef = useRef<number | null>(null);
   const recordedAudioRef = useRef<HTMLAudioElement | null>(null);
   const recordedUrlRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
   const onSuccessRef = useRef(onPronunciationSuccess);
   onSuccessRef.current = onPronunciationSuccess;
+
+  const hasBrowserSpeech = Boolean(getSpeechRecognitionCtor());
+  const hasMediaRecorder =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    typeof MediaRecorder !== 'undefined';
 
   const stopAllCapture = () => {
     if (recordTimerRef.current) {
@@ -217,7 +244,9 @@ export function PronunciationPracticeBar({
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       stopAllCapture();
       if (recordedUrlRef.current) {
         URL.revokeObjectURL(recordedUrlRef.current);
@@ -226,12 +255,58 @@ export function PronunciationPracticeBar({
     };
   }, []);
 
-  const startSelfCheckRecording = async () => {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === 'undefined'
-    ) {
+  const evaluateRecordedClipWithAI = async (blob: Blob) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setStatus('idle');
+      return;
+    }
+    if (blob.size < 400 || blob.size > 1_900_000) {
+      setStatus('idle');
+      return;
+    }
+
+    setStatus('analyzing');
+    try {
+      const audioBase64 = await blobToBase64(blob);
+      const res = await apiClient.evaluatePronunciation({
+        targetText,
+        spokenLocale,
+        mimeType: blob.type || 'audio/webm',
+        audioBase64,
+      });
+      if (!mountedRef.current) return;
+      setTranscript(res.transcript || targetText);
+      setScore(res.score);
+      setAiTip(isVi ? res.tipVi : res.tipEn);
+      setEvalSource('ai');
+      if (res.score >= 72) {
+        playSuccessChime();
+        onSuccessRef.current?.(res.score);
+      } else {
+        playGentleTryAgain();
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      // Keep local recorded playback usable even if AI scoring is unavailable
+      const msg = err instanceof Error ? err.message : '';
+      setErrorMsg(
+        msg.includes('not configured')
+          ? isVi
+            ? 'Đã ghi âm xong! Bạn có thể nghe lại giọng đọc bên dưới (chấm điểm AI cần cấu hình API key trên máy chủ).'
+            : 'Recording saved! Play back your voice below (AI scoring requires a configured server API key).'
+          : isVi
+            ? 'Chưa thể chấm điểm AI lúc này, nhưng bạn vẫn có thể nghe lại bản ghi âm bên dưới.'
+            : 'AI scoring is temporarily unavailable, but you can still play back your recording below.'
+      );
+    } finally {
+      if (mountedRef.current) {
+        setStatus('idle');
+      }
+    }
+  };
+
+  const startRecordingWithAiFallback = async () => {
+    if (!hasMediaRecorder) {
       setErrorMsg(
         isVi
           ? 'Trình duyệt hiện tại chưa hỗ trợ micro để luyện nói.'
@@ -239,6 +314,12 @@ export function PronunciationPracticeBar({
       );
       return;
     }
+
+    setErrorMsg(null);
+    setTranscript(null);
+    setScore(null);
+    setAiTip(null);
+    setEvalSource(null);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -251,21 +332,28 @@ export function PronunciationPracticeBar({
         if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
       recorder.onstop = () => {
+        if (recordTimerRef.current) {
+          window.clearTimeout(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
         if (mediaStreamRef.current) {
           mediaStreamRef.current.getTracks().forEach((t) => t.stop());
           mediaStreamRef.current = null;
         }
         if (chunks.length > 0) {
-          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          const blob = new Blob(chunks, {
+            type: recorder.mimeType || 'audio/webm',
+          });
           if (recordedUrlRef.current) {
             URL.revokeObjectURL(recordedUrlRef.current);
           }
           const nextUrl = URL.createObjectURL(blob);
           recordedUrlRef.current = nextUrl;
           setRecordedUrl(nextUrl);
-          playSuccessChime();
+          void evaluateRecordedClipWithAI(blob);
+        } else {
+          setStatus('idle');
         }
-        setStatus('idle');
       };
 
       recorder.start();
@@ -287,17 +375,24 @@ export function PronunciationPracticeBar({
 
   const handleToggleSpeak = () => {
     if (status === 'listening' || status === 'recording') {
+      if (status === 'recording' && mediaRecorderRef.current?.state === 'recording') {
+        mediaRecorderRef.current.stop();
+        return;
+      }
       stopAllCapture();
       return;
     }
+    if (status === 'analyzing') return;
 
     setErrorMsg(null);
     setTranscript(null);
     setScore(null);
+    setAiTip(null);
+    setEvalSource(null);
 
     const RecognitionCtor = getSpeechRecognitionCtor();
     if (!RecognitionCtor) {
-      void startSelfCheckRecording();
+      void startRecordingWithAiFallback();
       return;
     }
 
@@ -309,18 +404,14 @@ export function PronunciationPracticeBar({
       recognition.continuous = false;
       recognitionRef.current = recognition;
 
-      let receivedResult = false;
-
       recognition.onstart = () => {
         setStatus('listening');
       };
 
       recognition.onresult = (event) => {
-        receivedResult = true;
         const firstResult = event.results?.[0];
         if (!firstResult) return;
 
-        // Evaluate top alternatives and pick the best match (helpful for children's voices)
         let bestTranscript = '';
         let bestScore = -1;
         for (let i = 0; i < 3; i += 1) {
@@ -341,6 +432,7 @@ export function PronunciationPracticeBar({
           const finalScore = Math.max(0, bestScore);
           setTranscript(bestTranscript);
           setScore(finalScore);
+          setEvalSource('browser');
           if (finalScore >= 72) {
             playSuccessChime();
             onSuccessRef.current?.(finalScore);
@@ -365,10 +457,9 @@ export function PronunciationPracticeBar({
               : 'No voice detected. Tap the mic again and speak a little louder!'
           );
         } else if (code !== 'aborted') {
-          // Fall back gracefully to voice recording self-check
           recognitionRef.current = null;
           setStatus('idle');
-          void startSelfCheckRecording();
+          void startRecordingWithAiFallback();
           return;
         }
         setStatus('idle');
@@ -376,15 +467,12 @@ export function PronunciationPracticeBar({
 
       recognition.onend = () => {
         recognitionRef.current = null;
-        setStatus('idle');
-        if (!receivedResult) {
-          // Keep any existing error message
-        }
+        setStatus((prev) => (prev === 'listening' ? 'idle' : prev));
       };
 
       recognition.start();
     } catch {
-      void startSelfCheckRecording();
+      void startRecordingWithAiFallback();
     }
   };
 
@@ -413,6 +501,7 @@ export function PronunciationPracticeBar({
   };
 
   const isActive = status === 'listening' || status === 'recording';
+  const isAnalyzing = status === 'analyzing';
   const isGreat = score !== null && score >= 72;
   const isClose = score !== null && score >= 45 && score < 72;
 
@@ -426,13 +515,17 @@ export function PronunciationPracticeBar({
           <div
             className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
               isActive
-                ? 'bg-rose-500 text-white'
+                ? 'bg-danger-soft text-danger'
                 : isGreat
-                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-sky-100 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400'
+                  ? 'bg-success-soft text-success'
+                  : 'bg-accent-soft text-accent'
             }`}
           >
-            <Mic className="w-4 h-4" aria-hidden="true" />
+            {isAnalyzing ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Mic className="w-4 h-4" aria-hidden="true" />
+            )}
           </div>
           <div className="min-w-0">
             <p className="text-xs font-bold text-strong">
@@ -440,9 +533,7 @@ export function PronunciationPracticeBar({
             </p>
             <p className="text-xs text-subtle truncate">
               {isVi ? 'Mẫu câu:' : 'Phrase:'}{' '}
-              <span className="font-semibold text-muted">
-                “{targetText}”
-              </span>
+              <span className="font-semibold text-muted">“{targetText}”</span>
             </p>
           </div>
         </div>
@@ -451,24 +542,44 @@ export function PronunciationPracticeBar({
           <button
             type="button"
             onClick={onPlayModel}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline glass text-xs font-semibold text-muted hover:bg-surface transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline glass text-xs font-semibold text-muted hover:text-strong hover:bg-surface transition-colors cursor-pointer"
           >
             <Volume2 className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
             <span>{isVi ? 'Nghe mẫu' : 'Hear model'}</span>
           </button>
 
+          {hasBrowserSpeech && hasMediaRecorder && !isActive && !isAnalyzing && (
+            <button
+              type="button"
+              onClick={() => void startRecordingWithAiFallback()}
+              title={
+                isVi
+                  ? 'Ghi âm giọng đọc và nhận góp ý phát âm chi tiết từ AI'
+                  : 'Record audio clip for detailed AI pronunciation coaching'
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline glass text-xs font-semibold text-muted hover:text-strong hover:bg-surface transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+              <span>{isVi ? 'Chấm AI' : 'AI Coach'}</span>
+            </button>
+          )}
+
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
+            disabled={isAnalyzing}
             onClick={handleToggleSpeak}
             aria-pressed={isActive}
-            className={`inline-flex items-center gap-2 px-4 py-2 min-h-[38px] rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              isActive
-                ? 'bg-rose-600 text-white hover:bg-rose-700 ring-4 ring-rose-200 dark:ring-rose-900/60'
-                : 'btn-accent'
+            className={`inline-flex items-center gap-2 px-4 py-2 min-h-[38px] rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${
+              isActive ? 'bg-danger-soft text-danger border border-danger' : 'btn-accent'
             }`}
           >
-            {isActive ? (
+            {isAnalyzing ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                <span>{isVi ? 'AI đang nghe...' : 'AI analyzing...'}</span>
+              </>
+            ) : isActive ? (
               <>
                 <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                 <span>
@@ -489,9 +600,13 @@ export function PronunciationPracticeBar({
                     ? isVi
                       ? 'Đọc lại'
                       : 'Try again'
-                    : isVi
-                      ? 'Bấm để nói'
-                      : 'Tap to speak'}
+                    : hasBrowserSpeech
+                      ? isVi
+                        ? 'Bấm để nói'
+                        : 'Tap to speak'
+                      : isVi
+                        ? 'Ghi âm chấm AI'
+                        : 'Record & AI Check'}
                 </span>
               </>
             )}
@@ -499,73 +614,102 @@ export function PronunciationPracticeBar({
         </div>
       </div>
 
-      {/* Speech Recognition Score Result */}
+      {/* Speech Recognition or AI Audio Score Result */}
       {transcript && score !== null && (
         <div
           role="status"
           className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
             isGreat
-              ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200'
+              ? 'border-success bg-success-soft text-strong'
               : isClose
-                ? 'border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-                : 'border-sky-200 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200'
+                ? 'border-warning bg-warning-soft text-strong'
+                : 'border-accent bg-accent-soft text-strong'
           }`}
         >
-          <div className="flex items-start gap-2 min-w-0">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
             {isGreat ? (
               <CheckCircle2
-                className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                className="w-4 h-4 text-success shrink-0 mt-0.5"
                 aria-hidden="true"
               />
             ) : (
               <Sparkles
-                className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                className="w-4 h-4 text-warning shrink-0 mt-0.5"
                 aria-hidden="true"
               />
             )}
             <div className="space-y-0.5 min-w-0">
-              <p className="font-bold">
-                {isGreat
-                  ? isVi
-                    ? 'Phát âm rất rõ ràng! Tuyệt vời!'
-                    : 'Clear pronunciation! Great job!'
-                  : isClose
+              <p className="font-bold flex flex-wrap items-center gap-1.5">
+                <span>
+                  {isGreat
                     ? isVi
-                      ? 'Gần đúng rồi! Thử đọc chậm và rõ thêm chút nữa nhé.'
-                      : 'So close! Try saying it once more nice and clearly.'
-                    : isVi
-                      ? 'Hãy bấm "Nghe mẫu" rồi đọc theo cùng bé nhé!'
-                      : 'Tap "Hear model" and try repeating aloud together!'}
+                      ? 'Phát âm rất rõ ràng! Tuyệt vời!'
+                      : 'Clear pronunciation! Great job!'
+                    : isClose
+                      ? isVi
+                        ? 'Gần đúng rồi! Thử đọc chậm và rõ thêm chút nữa nhé.'
+                        : 'So close! Try saying it once more nice and clearly.'
+                      : isVi
+                        ? 'Hãy bấm "Nghe mẫu" rồi đọc theo cùng bé nhé!'
+                        : 'Tap "Hear model" and try repeating aloud together!'}
+                </span>
+                {evalSource === 'ai' && (
+                  <span className="px-1.5 py-0.5 rounded bg-accent-soft text-accent text-[10px] font-semibold">
+                    AI
+                  </span>
+                )}
               </p>
-              <p className="opacity-85">
+              <p className="text-muted">
                 {isVi ? 'Hệ thống nghe được:' : 'Heard:'}{' '}
-                <span className="font-semibold">“{transcript}”</span>
+                <span className="font-semibold text-strong">“{transcript}”</span>
               </p>
+              {aiTip && (
+                <p className="text-muted pt-0.5">
+                  {isVi ? 'Góp ý phát âm:' : 'Coach tip:'}{' '}
+                  <span className="text-strong">{aiTip}</span>
+                </p>
+              )}
             </div>
           </div>
 
-          <span className="inline-flex items-center px-2.5 py-1 rounded-lg surface-base font-extrabold tabular-nums shrink-0">
-            {score}%
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {recordedUrl && (
+              <button
+                type="button"
+                onClick={handlePlayRecording}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-hairline glass text-[11px] font-semibold text-muted hover:text-strong cursor-pointer"
+              >
+                {playingRecording ? (
+                  <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+                ) : (
+                  <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                )}
+                <span>{isVi ? 'Nghe lại' : 'Replay'}</span>
+              </button>
+            )}
+            <span className="inline-flex items-center px-2.5 py-1 rounded-lg surface-base border border-hairline font-extrabold tabular-nums">
+              {score}%
+            </span>
+          </div>
         </div>
       )}
 
-      {/* Self-Check Recording Playback Fallback */}
-      {recordedUrl && !transcript && (
+      {/* Local Recording Playback Fallback when AI score not present */}
+      {recordedUrl && !transcript && !isAnalyzing && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900 dark:text-emerald-200"
+          className="rounded-xl border border-success bg-success-soft px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-strong"
         >
           <span className="font-semibold">
             {isVi
-              ? 'Đã ghi lại giọng đọc của bé! Bấm nghe lại và so với giọng mẫu nhé.'
+              ? 'Đã ghi lại giọng đọc! Bấm nghe lại và so với giọng mẫu nhé.'
               : 'Voice recorded! Play it back and compare with the model voice.'}
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handlePlayRecording}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
+              className="btn-accent inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold cursor-pointer"
             >
               {playingRecording ? (
                 <Square className="w-3 h-3 fill-current" aria-hidden="true" />
@@ -578,7 +722,7 @@ export function PronunciationPracticeBar({
                     ? 'Dừng'
                     : 'Stop'
                   : isVi
-                    ? 'Nghe giọng bé'
+                    ? 'Nghe giọng đọc'
                     : 'Play my voice'}
               </span>
             </button>
@@ -586,10 +730,10 @@ export function PronunciationPracticeBar({
               type="button"
               onClick={() => {
                 setRecordedUrl(null);
-                handleToggleSpeak();
+                void startRecordingWithAiFallback();
               }}
               aria-label={isVi ? 'Ghi âm lại' : 'Record again'}
-              className="p-1.5 rounded-lg border border-emerald-200 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+              className="p-1.5 rounded-lg border border-hairline glass text-muted hover:text-strong cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -600,7 +744,7 @@ export function PronunciationPracticeBar({
       {errorMsg && (
         <p
           role="alert"
-          className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-xl px-3 py-2"
+          className="notice notice-warning flex items-center gap-1.5 text-xs font-medium rounded-xl px-3 py-2"
         >
           <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>

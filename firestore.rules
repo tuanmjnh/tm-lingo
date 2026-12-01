@@ -54,7 +54,7 @@ service cloud.firestore {
 
     function isValidParentAccount(data, parentId) {
       return data.keys().hasAll(['parentId', 'displayName', 'accountType', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['parentId', 'displayName', 'accountType', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['parentId', 'displayName', 'accountType', 'parentalGateEnabled', 'createdAt', 'updatedAt'])
         && data.parentId == request.auth.uid
         && data.parentId == parentId
         && isValidId(data.parentId)
@@ -64,6 +64,7 @@ service cloud.firestore {
         && data.accountType is string
         && data.accountType.size() <= 16
         && data.accountType in ['parent', 'student']
+        && (!('parentalGateEnabled' in data) || data.parentalGateEnabled is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -230,6 +231,55 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidLearnerRewards(data, parentId, learnerId) {
+      return data.keys().hasAll([
+          'learnerId',
+          'parentId',
+          'unlockedStickerIds',
+          'placedStickers',
+          'dailyLog',
+          'trickyWords',
+          'goalMetDates',
+          'longestGoalStreak',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'learnerId',
+          'parentId',
+          'unlockedStickerIds',
+          'placedStickers',
+          'dailyLog',
+          'trickyWords',
+          'goalMetDates',
+          'longestGoalStreak',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.parentId == request.auth.uid
+        && data.parentId == parentId
+        && data.learnerId == learnerId
+        && isValidShortId(data.learnerId)
+        && data.unlockedStickerIds is list
+        && data.unlockedStickerIds.size() <= 60
+        && (data.unlockedStickerIds.size() == 0 || (data.unlockedStickerIds[0] is string && data.unlockedStickerIds[0].size() <= 64))
+        && data.placedStickers is list
+        && data.placedStickers.size() <= 40
+        && (data.placedStickers.size() == 0 || (data.placedStickers[0] is map && data.placedStickers[0].stickerId is string && data.placedStickers[0].stickerId.size() <= 64))
+        && data.dailyLog is map
+        && data.dailyLog.size() <= 180
+        && data.trickyWords is map
+        && data.trickyWords.size() <= 200
+        && data.goalMetDates is list
+        && data.goalMetDates.size() <= 400
+        && (data.goalMetDates.size() == 0 || (data.goalMetDates[0] is string && data.goalMetDates[0].size() <= 16))
+        && data.longestGoalStreak is int
+        && data.longestGoalStreak >= 0
+        && data.longestGoalStreak <= 3650
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidFamilyInvite(data, inviteCode) {
       return data.keys().hasAll([
           'inviteCode',
@@ -379,6 +429,7 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['parentalGateEnabled', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'accountType', 'updatedAt'])
         );
       allow delete: if isVerifiedOwner(parentId) && isValidId(parentId);
@@ -511,6 +562,45 @@ service cloud.firestore {
         allow delete: if isVerifiedOwner(parentId)
           && isValidId(parentId)
           && isValidId(positionId)
+          && parentExists(parentId);
+      }
+
+      match /rewards/{learnerId} {
+        allow get: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && parentExists(parentId);
+        allow list: if isVerifiedOwner(parentId)
+          && resource.data.parentId == request.auth.uid;
+        allow create: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && isValidLearnerRewards(incoming(), parentId, learnerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentExists(parentId)
+          && exists(/databases/$(database)/documents/parents/$(parentId)/learners/$(learnerId));
+        allow update: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && isValidLearnerRewards(incoming(), parentId, learnerId)
+          && incoming().parentId == existing().parentId
+          && incoming().learnerId == existing().learnerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'unlockedStickerIds',
+            'placedStickers',
+            'dailyLog',
+            'trickyWords',
+            'goalMetDates',
+            'longestGoalStreak',
+            'updatedAt'
+          ])
+          && parentExists(parentId);
+        allow delete: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
           && parentExists(parentId);
       }
     }

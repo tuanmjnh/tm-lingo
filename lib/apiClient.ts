@@ -6,6 +6,7 @@ import type {
   AuthUserProfile,
   CmsLearningPackage,
   DeleteMode,
+  DictionaryLookupResult,
   ExperienceMode,
   GenerationJobRecord,
   LearnerPreferences,
@@ -26,8 +27,12 @@ import type {
   ParentPrivacySummary,
   PublicationSnapshotRecord,
   PublicationWorkflowStatus,
+  PronunciationEvaluationResult,
   PushSubscriptionSummary,
   ResolvedLessonPayload,
+  RoleplayMessage,
+  RoleplayScenarioInfo,
+  RoleplayTurnResponse,
   SafetyReviewResult,
   StaffAuditLogEntry,
   StaffRoleRecord,
@@ -41,6 +46,7 @@ import type {
   ExternalStoryCatalogItem,
   UserRole,
   VoiceProfile,
+  VoiceSourcesStatus,
 } from '@/packages/contracts/types';
 import { getParentIdToken } from '@/lib/firebaseAuth';
 
@@ -104,6 +110,7 @@ export const apiClient = {
       status: string;
       service: string;
       version: string;
+      databaseMode?: 'mongodb' | 'in-memory';
       iamMode: 'tm-hub' | 'local-dev';
       storageBucket: string;
       storageProvider: string;
@@ -253,6 +260,18 @@ export const apiClient = {
       readingPosition: StoryReadingPosition | null;
     }>(`/api/v1/stories/${encodeURIComponent(storyId)}${qs}`);
   },
+
+  lookupWord: (payload: {
+    word: string;
+    sentence?: string;
+    sourceLocale: string;
+    targetLocale: string;
+    ageBand?: string;
+  }) =>
+    apiFetch<{ entry: DictionaryLookupResult }>('/api/v1/dictionary/lookup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   saveStoryPosition: (
     storyId: string,
@@ -888,6 +907,23 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
 
+  generateCmsImage: (payload: {
+    prompt: string;
+    title?: string;
+    locale?: string;
+    style?: 'storybook' | 'flashcard' | 'watercolor' | 'flat-vector';
+    aspectRatio?: '1:1' | '4:3' | '3:4' | '16:9';
+    ageBand?: string;
+  }) =>
+    apiFetch<{
+      asset: MediaAssetRecord;
+      providerUsed: string;
+      modelUsed: string;
+    }>('/api/v1/admin/cms/generate-image', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   listCmsSnapshots: (params: {
     entityType: 'package' | 'story';
     entityId: string;
@@ -955,7 +991,10 @@ export const apiClient = {
     if (options?.includeArchived) qs.set('includeArchived', '1');
     if (options?.locale) qs.set('locale', options.locale);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return apiFetch<{ voices: VoiceProfile[] }>(`/api/v1/admin/voices${suffix}`);
+    return apiFetch<{
+      voices: VoiceProfile[];
+      sourcesStatus?: VoiceSourcesStatus;
+    }>(`/api/v1/admin/voices${suffix}`);
   },
 
   createAdminVoice: (payload: Omit<VoiceProfile, 'archivedAt'>) =>
@@ -1155,5 +1194,34 @@ export const apiClient = {
       source: StorySourceConfig | null;
     }>(`/api/v1/admin/story-sources/${encodeURIComponent(id)}/test`, {
       method: 'POST',
+    }),
+
+  evaluatePronunciation: (payload: {
+    targetText: string;
+    spokenLocale: string;
+    mimeType: string;
+    audioBase64: string;
+  }) =>
+    apiFetch<PronunciationEvaluationResult>('/api/v1/pronunciation/evaluate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listRoleplayScenarios: (ageBand?: string) =>
+    apiFetch<{ scenarios: RoleplayScenarioInfo[] }>(
+      `/api/v1/roleplay/turn${ageBand ? `?ageBand=${encodeURIComponent(ageBand)}` : ''}`
+    ),
+
+  sendRoleplayTurn: (payload: {
+    scenarioId: string;
+    ageBand: string;
+    learningLocale: string;
+    explanationLocale: string;
+    history: RoleplayMessage[];
+    userMessage: string;
+  }) =>
+    apiFetch<RoleplayTurnResponse>('/api/v1/roleplay/turn', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 };

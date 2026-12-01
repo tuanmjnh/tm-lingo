@@ -829,3 +829,44 @@ html.dark .surface-selected {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
 }
+
+/* ============================================================
+   Printable Learning Digest Sheet (A4 light-ink layout)
+   Only activates when body.tm-printing-digest is set during
+   digest print preview, isolating .tm-print-sheet for clean PDFs.
+   ============================================================ */
+.tm-print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body.tm-printing-digest {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.tm-printing-digest > :not(.tm-print-sheet) {
+    display: none !important;
+  }
+
+  body.tm-printing-digest > .tm-print-sheet {
+    display: block !important;
+    width: 100% !important;
+    color: #0f172a !important;
+    background: #ffffff !important;
+  }
+
+  .tm-print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+

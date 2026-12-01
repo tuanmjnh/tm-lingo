@@ -30,15 +30,34 @@ const PREFERRED_VI_VOICE_HINTS = [
   'tiếng việt',
 ];
 
+export type SpeechPlaybackEngine =
+  | 'pre-recorded'
+  | 'gemini-tts'
+  | 'azure-neural-tts'
+  | 'cloud-tts'
+  | 'web-speech';
+
+interface CachedAudioEntry {
+  url: string;
+  engine: SpeechPlaybackEngine;
+}
+
 const MAX_CLIENT_AUDIO_CACHE = 80;
 const TTS_PERSISTENT_CACHE_NAME = 'tm-lingo-tts-audio-v1';
-const MAX_PERSISTENT_TTS_ENTRIES = 40;
-const clientAudioCache = new Map<string, string>();
-const inflightFetches = new Map<string, Promise<string | null>>();
+const MAX_PERSISTENT_TTS_ENTRIES = 160;
+const clientAudioCache = new Map<string, CachedAudioEntry>();
+const inflightFetches = new Map<string, Promise<CachedAudioEntry | null>>();
 
 let activeAudioEl: HTMLAudioElement | null = null;
 let activeAbortController: AbortController | null = null;
 let playbackGeneration = 0;
+
+function parseTtsEngineHeader(raw: string | null): SpeechPlaybackEngine {
+  if (raw === 'gemini-tts' || raw === 'azure-neural-tts' || raw === 'cloud-tts') {
+    return raw;
+  }
+  return 'cloud-tts';
+}
 
 function buildPersistentCacheRequestUrl(cacheKey: string): string {
   // Deterministic safe synthetic same-origin URL for Cache API storage
@@ -51,14 +70,20 @@ function buildPersistentCacheRequestUrl(cacheKey: string): string {
   return `${window.location.origin}/_offline_tts/${hex}-${cacheKey.length}`;
 }
 
-async function readPersistentTtsBlob(cacheKey: string): Promise<Blob | null> {
+async function readPersistentTtsBlob(
+  cacheKey: string
+): Promise<{ blob: Blob; engine: SpeechPlaybackEngine } | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null;
   try {
     const cache = await window.caches.open(TTS_PERSISTENT_CACHE_NAME);
     const match = await cache.match(buildPersistentCacheRequestUrl(cacheKey));
     if (!match) return null;
     const blob = await match.blob();
-    return blob.size >= 64 ? blob : null;
+    if (blob.size < 64) return null;
+    return {
+      blob,
+      engine: parseTtsEngineHeader(match.headers.get('x-tts-engine')),
+    };
   } catch {
     return null;
   }
@@ -67,7 +92,8 @@ async function readPersistentTtsBlob(cacheKey: string): Promise<Blob | null> {
 async function writePersistentTtsBlob(
   cacheKey: string,
   blob: Blob,
-  contentType: string
+  contentType: string,
+  engine: SpeechPlaybackEngine
 ): Promise<void> {
   if (typeof window === 'undefined' || !('caches' in window)) return;
   try {
@@ -77,7 +103,10 @@ async function writePersistentTtsBlob(
       url,
       new Response(blob, {
         status: 200,
-        headers: { 'Content-Type': contentType || 'audio/mpeg' },
+        headers: {
+          'Content-Type': contentType || 'audio/mpeg',
+          'X-TTS-Engine': engine,
+        },
       })
     );
     const keys = await cache.keys();
@@ -108,14 +137,15 @@ function buildCacheKey(
   text: string,
   locale: string,
   accent?: string,
-  voiceId?: string
+  voiceId?: string,
+  providerId?: string
 ): string {
   const base = normalizeBaseLocale(locale);
   const accentKey = accent?.trim() || BCP47_MAP[base] || base;
-  return `${base}:${accentKey}:${voiceId || 'default'}:${text.trim()}`;
+  return `${base}:${accentKey}:${providerId || 'auto'}:${voiceId || 'default'}:${text.trim()}`;
 }
 
-function getCachedBlobUrl(key: string): string | null {
+function getCachedAudio(key: string): CachedAudioEntry | null {
   const existing = clientAudioCache.get(key);
   if (!existing) return null;
   clientAudioCache.delete(key);
@@ -123,26 +153,26 @@ function getCachedBlobUrl(key: string): string | null {
   return existing;
 }
 
-function setCachedBlobUrl(key: string, objectUrl: string): void {
+function setCachedAudio(key: string, entry: CachedAudioEntry): void {
   const prev = clientAudioCache.get(key);
-  if (prev && prev !== objectUrl) {
+  if (prev && prev.url !== entry.url) {
     try {
-      URL.revokeObjectURL(prev);
+      URL.revokeObjectURL(prev.url);
     } catch {
       // ignore
     }
     clientAudioCache.delete(key);
   }
-  clientAudioCache.set(key, objectUrl);
+  clientAudioCache.set(key, entry);
 
   while (clientAudioCache.size > MAX_CLIENT_AUDIO_CACHE) {
     const oldestKey = clientAudioCache.keys().next().value;
     if (!oldestKey) break;
-    const oldestUrl = clientAudioCache.get(oldestKey);
+    const oldest = clientAudioCache.get(oldestKey);
     clientAudioCache.delete(oldestKey);
-    if (oldestUrl) {
+    if (oldest?.url) {
       try {
-        URL.revokeObjectURL(oldestUrl);
+        URL.revokeObjectURL(oldest.url);
       } catch {
         // ignore
       }
@@ -245,13 +275,14 @@ function shouldPreferServerTts(
   return true;
 }
 
-async function fetchServerTtsAudioUrl(params: {
+async function fetchServerTtsAudio(params: {
   text: string;
   locale: string;
   accent?: string;
   voiceId?: string;
+  providerId?: string;
   signal?: AbortSignal;
-}): Promise<string | null> {
+}): Promise<CachedAudioEntry | null> {
   if (typeof window === 'undefined') return null;
   const trimmed = params.text.trim();
   if (!trimmed) return null;
@@ -259,8 +290,14 @@ async function fetchServerTtsAudioUrl(params: {
   const base = normalizeBaseLocale(params.locale);
   if (!SERVER_TTS_SUPPORTED_LOCALES.has(base)) return null;
 
-  const cacheKey = buildCacheKey(trimmed, base, params.accent, params.voiceId);
-  const cached = getCachedBlobUrl(cacheKey);
+  const cacheKey = buildCacheKey(
+    trimmed,
+    base,
+    params.accent,
+    params.voiceId,
+    params.providerId
+  );
+  const cached = getCachedAudio(cacheKey);
   if (cached) return cached;
 
   const pending = inflightFetches.get(cacheKey);
@@ -269,11 +306,15 @@ async function fetchServerTtsAudioUrl(params: {
   const task = (async () => {
     try {
       // Check persistent Cache API first so narration still works on unstable/offline networks
-      const persistentBlob = await readPersistentTtsBlob(cacheKey);
-      if (persistentBlob) {
-        const objectUrl = URL.createObjectURL(persistentBlob);
-        setCachedBlobUrl(cacheKey, objectUrl);
-        return objectUrl;
+      const persistent = await readPersistentTtsBlob(cacheKey);
+      if (persistent) {
+        const objectUrl = URL.createObjectURL(persistent.blob);
+        const entry: CachedAudioEntry = {
+          url: objectUrl,
+          engine: persistent.engine,
+        };
+        setCachedAudio(cacheKey, entry);
+        return entry;
       }
 
       const res = await fetch('/api/v1/tts', {
@@ -284,6 +325,7 @@ async function fetchServerTtsAudioUrl(params: {
           locale: base,
           accent: params.accent || undefined,
           voiceId: params.voiceId || undefined,
+          providerId: params.providerId || undefined,
         }),
         signal: params.signal,
       });
@@ -291,12 +333,14 @@ async function fetchServerTtsAudioUrl(params: {
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (!contentType.includes('audio')) return null;
 
+      const engine = parseTtsEngineHeader(res.headers.get('x-tts-engine'));
       const blob = await res.blob();
       if (blob.size < 64) return null;
-      void writePersistentTtsBlob(cacheKey, blob, contentType);
+      void writePersistentTtsBlob(cacheKey, blob, contentType, engine);
       const objectUrl = URL.createObjectURL(blob);
-      setCachedBlobUrl(cacheKey, objectUrl);
-      return objectUrl;
+      const entry: CachedAudioEntry = { url: objectUrl, engine };
+      setCachedAudio(cacheKey, entry);
+      return entry;
     } catch {
       return null;
     } finally {
@@ -320,11 +364,12 @@ export function prefetchSpeech(options: {
   if (!shouldPreferServerTts(options.locale, options.voiceProfile, options.accent)) {
     return;
   }
-  void fetchServerTtsAudioUrl({
+  void fetchServerTtsAudio({
     text: trimmed,
     locale: options.locale,
     accent: options.accent,
     voiceId: options.voiceProfile?.voiceId,
+    providerId: options.voiceProfile?.providerId,
   });
 }
 
@@ -370,8 +415,9 @@ export function speakText(options: {
   audioUrl?: string;
   rate?: number;
   voiceProfile?: VoiceProfile | null;
+  forceBrowser?: boolean;
   onLoading?: () => void;
-  onStart?: (meta?: { durationSec?: number }) => void;
+  onStart?: (meta?: { durationSec?: number; engine?: SpeechPlaybackEngine }) => void;
   onEnd?: () => void;
   onError?: (message?: string) => void;
 }): void {
@@ -392,7 +438,7 @@ export function speakText(options: {
   const playWebSpeech = async () => {
     if (gen !== playbackGeneration) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      options.onStart?.();
+      options.onStart?.({ engine: 'web-speech' });
       globalThis.setTimeout(() => {
         if (gen === playbackGeneration) options.onEnd?.();
       }, 600);
@@ -414,7 +460,7 @@ export function speakText(options: {
     }
 
     utterance.onstart = () => {
-      if (gen === playbackGeneration) options.onStart?.();
+      if (gen === playbackGeneration) options.onStart?.({ engine: 'web-speech' });
     };
     utterance.onend = () => {
       if (gen === playbackGeneration) options.onEnd?.();
@@ -430,7 +476,11 @@ export function speakText(options: {
     }
   };
 
-  const playHtmlAudio = (src: string, onFallback: () => void) => {
+  const playHtmlAudio = (
+    src: string,
+    engine: SpeechPlaybackEngine,
+    onFallback: () => void
+  ) => {
     if (gen !== playbackGeneration || typeof window === 'undefined') return;
     try {
       const audio = new Audio(src);
@@ -449,7 +499,7 @@ export function speakText(options: {
           Number.isFinite(audio.duration) && audio.duration > 0
             ? audio.duration / Math.max(0.6, audio.playbackRate)
             : undefined;
-        options.onStart?.({ durationSec });
+        options.onStart?.({ durationSec, engine });
       };
 
       audio.onplaying = emitStart;
@@ -482,11 +532,12 @@ export function speakText(options: {
       cleanText,
       baseLocale,
       options.accent,
-      options.voiceProfile?.voiceId
+      options.voiceProfile?.voiceId,
+      options.voiceProfile?.providerId
     );
-    const cachedUrl = getCachedBlobUrl(cacheKey);
-    if (cachedUrl) {
-      playHtmlAudio(cachedUrl, () => {
+    const cached = getCachedAudio(cacheKey);
+    if (cached) {
+      playHtmlAudio(cached.url, cached.engine, () => {
         void playWebSpeech();
       });
       return;
@@ -496,11 +547,12 @@ export function speakText(options: {
     const controller = new AbortController();
     activeAbortController = controller;
 
-    const fetchedUrl = await fetchServerTtsAudioUrl({
+    const fetched = await fetchServerTtsAudio({
       text: cleanText,
       locale: baseLocale,
       accent: options.accent,
       voiceId: options.voiceProfile?.voiceId,
+      providerId: options.voiceProfile?.providerId,
       signal: controller.signal,
     });
 
@@ -509,8 +561,8 @@ export function speakText(options: {
     }
     if (gen !== playbackGeneration) return;
 
-    if (fetchedUrl) {
-      playHtmlAudio(fetchedUrl, () => {
+    if (fetched) {
+      playHtmlAudio(fetched.url, fetched.engine, () => {
         void playWebSpeech();
       });
       return;
@@ -522,8 +574,11 @@ export function speakText(options: {
 
   // 1. Pre-recorded story/lesson audio URL always has top priority
   if (typeof window !== 'undefined' && options.audioUrl?.trim()) {
-    playHtmlAudio(options.audioUrl.trim(), () => {
-      if (shouldPreferServerTts(baseLocale, options.voiceProfile, options.accent)) {
+    playHtmlAudio(options.audioUrl.trim(), 'pre-recorded', () => {
+      if (
+        !options.forceBrowser &&
+        shouldPreferServerTts(baseLocale, options.voiceProfile, options.accent)
+      ) {
         void playServerTtsThenFallback();
       } else {
         void playWebSpeech();
@@ -532,12 +587,18 @@ export function speakText(options: {
     return;
   }
 
-  // 2. Server TTS for Vietnamese, regional accents, AI/cloud voices, or missing browser voices
+  // 2. Explicit browser Web Speech test mode
+  if (options.forceBrowser) {
+    void playWebSpeech();
+    return;
+  }
+
+  // 3. Server TTS for Vietnamese, regional accents, AI/cloud voices, or missing browser voices
   if (shouldPreferServerTts(baseLocale, options.voiceProfile, options.accent)) {
     void playServerTtsThenFallback();
     return;
   }
 
-  // 3. Local Web Speech when browser natively supports the selected default English voice
+  // 4. Local Web Speech when browser natively supports the selected default English voice
   void playWebSpeech();
 }

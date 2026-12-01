@@ -97,6 +97,28 @@ export interface UiMessages {
     guessMissed: string;
     guessOverTitle: string;
     guessOverBody: string;
+    sentenceTitle: string;
+    sentenceDesc: string;
+    sentencePrompt: string;
+    sentenceCorrect: string;
+    sentenceWrong: string;
+    sentenceCheck: string;
+    sentenceHint: string;
+    sentenceDone: string;
+    dictationTitle: string;
+    dictationDesc: string;
+    dictationPrompt: string;
+    dictationPlaceholder: string;
+    dictationSlow: string;
+    dictationCheck: string;
+    dictationShowHint: string;
+    dictationHideHint: string;
+    dictationReveal: string;
+    dictationNext: string;
+    dictationWordMode: string;
+    dictationSentenceMode: string;
+    dictationExact: string;
+    dictationAlmost: string;
     needMoreWords: string;
     greatRound: string;
   };
@@ -172,6 +194,118 @@ export interface UiMessages {
     roleParent: string;
     roleTeacher: string;
     roleAdmin: string;
+  };
+  digest: {
+    parentTitle: string;
+    studentTitle: string;
+    range7d: string;
+    range30d: string;
+    metricAll: string;
+    metricLessons: string;
+    metricStories: string;
+    metricWords: string;
+    activeDays: string;
+    lessonsStories: string;
+    wordPractices: string;
+    streakAndBadges: string;
+    bestStreak: string;
+    currentStreak: string;
+    avgPerActiveDay: string;
+    vsPrevPeriod: string;
+    noChange: string;
+    heatmapHeading: string;
+    heatmapLess: string;
+    heatmapMore: string;
+    activityMix: string;
+    srsRetention: string;
+    srsDue: string;
+    srsMastered: string;
+    srsSaved: string;
+    coachingTitleParent: string;
+    coachingTitleStudent: string;
+    copyAction: string;
+    copiedAction: string;
+    exportTxtAction: string;
+    shareAction: string;
+    printReportAction: string;
+    printModalTitle: string;
+    printModalDesc: string;
+    printNowButton: string;
+    closeButton: string;
+    emptyTitle: string;
+    emptyBody: string;
+    recentLessonsHeading: string;
+    priorityWordsHeading: string;
+    noRecentLessons: string;
+    noPriorityWords: string;
+    reportGeneratedOn: string;
+    reportPeriodLabel: string;
+    reportLearnerLabel: string;
+    reportLanguagesLabel: string;
+    goalMetLabel: string;
+    selectedDayHint: string;
+    reviewNow: string;
+    viewNotebook: string;
+  };
+  offline: {
+    sectionTitle: string;
+    sectionSubtitle: string;
+    managePacksButton: string;
+    quickClearButton: string;
+    modalTitle: string;
+    modalDescription: string;
+    tabDownloaded: string;
+    tabLessons: string;
+    tabStories: string;
+    storageTitle: string;
+    storageQuotaUsed: string;
+    storageTotalCached: string;
+    storageUnknownQuota: string;
+    bucketLessons: string;
+    bucketStories: string;
+    bucketTts: string;
+    bucketRuntime: string;
+    itemsUnit: string;
+    packsUnit: string;
+    persistActive: string;
+    persistRequest: string;
+    persistGranted: string;
+    syncQueueSafeNote: string;
+    pendingSyncLabel: string;
+    includeAudioToggle: string;
+    includeAudioHint: string;
+    downloadPack: string;
+    updatePack: string;
+    downloading: string;
+    downloadedBadge: string;
+    removePack: string;
+    clearTtsCache: string;
+    clearRuntimeCache: string;
+    clearAllPacks: string;
+    confirmClearAllTitle: string;
+    confirmClearAllDesc: string;
+    confirmClearTtsTitle: string;
+    confirmClearTtsDesc: string;
+    confirmClearRuntimeTitle: string;
+    confirmClearRuntimeDesc: string;
+    confirmRemovePackTitle: string;
+    confirmRemovePackDesc: string;
+    confirmAction: string;
+    cancelAction: string;
+    closeAction: string;
+    emptyDownloadedTitle: string;
+    emptyDownloadedDesc: string;
+    emptyLessonsTitle: string;
+    emptyStoriesTitle: string;
+    offlineNotice: string;
+    lessonKind: string;
+    storyKind: string;
+    assetsCountLabel: string;
+    audioClipsLabel: string;
+    saveLessonOffline: string;
+    savingLessonOffline: string;
+    lessonOfflineSaved: string;
+    refreshStats: string;
   };
   footer: {
     adminPortal: string;
@@ -282,6 +416,28 @@ const VI_MESSAGES: UiMessages = {
     guessMissed: 'Từ bỏ lỡ',
     guessOverTitle: 'Xong vòng đoán từ!',
     guessOverBody: 'Mỗi lần chơi bé sẽ nhớ mặt chữ tốt hơn. Thử vòng mới nhé!',
+    sentenceTitle: 'Ghép câu hoàn chỉnh',
+    sentenceDesc: 'Nghe câu mẫu và sắp xếp các cụm từ đúng ngữ pháp.',
+    sentencePrompt: 'Chạm từng từ theo đúng thứ tự để tạo câu hoàn chỉnh',
+    sentenceCorrect: 'Chính xác! Câu rất tự nhiên và đúng ngữ pháp.',
+    sentenceWrong: 'Thứ tự vài từ chưa đúng — hãy kiểm tra các từ được đánh dấu nhé.',
+    sentenceCheck: 'Kiểm tra câu',
+    sentenceHint: 'Gợi ý từ tiếp',
+    sentenceDone: 'Câu đã ghép',
+    dictationTitle: 'Nghe chép chính tả',
+    dictationDesc: 'Luyện nghe TTS tốc độ thường hoặc chậm rồi gõ lại chính xác từ hoặc cả câu.',
+    dictationPrompt: 'Nghe âm thanh và gõ lại những gì bạn nghe được',
+    dictationPlaceholder: 'Nhập từ hoặc câu bạn vừa nghe...',
+    dictationSlow: 'Nghe chậm 0.7×',
+    dictationCheck: 'Chấm chính tả',
+    dictationShowHint: 'Xem gợi ý nghĩa & hình',
+    dictationHideHint: 'Ẩn gợi ý',
+    dictationReveal: 'Xem đáp án',
+    dictationNext: 'Câu tiếp theo',
+    dictationWordMode: 'Chép từ vựng',
+    dictationSentenceMode: 'Chép cả câu',
+    dictationExact: 'Chuẩn 100%! Chính tả rất tốt.',
+    dictationAlmost: 'Gần đúng rồi — xem đối chiếu từng từ bên dưới nhé.',
     needMoreWords: 'Bài học cần ít nhất 2 từ vựng để chơi trò này.',
     greatRound: 'Tuyệt vời! Bé đã hoàn thành trò chơi.',
   },
@@ -364,6 +520,128 @@ const VI_MESSAGES: UiMessages = {
     roleParent: 'Phụ huynh',
     roleTeacher: 'Giáo viên',
     roleAdmin: 'Quản trị viên',
+  },
+  digest: {
+    parentTitle: 'Báo cáo tiến độ học tập',
+    studentTitle: 'Biểu đồ tự học & Sổ SRS',
+    range7d: '7 ngày',
+    range30d: '30 ngày',
+    metricAll: 'Tổng hợp',
+    metricLessons: 'Bài học',
+    metricStories: 'Truyện',
+    metricWords: 'Từ vựng',
+    activeDays: 'Ngày hoạt động',
+    lessonsStories: 'Bài học & Truyện',
+    wordPractices: 'Lượt luyện từ',
+    streakAndBadges: 'Chuỗi & Huy hiệu',
+    bestStreak: 'Kỷ lục',
+    currentStreak: 'Chuỗi hiện tại',
+    avgPerActiveDay: 'TB/ngày học',
+    vsPrevPeriod: 'so với kỳ trước',
+    noChange: 'Ổn định',
+    heatmapHeading: 'Lịch duy trì nhịp học 30 ngày',
+    heatmapLess: 'Ít',
+    heatmapMore: 'Nhiều',
+    activityMix: 'Phân bổ hoạt động',
+    srsRetention: 'Tỷ lệ nhớ SM-2',
+    srsDue: 'Đến hạn',
+    srsMastered: 'Đã thuộc',
+    srsSaved: 'Tổng sổ từ',
+    coachingTitleParent: 'Gợi ý đồng hành cùng con',
+    coachingTitleStudent: 'Gợi ý tối ưu tuần tới',
+    copyAction: 'Sao chép',
+    copiedAction: 'Đã sao chép',
+    exportTxtAction: 'Tải .txt',
+    shareAction: 'Chia sẻ',
+    printReportAction: 'Bản in / PDF',
+    printModalTitle: 'Xem trước báo cáo học tập (Khổ A4)',
+    printModalDesc:
+      'Bố cục tối ưu nền sáng cho máy in và lưu PDF, giữ đầy đủ biểu đồ tiến độ, bài học và danh sách từ cần ôn.',
+    printNowButton: 'In / Lưu PDF',
+    closeButton: 'Đóng',
+    emptyTitle: 'Chưa có hoạt động trong khoảng thời gian này',
+    emptyBody:
+      'Hoàn thành bài học, đọc truyện song ngữ hoặc ôn từ SM-2 để biểu đồ tiến độ tự động cập nhật.',
+    recentLessonsHeading: 'Tiến độ bài học gần đây',
+    priorityWordsHeading: 'Từ vựng cần ưu tiên ôn tập',
+    noRecentLessons: 'Chưa có bản ghi bài học nào.',
+    noPriorityWords: 'Tất cả từ vựng đều đang nắm vững.',
+    reportGeneratedOn: 'Ngày lập báo cáo',
+    reportPeriodLabel: 'Giai đoạn thống kê',
+    reportLearnerLabel: 'Hồ sơ người học',
+    reportLanguagesLabel: 'Ngôn ngữ học / giải thích',
+    goalMetLabel: 'Đạt mục tiêu ngày',
+    selectedDayHint: 'Chạm hoặc di chuột vào từng cột để xem chi tiết ngày',
+    reviewNow: 'Ôn SM-2 ngay',
+    viewNotebook: 'Mở sổ từ',
+  },
+  offline: {
+    sectionTitle: 'Học ngoại tuyến & Bộ nhớ đệm',
+    sectionSubtitle: 'Tải trước bài học, truyện tranh và giọng đọc để học không cần mạng.',
+    managePacksButton: 'Quản lý gói ngoại tuyến',
+    quickClearButton: 'Dọn đệm tạm',
+    modalTitle: 'Gói học ngoại tuyến & Bộ nhớ đệm',
+    modalDescription:
+      'Tải trước nhiều bài học và truyện kể cùng giọng đọc vào thiết bị, theo dõi dung lượng Cache Storage và dọn dẹp an toàn.',
+    tabDownloaded: 'Đã tải',
+    tabLessons: 'Bài học',
+    tabStories: 'Truyện kể',
+    storageTitle: 'Dung lượng bộ nhớ đệm trên thiết bị',
+    storageQuotaUsed: 'Đang dùng trên hạn mức trình duyệt',
+    storageTotalCached: 'Tổng dữ liệu đệm TM-Lingo',
+    storageUnknownQuota: 'Ước lượng theo bộ nhớ đệm trình duyệt',
+    bucketLessons: 'Gói bài học',
+    bucketStories: 'Truyện tranh',
+    bucketTts: 'Giọng đọc TTS',
+    bucketRuntime: 'Đệm giao diện & ảnh',
+    itemsUnit: 'tệp',
+    packsUnit: 'gói',
+    persistActive: 'Đã khóa chống tự xóa',
+    persistRequest: 'Giữ bền vững',
+    persistGranted: 'Trình duyệt đã bật chế độ lưu bền vững cho dữ liệu ngoại tuyến.',
+    syncQueueSafeNote:
+      'Xóa bộ nhớ đệm chỉ dọn tệp tải trước — tiến độ học, sticker và sổ từ SM-2 của bé vẫn được giữ nguyên.',
+    pendingSyncLabel: 'bản ghi đang chờ đồng bộ',
+    includeAudioToggle: 'Tải kèm giọng đọc TTS ngoại tuyến',
+    includeAudioHint: 'Cho phép nghe phát âm không cần mạng (tốn thêm ~200KB–1.5MB mỗi gói)',
+    downloadPack: 'Tải ngoại tuyến',
+    updatePack: 'Cập nhật lại',
+    downloading: 'Đang tải',
+    downloadedBadge: 'Đã lưu ngoại tuyến',
+    removePack: 'Xóa gói',
+    clearTtsCache: 'Xóa đệm giọng đọc',
+    clearRuntimeCache: 'Xóa đệm tạm',
+    clearAllPacks: 'Xóa toàn bộ bộ nhớ đệm',
+    confirmClearAllTitle: 'Xóa toàn bộ gói ngoại tuyến & bộ nhớ đệm?',
+    confirmClearAllDesc:
+      'Toàn bộ bài học, truyện tranh và tệp giọng đọc đã tải trước sẽ được giải phóng khỏi thiết bị. Tiến độ học và sổ từ vựng của bé không bị ảnh hưởng.',
+    confirmClearTtsTitle: 'Xóa bộ nhớ đệm giọng đọc TTS?',
+    confirmClearTtsDesc:
+      'Các tệp âm thanh giọng đọc đã lưu sẽ được xóa để giải phóng dung lượng. Ứng dụng sẽ tự tải lại khi có mạng.',
+    confirmClearRuntimeTitle: 'Xóa bộ nhớ đệm tạm?',
+    confirmClearRuntimeDesc:
+      'Dọn hình ảnh và phản hồi API tạm thời trong bộ nhớ đệm. Các gói bài học và truyện bạn chủ động tải vẫn được giữ nguyên.',
+    confirmRemovePackTitle: 'Xóa gói ngoại tuyến này?',
+    confirmRemovePackDesc:
+      'Gói sẽ được gỡ khỏi bộ nhớ thiết bị để tiết kiệm dung lượng. Bạn có thể tải lại bất cứ lúc nào khi có kết nối mạng.',
+    confirmAction: 'Xác nhận xóa',
+    cancelAction: 'Hủy',
+    closeAction: 'Đóng',
+    emptyDownloadedTitle: 'Chưa có gói ngoại tuyến nào',
+    emptyDownloadedDesc:
+      'Chuyển sang tab Bài học hoặc Truyện kể để tải trước nội dung bé yêu thích khi đi xa hoặc không có Wi-Fi.',
+    emptyLessonsTitle: 'Chưa có gói bài học khả dụng.',
+    emptyStoriesTitle: 'Chưa có truyện tranh khả dụng.',
+    offlineNotice:
+      'Thiết bị đang ngoại tuyến — bạn vẫn có thể mở các gói đã tải bên dưới, nhưng cần có mạng để tải gói mới.',
+    lessonKind: 'Bài học',
+    storyKind: 'Truyện kể',
+    assetsCountLabel: 'tài nguyên',
+    audioClipsLabel: 'giọng đọc',
+    saveLessonOffline: 'Lưu ngoại tuyến',
+    savingLessonOffline: 'Đang lưu',
+    lessonOfflineSaved: 'Đã lưu ngoại tuyến',
+    refreshStats: 'Làm mới',
   },
   footer: {
     adminPortal: 'Cổng quản trị',
@@ -474,6 +752,28 @@ const EN_MESSAGES: UiMessages = {
     guessMissed: 'Words missed',
     guessOverTitle: 'Word round complete!',
     guessOverBody: 'Every round makes the spelling stick. Try a new round!',
+    sentenceTitle: 'Sentence Builder',
+    sentenceDesc: 'Listen to the model sentence and arrange the word tiles in natural order.',
+    sentencePrompt: 'Tap the word tiles in order to build the complete sentence',
+    sentenceCorrect: 'Spot on! Clean grammar and natural word order.',
+    sentenceWrong: 'Some words are out of place — check the highlighted positions.',
+    sentenceCheck: 'Check sentence',
+    sentenceHint: 'Hint next word',
+    sentenceDone: 'Sentences built',
+    dictationTitle: 'Dictation Practice',
+    dictationDesc: 'Listen to TTS at normal or slow speed and type the exact word or sentence.',
+    dictationPrompt: 'Listen closely and type what you hear',
+    dictationPlaceholder: 'Type the word or sentence you heard...',
+    dictationSlow: 'Slow 0.7×',
+    dictationCheck: 'Check spelling',
+    dictationShowHint: 'Show meaning & image hint',
+    dictationHideHint: 'Hide hint',
+    dictationReveal: 'Show answer',
+    dictationNext: 'Next item',
+    dictationWordMode: 'Word dictation',
+    dictationSentenceMode: 'Sentence dictation',
+    dictationExact: '100% accurate! Great listening and spelling.',
+    dictationAlmost: 'Almost there — compare your words below.',
     needMoreWords: 'This lesson needs at least 2 words to play.',
     greatRound: 'Wonderful! You finished the game.',
   },
@@ -556,6 +856,128 @@ const EN_MESSAGES: UiMessages = {
     roleParent: 'Parent',
     roleTeacher: 'Teacher',
     roleAdmin: 'Administrator',
+  },
+  digest: {
+    parentTitle: 'Learning Progress Digest',
+    studentTitle: 'Study Trends & SRS Digest',
+    range7d: '7 days',
+    range30d: '30 days',
+    metricAll: 'Combined',
+    metricLessons: 'Lessons',
+    metricStories: 'Stories',
+    metricWords: 'Words',
+    activeDays: 'Active days',
+    lessonsStories: 'Lessons & Stories',
+    wordPractices: 'Word practices',
+    streakAndBadges: 'Streak & Badges',
+    bestStreak: 'Best',
+    currentStreak: 'Current streak',
+    avgPerActiveDay: 'Avg/active day',
+    vsPrevPeriod: 'vs prior period',
+    noChange: 'Steady',
+    heatmapHeading: '30-Day Consistency Calendar',
+    heatmapLess: 'Less',
+    heatmapMore: 'More',
+    activityMix: 'Activity mix',
+    srsRetention: 'SM-2 retention',
+    srsDue: 'Due today',
+    srsMastered: 'Mastered',
+    srsSaved: 'Notebook total',
+    coachingTitleParent: 'Parent coaching note',
+    coachingTitleStudent: 'Next-step study note',
+    copyAction: 'Copy',
+    copiedAction: 'Copied',
+    exportTxtAction: 'Export .txt',
+    shareAction: 'Share',
+    printReportAction: 'Print / PDF',
+    printModalTitle: 'Learning Digest Print Preview (A4)',
+    printModalDesc:
+      'Ink-friendly light layout designed for A4 printing or Save as PDF, including vector progress charts and priority review words.',
+    printNowButton: 'Print / Save PDF',
+    closeButton: 'Close',
+    emptyTitle: 'No activity recorded in this window',
+    emptyBody:
+      'Complete a lesson, read a bilingual story, or review SM-2 vocabulary cards to populate this chart.',
+    recentLessonsHeading: 'Recent Lesson Progress',
+    priorityWordsHeading: 'Priority Vocabulary to Review',
+    noRecentLessons: 'No lesson progress recorded yet.',
+    noPriorityWords: 'No overdue vocabulary — great recall!',
+    reportGeneratedOn: 'Generated on',
+    reportPeriodLabel: 'Reporting window',
+    reportLearnerLabel: 'Learner profile',
+    reportLanguagesLabel: 'Learning / explanation',
+    goalMetLabel: 'Daily goal met',
+    selectedDayHint: 'Hover or tap any bar to inspect daily activity',
+    reviewNow: 'Review SM-2',
+    viewNotebook: 'Open notebook',
+  },
+  offline: {
+    sectionTitle: 'Offline Learning & Storage',
+    sectionSubtitle: 'Pre-download lessons, storybooks, and voice audio for travel without Wi-Fi.',
+    managePacksButton: 'Manage offline packs',
+    quickClearButton: 'Clear temp cache',
+    modalTitle: 'Offline Packs & Storage Manager',
+    modalDescription:
+      'Download multiple lessons and illustrated stories with voice narration, inspect Cache Storage usage, and clear space safely.',
+    tabDownloaded: 'Downloaded',
+    tabLessons: 'Lessons',
+    tabStories: 'Stories',
+    storageTitle: 'Device Cache Storage Usage',
+    storageQuotaUsed: 'Used of browser storage quota',
+    storageTotalCached: 'Total TM-Lingo cached data',
+    storageUnknownQuota: 'Estimated from browser Cache Storage',
+    bucketLessons: 'Lesson packs',
+    bucketStories: 'Storybooks',
+    bucketTts: 'TTS voice audio',
+    bucketRuntime: 'App & media cache',
+    itemsUnit: 'files',
+    packsUnit: 'packs',
+    persistActive: 'Persistent storage active',
+    persistRequest: 'Keep persistent',
+    persistGranted: 'Browser granted persistent storage protection for offline data.',
+    syncQueueSafeNote:
+      'Clearing cache only removes downloaded assets — learner progress, stickers, and the SM-2 word notebook stay safe.',
+    pendingSyncLabel: 'pending sync items',
+    includeAudioToggle: 'Include offline TTS narration audio',
+    includeAudioHint: 'Enables voice playback offline (adds ~200KB–1.5MB per pack)',
+    downloadPack: 'Download offline',
+    updatePack: 'Refresh pack',
+    downloading: 'Downloading',
+    downloadedBadge: 'Saved offline',
+    removePack: 'Remove',
+    clearTtsCache: 'Clear voice cache',
+    clearRuntimeCache: 'Clear temp cache',
+    clearAllPacks: 'Clear all offline caches',
+    confirmClearAllTitle: 'Clear all offline packs and caches?',
+    confirmClearAllDesc:
+      'All downloaded lesson packs, storybooks, and cached TTS audio will be removed to free device storage. Learning progress and your vocabulary notebook are preserved.',
+    confirmClearTtsTitle: 'Clear cached TTS voice audio?',
+    confirmClearTtsDesc:
+      'Cached voice clips will be removed to free space and will download again automatically when online.',
+    confirmClearRuntimeTitle: 'Clear temporary media cache?',
+    confirmClearRuntimeDesc:
+      'Removes temporary runtime images and API responses while keeping your explicitly downloaded lesson and story packs intact.',
+    confirmRemovePackTitle: 'Remove this offline pack?',
+    confirmRemovePackDesc:
+      'This pack will be deleted from local device storage. You can re-download it anytime when connected.',
+    confirmAction: 'Confirm clear',
+    cancelAction: 'Cancel',
+    closeAction: 'Close',
+    emptyDownloadedTitle: 'No offline packs saved yet',
+    emptyDownloadedDesc:
+      'Switch to Lessons or Stories to pre-download favorite packs before road trips or flights.',
+    emptyLessonsTitle: 'No published lesson packages available.',
+    emptyStoriesTitle: 'No storybooks available.',
+    offlineNotice:
+      'You are currently offline — downloaded packs below remain ready, while new downloads require an internet connection.',
+    lessonKind: 'Lesson',
+    storyKind: 'Story',
+    assetsCountLabel: 'assets',
+    audioClipsLabel: 'voice clips',
+    saveLessonOffline: 'Save offline',
+    savingLessonOffline: 'Saving',
+    lessonOfflineSaved: 'Saved offline',
+    refreshStats: 'Refresh',
   },
   footer: {
     adminPortal: 'Admin Portal',

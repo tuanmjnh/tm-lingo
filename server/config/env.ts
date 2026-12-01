@@ -231,7 +231,7 @@ export const env: ServerEnv = {
     return readStr(process.env.GEMINI_IMAGE_MODEL, 'gemini-2.5-flash-image');
   },
   get GEMINI_TTS_MODEL() {
-    return readStr(process.env.GEMINI_TTS_MODEL, 'gemini-2.5-flash-preview-tts');
+    return readStr(process.env.GEMINI_TTS_MODEL, 'gemini-3.8-flash-lite-tts');
   },
   get OBJECT_STORAGE_ENDPOINT() {
     return readStr(process.env.OBJECT_STORAGE_ENDPOINT);

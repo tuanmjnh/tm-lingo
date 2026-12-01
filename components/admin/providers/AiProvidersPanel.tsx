@@ -27,9 +27,9 @@ import type {
 import { apiClient } from '@/lib/apiClient';
 import { formatRelativeTime } from '@/lib/formatRelativeTime';
 import { ActionMenu } from '@/components/tm-ui/ActionMenu';
+import { Button } from '@/components/tm-ui/Button';
 import { ConfirmDialog } from '@/components/tm-ui/ConfirmDialog';
 import { EmptyState } from '@/components/tm-ui/EmptyState';
-import { SlideOver } from '@/components/tm-ui/SlideOver';
 import { Modal } from '@/components/tm-ui/Modal';
 import { Select } from '@/components/tm-ui/Select';
 import { PasswordInput } from '@/components/tm-ui/PasswordInput';
@@ -418,22 +418,25 @@ export function AiProvidersPanel({
               {isVi ? 'Lưu trữ' : 'Archived'} ({archivedConnections.length})
             </button>
           </div>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="md"
             onClick={() => void load()}
             aria-label={isVi ? 'Làm mới' : 'Refresh'}
-            className="p-2 rounded-xl border border-hairline text-strong hover:bg-surface cursor-pointer"
+            icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          <button
+            {isVi ? 'Làm mới' : 'Refresh'}
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="md"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent-solid text-white text-xs font-semibold cursor-pointer"
+            icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>{isVi ? 'Thêm kết nối' : 'Add connection'}</span>
-          </button>
+            {isVi ? 'Thêm kết nối' : 'Add connection'}
+          </Button>
         </div>
       </div>
 
@@ -476,17 +479,20 @@ export function AiProvidersPanel({
               </span>
             )}
           </p>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => void handleTestAll()}
             disabled={testingAll || !activeConnections.some((conn) => conn.enabled)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface disabled:opacity-50 cursor-pointer"
+            icon={
+              testingAll ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+              )
+            }
           >
-            {testingAll ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
             {testingAll
               ? isVi
                 ? 'Đang kiểm tra…'
@@ -494,7 +500,7 @@ export function AiProvidersPanel({
               : isVi
                 ? 'Kiểm tra tất cả'
                 : 'Test all'}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -655,14 +661,15 @@ export function AiProvidersPanel({
                         {conn.models.length} {isVi ? 'model' : 'models'}
                       </span>
                     </p>
-                    <button
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => openModelPicker(conn)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+                      icon={<Star className="w-3.5 h-3.5" aria-hidden="true" />}
                     >
-                      <Star className="w-3.5 h-3.5" aria-hidden="true" />
                       {isVi ? 'Chọn model mặc định' : 'Choose default model'}
-                    </button>
+                    </Button>
                   </div>
                 )}
 
@@ -708,12 +715,14 @@ export function AiProvidersPanel({
         </div>
       )}
 
-      <SlideOver
+      <Modal
         open={Boolean(editor)}
         onClose={() => {
           if (!saving) setEditor(null);
         }}
         title={editorTitle}
+        sizeClassName="max-w-xl"
+        busy={saving}
         description={
           editor?.mode === 'rotate'
             ? isVi
@@ -726,21 +735,23 @@ export function AiProvidersPanel({
         closeLabel={isVi ? 'Đóng' : 'Close'}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => setEditor(null)}
               disabled={saving}
-              className="px-3 py-2 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface disabled:opacity-50 cursor-pointer"
             >
               {isVi ? 'Hủy' : 'Cancel'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form="ai-provider-editor"
+              variant="primary"
+              size="md"
               disabled={saving || (editor?.mode === 'rotate' && !rotateKey.trim())}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-solid text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {saving
                 ? isVi
                   ? 'Đang lưu...'
@@ -756,7 +767,7 @@ export function AiProvidersPanel({
                     : isVi
                       ? 'Lưu khóa mới'
                       : 'Save new key'}
-            </button>
+            </Button>
           </>
         }
       >
@@ -829,7 +840,7 @@ export function AiProvidersPanel({
             )}
           </form>
         )}
-      </SlideOver>
+      </Modal>
 
       <Modal
         open={Boolean(modelPicker)}
@@ -848,21 +859,23 @@ export function AiProvidersPanel({
         busy={savingModel}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="md"
               onClick={() => setModelPicker(null)}
               disabled={savingModel}
-              className="px-3 py-2 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface disabled:opacity-50 cursor-pointer"
             >
               {isVi ? 'Hủy' : 'Cancel'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="primary"
+              size="md"
               onClick={() => void handleSaveDefaultModel()}
               disabled={savingModel || !modelDraft}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-solid text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              icon={<Star className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Star className="w-3.5 h-3.5" aria-hidden="true" />
               {savingModel
                 ? isVi
                   ? 'Đang lưu...'
@@ -870,7 +883,7 @@ export function AiProvidersPanel({
                 : isVi
                   ? 'Lưu model mặc định'
                   : 'Save default model'}
-            </button>
+            </Button>
           </>
         }
       >

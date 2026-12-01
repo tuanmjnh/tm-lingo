@@ -1,6 +1,7 @@
 'use client';
 
 import type { ExperienceMode } from '@/packages/contracts/types';
+import type { LearnerRewardState } from '@/lib/learnerRewards';
 
 export type OfflineMutation =
   | {
@@ -27,6 +28,13 @@ export type OfflineMutation =
         narrationLocale: string;
         segmentIndex: number;
       };
+      createdAt: string;
+    }
+  | {
+      id: string;
+      kind: 'learner_rewards';
+      learnerId: string;
+      payload: LearnerRewardState;
       createdAt: string;
     };
 
@@ -80,16 +88,22 @@ function openDb(): Promise<IDBDatabase | null> {
 
 export type OfflineMutationInput =
   | Omit<Extract<OfflineMutation, { kind: 'lesson_progress' }>, 'id' | 'createdAt'>
-  | Omit<Extract<OfflineMutation, { kind: 'story_position' }>, 'id' | 'createdAt'>;
+  | Omit<Extract<OfflineMutation, { kind: 'story_position' }>, 'id' | 'createdAt'>
+  | Omit<Extract<OfflineMutation, { kind: 'learner_rewards' }>, 'id' | 'createdAt'>;
 
 export async function enqueueOfflineMutation(
   mutation: OfflineMutationInput
 ): Promise<void> {
   const db = await openDb();
   if (!db) return;
+  // Coalesce learner_rewards updates per learnerId so repeated offline actions stay compact
+  const recordId =
+    mutation.kind === 'learner_rewards'
+      ? `rewards:${mutation.learnerId}`
+      : `mut-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const record = {
     ...mutation,
-    id: `mut-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: recordId,
     createdAt: new Date().toISOString(),
   } as OfflineMutation;
 
@@ -142,6 +156,10 @@ export async function flushOfflineQueue(handlers: {
     storyId: string,
     payload: Extract<OfflineMutation, { kind: 'story_position' }>['payload']
   ) => Promise<unknown>;
+  syncLearnerRewards?: (
+    learnerId: string,
+    payload: LearnerRewardState
+  ) => Promise<unknown>;
 }): Promise<{ synced: number; remaining: number }> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     const pending = await getPendingQueueCount();
@@ -154,8 +172,11 @@ export async function flushOfflineQueue(handlers: {
     try {
       if (item.kind === 'lesson_progress') {
         await handlers.syncProgress(item.lessonId, item.payload);
-      } else {
+      } else if (item.kind === 'story_position') {
         await handlers.syncStoryPosition(item.storyId, item.payload);
+      } else if (item.kind === 'learner_rewards') {
+        if (!handlers.syncLearnerRewards) continue;
+        await handlers.syncLearnerRewards(item.learnerId, item.payload);
       }
       await removeOfflineMutation(item.id);
       synced += 1;
@@ -200,3 +221,37 @@ export async function getCachedContent<T>(key: string): Promise<T | null> {
     req.onerror = () => resolve(null);
   });
 }
+
+export async function deleteCachedContent(key: string): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE_CACHE, 'readwrite');
+    tx.objectStore(STORE_CACHE).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+export async function clearAllCachedContent(): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE_CACHE, 'readwrite');
+    tx.objectStore(STORE_CACHE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+export async function getCachedContentCount(): Promise<number> {
+  const db = await openDb();
+  if (!db) return 0;
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE_CACHE, 'readonly');
+    const req = tx.objectStore(STORE_CACHE).count();
+    req.onsuccess = () => resolve(Number(req.result) || 0);
+    req.onerror = () => resolve(0);
+  });
+}
+

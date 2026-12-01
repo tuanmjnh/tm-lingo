@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -50,25 +51,36 @@ import {
   ensureParentAccount,
   getAccountDoc,
   listFirestoreLearners,
+  saveFirestoreLearnerRewards,
   saveFirestoreProgress,
   saveFirestoreStoryPosition,
+  subscribeLearnerRewards,
   subscribeLearners,
   subscribeProgress,
   syncStudentObserverSnapshots,
   updateFirestoreLearnerPreferences,
   updateFirestoreLearnerProfile,
+  updateFirestoreParentalGate,
   upsertAccountDoc,
 } from '@/lib/firestoreService';
-import { flushOfflineQueue } from '@/lib/offlineQueue';
+import { enqueueOfflineMutation, flushOfflineQueue } from '@/lib/offlineQueue';
 import {
+  applySyncedLearnerRewards,
+  applySyncedParentalGate,
+  areLearnerRewardsEqual,
   computeGoalStreak,
   getMasteredWordsList,
   getTodayDateKey,
   getTrickyWordsForReview,
   isParentalGateEnabled,
+  LEARNER_REWARDS_UPDATED_EVENT,
   loadLearnerRewards,
+  mergeLearnerRewards,
   recordDailyGoalMet,
+  subscribeLocalParentalGateMutations,
+  subscribeLocalRewardMutations,
 } from '@/lib/learnerRewards';
+import { importPackageWordsForLearner } from '@/lib/vocabularyImporter';
 import {
   applyAppearanceToDocument,
   loadAppearanceSettings,
@@ -82,29 +94,151 @@ import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { PWAInstallButton } from '@/components/tm-ui/PWAInstallButton';
 import { OfflineIndicator } from '@/components/tm-ui/OfflineIndicator';
 import { DailyGoalProgressRing } from '@/components/tm-ui/DailyGoalProgressRing';
-import { DailyGoalCelebrationOverlay } from '@/components/tm-ui/DailyGoalCelebrationOverlay';
 import { LearningTipOfTheDay } from '@/components/tm-ui/LearningTipOfTheDay';
-import { SmartWordReviewModal } from '@/components/tm-ui/SmartWordReviewModal';
 import { playCelebrationFanfare } from '@/lib/audio/soundEffects';
 import { NotificationBell } from '@/components/tm-ui/NotificationBell';
-import { StickerBookModal } from '@/components/tm-ui/StickerBookModal';
-import { ParentalGateModal } from '@/components/tm-ui/ParentalGateModal';
-import { SettingsSlideover } from '@/components/tm-ui/SettingsSlideover';
-import { AccountAuthModal } from '@/components/tm-ui/AccountAuthModal';
-import { LandingHomepage } from '@/components/tm-ui/LandingHomepage';
-import { LearnerOnboardingFlow } from '@/components/tm-ui/LearnerOnboardingFlow';
 import { BrandLogo } from '@/components/tm-ui/BrandLogo';
 import { AppLoadingScreen } from '@/components/tm-ui/AppLoadingScreen';
-import { FamilyHomeDashboard } from '@/components/home/FamilyHomeDashboard';
-import { LessonPlayer } from '@/components/lesson-player/LessonPlayer';
-import { StoryReader } from '@/components/story-reader/StoryReader';
-import { ParentPanel } from '@/components/parent/ParentPanel';
-import { StudentSelfHub } from '@/components/student/StudentSelfHub';
-import { AdminWorkspace } from '@/components/admin/AdminWorkspace';
+import { ModuleLoadingFallback } from '@/components/tm-ui/ModuleLoadingFallback';
 import { Button } from '@/components/tm-ui/Button';
-import { AdminLoginView } from '@/components/admin/AdminLoginView';
 import { Select } from '@/components/tm-ui/Select';
-import { GamesHubView } from '@/components/games/GamesHubView';
+import { getAdminPath, type AdminSection } from '@/lib/adminRoutes';
+
+// Lightweight helper kept local so AiRoleplayPractice stays code-split
+function isLearnerEligibleForRoleplay(learner: LearnerProfile): boolean {
+  return (
+    learner.ageYears >= 9 ||
+    ['9-11', '12-14', '15-18'].includes(learner.ageBand)
+  );
+}
+
+// Heavy route views (code-split on demand)
+const LandingHomepage = dynamic(
+  () =>
+    import('@/components/tm-ui/LandingHomepage').then((m) => m.LandingHomepage),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const LearnerOnboardingFlow = dynamic(
+  () =>
+    import('@/components/tm-ui/LearnerOnboardingFlow').then(
+      (m) => m.LearnerOnboardingFlow
+    ),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const FamilyHomeDashboard = dynamic(
+  () =>
+    import('@/components/home/FamilyHomeDashboard').then(
+      (m) => m.FamilyHomeDashboard
+    ),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const LessonPlayer = dynamic(
+  () =>
+    import('@/components/lesson-player/LessonPlayer').then(
+      (m) => m.LessonPlayer
+    ),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const AiRoleplayPractice = dynamic(
+  () =>
+    import('@/components/experiences/AiRoleplayPractice').then(
+      (m) => m.AiRoleplayPractice
+    ),
+  { ssr: false, loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const GamesHubView = dynamic(
+  () => import('@/components/games/GamesHubView').then((m) => m.GamesHubView),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const StoryReader = dynamic(
+  () =>
+    import('@/components/story-reader/StoryReader').then((m) => m.StoryReader),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const ParentPanel = dynamic(
+  () => import('@/components/parent/ParentPanel').then((m) => m.ParentPanel),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const StudentSelfHub = dynamic(
+  () =>
+    import('@/components/student/StudentSelfHub').then((m) => m.StudentSelfHub),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const AdminWorkspace = dynamic(
+  () =>
+    import('@/components/admin/AdminWorkspace').then((m) => m.AdminWorkspace),
+  { loading: () => <ModuleLoadingFallback variant="workspace" /> }
+);
+const AdminLoginView = dynamic(
+  () =>
+    import('@/components/admin/AdminLoginView').then((m) => m.AdminLoginView),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const AdminNotificationBell = dynamic(
+  () =>
+    import('@/components/admin/AdminNotificationBell').then(
+      (m) => m.AdminNotificationBell
+    ),
+  { ssr: false }
+);
+
+// Heavy overlays & modals (loaded only when opened)
+const AdminSettingsSlideover = dynamic(
+  () =>
+    import('@/components/admin/AdminSettingsSlideover').then(
+      (m) => m.AdminSettingsSlideover
+    ),
+  { ssr: false }
+);
+const SettingsSlideover = dynamic(
+  () =>
+    import('@/components/tm-ui/SettingsSlideover').then(
+      (m) => m.SettingsSlideover
+    ),
+  { ssr: false }
+);
+const AccountAuthModal = dynamic(
+  () =>
+    import('@/components/tm-ui/AccountAuthModal').then(
+      (m) => m.AccountAuthModal
+    ),
+  { ssr: false }
+);
+const DailyGoalCelebrationOverlay = dynamic(
+  () =>
+    import('@/components/tm-ui/DailyGoalCelebrationOverlay').then(
+      (m) => m.DailyGoalCelebrationOverlay
+    ),
+  { ssr: false }
+);
+const StickerBookModal = dynamic(
+  () =>
+    import('@/components/tm-ui/StickerBookModal').then(
+      (m) => m.StickerBookModal
+    ),
+  { ssr: false }
+);
+const SmartWordReviewModal = dynamic(
+  () =>
+    import('@/components/tm-ui/SmartWordReviewModal').then(
+      (m) => m.SmartWordReviewModal
+    ),
+  { ssr: false }
+);
+const ParentalGateModal = dynamic(
+  () =>
+    import('@/components/tm-ui/ParentalGateModal').then(
+      (m) => m.ParentalGateModal
+    ),
+  { ssr: false }
+);
+const OfflinePacksModal = dynamic(
+  () =>
+    import('@/components/tm-ui/OfflinePacksModal').then(
+      (m) => m.OfflinePacksModal
+    ),
+  { ssr: false }
+);
 
 type AppTab =
   | 'home'
@@ -227,6 +361,7 @@ export function App({ initialTab = 'home' }: AppProps) {
     reducedMotion: false,
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [offlinePacksOpen, setOfflinePacksOpen] = useState(false);
 
   // Account Auth Modal & Pre-selected Age Band from Landing Page
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -270,8 +405,21 @@ export function App({ initialTab = 'home' }: AppProps) {
   const [staffUser, setStaffUser] = useState<AuthUserProfile | null>(null);
   const [staffChecking, setStaffChecking] = useState(true);
   const [iamMode, setIamMode] = useState<'tm-hub' | 'local-dev'>('local-dev');
+  const [databaseMode, setDatabaseMode] = useState<
+    'mongodb' | 'in-memory' | undefined
+  >(undefined);
   const [staffBusy, setStaffBusy] = useState(false);
   const [staffError, setStaffError] = useState<string | null>(null);
+
+  const navigateAdminSection = useCallback((section: AdminSection) => {
+    const targetPath = getAdminPath(section);
+    if (typeof window !== 'undefined') {
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, []);
 
   const [languages, setLanguages] = useState<LocaleConfig[]>([]);
   const [ageGroups, setAgeGroups] = useState<AgeGroupConfig[]>([]);
@@ -304,6 +452,9 @@ export function App({ initialTab = 'home' }: AppProps) {
   const [kidFocusMode, setKidFocusMode] = useState(false);
   const [stickerBookOpen, setStickerBookOpen] = useState(false);
   const [wordReviewOpen, setWordReviewOpen] = useState(false);
+  const [preferredGameDeck, setPreferredGameDeck] = useState<
+    'package' | 'tricky' | 'mixed'
+  >('package');
   const [goalCelebrationOpen, setGoalCelebrationOpen] = useState(false);
   const [goalStreakVersion, setGoalStreakVersion] = useState(0);
   const [parentGateOpen, setParentGateOpen] = useState(false);
@@ -386,6 +537,7 @@ export function App({ initialTab = 'home' }: AppProps) {
       .then((health) => {
         if (mounted) {
           setIamMode(health.iamMode);
+          setDatabaseMode(health.databaseMode);
           setStorageSummary({
             bucket: health.storageBucket,
             provider: health.storageProvider,
@@ -498,6 +650,9 @@ export function App({ initialTab = 'home' }: AppProps) {
         ]);
         if (accDoc?.accountType) {
           setAccountType(accDoc.accountType);
+        }
+        if (typeof accDoc?.parentalGateEnabled === 'boolean') {
+          applySyncedParentalGate(accDoc.parentalGateEnabled);
         }
         setLearners(fsLearners);
         if (fsLearners.length > 0) {
@@ -617,6 +772,118 @@ export function App({ initialTab = 'home' }: AppProps) {
     void refreshProgress(activeLearnerId);
   }, [activeLearnerId, verifiedFirebaseUid, refreshProgress]);
 
+  // Reactively re-read local reward summaries whenever local or cloud sync updates them
+  const [rewardsSyncTick, setRewardsSyncTick] = useState(0);
+  useEffect(() => {
+    const onUpdated = () => setRewardsSyncTick((v) => v + 1);
+    window.addEventListener(LEARNER_REWARDS_UPDATED_EVENT, onUpdated);
+    return () =>
+      window.removeEventListener(LEARNER_REWARDS_UPDATED_EVENT, onUpdated);
+  }, []);
+
+  // Two-way Firestore sync for active learner rewards (stickers, streaks, dailyLog, trickyWords)
+  useEffect(() => {
+    if (!verifiedFirebaseUid || !activeLearnerId) return;
+    const unsubscribe = subscribeLearnerRewards(
+      verifiedFirebaseUid,
+      activeLearnerId,
+      (remote) => {
+        const local = loadLearnerRewards(activeLearnerId);
+        if (!remote) {
+          const hasLocalData =
+            local.unlockedStickerIds.length > 1 ||
+            local.placedStickers.length > 0 ||
+            Object.keys(local.dailyLog).length > 0 ||
+            Object.keys(local.trickyWords).length > 0 ||
+            (local.goalMetDates?.length ?? 0) > 0;
+          if (hasLocalData) {
+            void saveFirestoreLearnerRewards(
+              verifiedFirebaseUid,
+              activeLearnerId,
+              local
+            ).catch(() =>
+              enqueueOfflineMutation({
+                kind: 'learner_rewards',
+                learnerId: activeLearnerId,
+                payload: local,
+              })
+            );
+          }
+          return;
+        }
+        const merged = mergeLearnerRewards(local, remote);
+        if (!areLearnerRewardsEqual(local, merged)) {
+          applySyncedLearnerRewards(activeLearnerId, merged);
+        }
+        if (!areLearnerRewardsEqual(remote, merged)) {
+          void saveFirestoreLearnerRewards(
+            verifiedFirebaseUid,
+            activeLearnerId,
+            merged
+          ).catch(() =>
+            enqueueOfflineMutation({
+              kind: 'learner_rewards',
+              learnerId: activeLearnerId,
+              payload: merged,
+            })
+          );
+        }
+      },
+      () => {
+        // non-blocking when offline or rules not yet deployed
+      }
+    );
+    return () => unsubscribe();
+  }, [verifiedFirebaseUid, activeLearnerId]);
+
+  // Debounced upload of local reward mutations to Firestore (with IndexedDB offline fallback)
+  useEffect(() => {
+    if (!verifiedFirebaseUid) return;
+    const timers = new Map<string, number>();
+    const unsubscribe = subscribeLocalRewardMutations((learnerId, state) => {
+      const existingTimer = timers.get(learnerId);
+      if (existingTimer) window.clearTimeout(existingTimer);
+      const timerId = window.setTimeout(() => {
+        timers.delete(learnerId);
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          void enqueueOfflineMutation({
+            kind: 'learner_rewards',
+            learnerId,
+            payload: state,
+          });
+          return;
+        }
+        void saveFirestoreLearnerRewards(
+          verifiedFirebaseUid,
+          learnerId,
+          state
+        ).catch(() =>
+          enqueueOfflineMutation({
+            kind: 'learner_rewards',
+            learnerId,
+            payload: state,
+          })
+        );
+      }, 600);
+      timers.set(learnerId, timerId);
+    });
+    return () => {
+      unsubscribe();
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, [verifiedFirebaseUid]);
+
+  // Sync Parental Gate toggle changes to Firestore parent account document
+  useEffect(() => {
+    if (!verifiedFirebaseUid) return;
+    return subscribeLocalParentalGateMutations((enabled) => {
+      void updateFirestoreParentalGate(verifiedFirebaseUid, enabled).catch(
+        () => undefined
+      );
+    });
+  }, [verifiedFirebaseUid]);
+
   // Flush IndexedDB offline sync queue on mount and reconnect
   useEffect(() => {
     let active = true;
@@ -636,6 +903,14 @@ export function App({ initialTab = 'home' }: AppProps) {
                 ...payload,
               })
             : apiClient.saveStoryPosition(storyId, payload),
+        syncLearnerRewards: verifiedFirebaseUid
+          ? (learnerId, payload) =>
+              saveFirestoreLearnerRewards(
+                verifiedFirebaseUid,
+                learnerId,
+                payload
+              )
+          : undefined,
       }).then((res) => {
         if (!active || res.synced === 0) return;
         setLastSyncedCount(res.synced);
@@ -1198,9 +1473,10 @@ export function App({ initialTab = 'home' }: AppProps) {
       ? packages
       : packages.filter((p) => p.ageBand.includes(packageAgeFilter));
 
-  const todayRewards = activeLearner
-    ? loadLearnerRewards(activeLearner.id)
-    : null;
+  const todayRewards =
+    activeLearner && rewardsSyncTick >= 0
+      ? loadLearnerRewards(activeLearner.id)
+      : null;
   const todayEntry = todayRewards?.dailyLog[getTodayDateKey()];
   const completedLessonToday = (todayEntry?.lessonsCompleted ?? 0) > 0;
   const completedStoryToday = (todayEntry?.storiesRead ?? 0) > 0;
@@ -1380,6 +1656,12 @@ export function App({ initialTab = 'home' }: AppProps) {
                   {isVi ? 'Bắt đầu' : 'Get started'}
                 </button>
               </nav>
+            ) : activeTab === 'admin' ? (
+              <div className="hidden md:flex items-center gap-2 text-xs font-medium text-muted">
+                <span className="inline-flex items-center rounded-md border border-hairline surface-muted px-2 py-0.5 text-[11px] font-medium text-strong">
+                  {isVi ? 'Cổng quản trị' : 'Admin Console'}
+                </span>
+              </div>
             ) : (
               <div className="hidden md:block text-xs font-medium text-subtle">
                 {isOnboarding
@@ -1390,50 +1672,86 @@ export function App({ initialTab = 'home' }: AppProps) {
               </div>
             )}
 
-            {/* Zone 3: Right Actions — [Primary CTA] -> [Notification Slideover] -> [Settings Slideover (always rightmost)] */}
+            {/* Zone 3: Right Actions — Distinct Admin vs Consumer Notification & Settings Slideovers */}
             <div className="flex items-center gap-2 shrink-0">
-              {!parentUser && activeTab !== 'admin' ? (
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={() => openAuthModal('signup')}
-                  className="px-3 sm:px-4"
-                >
-                  {isVi ? 'Tạo tài khoản' : 'Create account'}
-                </Button>
-              ) : hasAuthenticatedWorkspace ? (
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={scrollToLessonStage}
-                  className="px-3 sm:px-4"
-                >
-                  {messages.nav.startLesson}
-                </Button>
-              ) : null}
+              {activeTab === 'admin' ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    onClick={leaveAdminToHome}
+                    className="hidden sm:inline-flex"
+                  >
+                    {isVi ? 'Về ứng dụng' : 'Learner App'}
+                  </Button>
+                  {staffUser && (
+                    <AdminNotificationBell
+                      uiLocale={currentInterfaceLocale}
+                      staffUser={staffUser}
+                      onNavigateSection={navigateAdminSection}
+                    />
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="square"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label={
+                      isVi
+                        ? 'Mở cài đặt trang quản trị'
+                        : 'Open admin console preferences'
+                    }
+                    title={isVi ? 'Cài đặt quản trị' : 'Admin preferences'}
+                    className="shrink-0"
+                  >
+                    <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {!parentUser ? (
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      onClick={() => openAuthModal('signup')}
+                      className="px-3 sm:px-4"
+                    >
+                      {isVi ? 'Tạo tài khoản' : 'Create account'}
+                    </Button>
+                  ) : hasAuthenticatedWorkspace ? (
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      onClick={scrollToLessonStage}
+                      className="px-3 sm:px-4"
+                    >
+                      {messages.nav.startLesson}
+                    </Button>
+                  ) : null}
 
-              {signedInActorId && (
-                <NotificationBell
-                  userId={signedInActorId}
-                  interfaceLocale={currentInterfaceLocale}
-                  onNavigateTab={navigateTab}
-                />
+                  {signedInActorId && (
+                    <NotificationBell
+                      userId={signedInActorId}
+                      interfaceLocale={currentInterfaceLocale}
+                      onNavigateTab={navigateTab}
+                    />
+                  )}
+
+                  <Button
+                    variant="secondary"
+                    size="square"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label={
+                      isVi
+                        ? 'Mở cài đặt giao diện, ngôn ngữ và màu sắc'
+                        : 'Open appearance, language and color settings'
+                    }
+                    title={isVi ? 'Cài đặt ứng dụng' : 'App settings'}
+                    className="shrink-0"
+                  >
+                    <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
+                  </Button>
+                </>
               )}
-
-              <Button
-                variant="secondary"
-                size="square"
-                onClick={() => setSettingsOpen(true)}
-                aria-label={
-                  isVi
-                    ? 'Mở cài đặt giao diện, ngôn ngữ và màu sắc'
-                    : 'Open appearance, language and color settings'
-                }
-                title={isVi ? 'Cài đặt ứng dụng' : 'App settings'}
-                className="shrink-0"
-              >
-                <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
-              </Button>
             </div>
           </div>
         </header>
@@ -2240,6 +2558,13 @@ export function App({ initialTab = 'home' }: AppProps) {
                         }
                       />
                     </div>
+
+                    {!kidFocusMode && isLearnerEligibleForRoleplay(activeLearner) && (
+                      <AiRoleplayPractice
+                        learner={activeLearner}
+                        onWordSaved={() => setGoalStreakVersion((v) => v + 1)}
+                      />
+                    )}
                   </>
                 )}
 
@@ -2251,6 +2576,8 @@ export function App({ initialTab = 'home' }: AppProps) {
                     onSelectPackage={setActivePackageId}
                     messages={messages}
                     onOpenStickerBook={() => setStickerBookOpen(true)}
+                    initialDeckMode={preferredGameDeck}
+                    onDeckModeConsumed={() => setPreferredGameDeck('package')}
                   />
                 )}
 
@@ -2407,38 +2734,88 @@ export function App({ initialTab = 'home' }: AppProps) {
         </nav>
       )}
 
-      {/* Settings Slideover (Dark Mode, Accent Colors, Language, Audio, Reduced Motion) */}
-      <SettingsSlideover
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        interfaceLocale={currentInterfaceLocale}
-        uiLocales={uiLocales}
-        appearance={appearance}
-        onChangeThemeMode={handleChangeThemeMode}
-        onChangeAccentColor={handleChangeAccentColor}
-        onChangeReducedMotion={handleChangeReducedMotion}
-        onChangeInterfaceLocale={handleChangeInterfaceLocale}
-        parentUser={parentUser}
-        onOpenAuth={(mode) => openAuthModal(mode)}
-        onSignOut={() => void handleParentSignOut()}
-      />
+      {/* Settings Slideover — Distinct Admin Console vs Consumer Learner App */}
+      {settingsOpen &&
+        (activeTab === 'admin' ? (
+          <AdminSettingsSlideover
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            interfaceLocale={currentInterfaceLocale}
+            appearance={appearance}
+            onChangeThemeMode={handleChangeThemeMode}
+            onChangeAccentColor={handleChangeAccentColor}
+            onChangeReducedMotion={handleChangeReducedMotion}
+            onChangeInterfaceLocale={handleChangeInterfaceLocale}
+            staffUser={staffUser}
+            staffIamMode={iamMode}
+            databaseMode={databaseMode}
+            storageProvider={storageSummary.provider}
+            storageBucket={storageSummary.bucket}
+            onNavigateSection={navigateAdminSection}
+            onExitAdmin={leaveAdminToHome}
+            onStaffSignOut={handleStaffSignOut}
+          />
+        ) : (
+          <SettingsSlideover
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            interfaceLocale={currentInterfaceLocale}
+            uiLocales={uiLocales}
+            appearance={appearance}
+            onChangeThemeMode={handleChangeThemeMode}
+            onChangeAccentColor={handleChangeAccentColor}
+            onChangeReducedMotion={handleChangeReducedMotion}
+            onChangeInterfaceLocale={handleChangeInterfaceLocale}
+            parentUser={parentUser}
+            onOpenAuth={(mode) => openAuthModal(mode)}
+            onSignOut={() => void handleParentSignOut()}
+            onOpenOfflineManager={() => {
+              setSettingsOpen(false);
+              setOfflinePacksOpen(true);
+            }}
+          />
+        ))}
+
+      {/* Offline Packs & Cache Storage Manager Modal */}
+      {offlinePacksOpen && (
+        <OfflinePacksModal
+          open={offlinePacksOpen}
+          onClose={() => setOfflinePacksOpen(false)}
+          interfaceLocale={currentInterfaceLocale}
+          learningLocale={activeLearner?.preferences.learningLocale || 'en'}
+          explanationLocale={
+            activeLearner?.preferences.explanationLocale ||
+            currentInterfaceLocale ||
+            'vi'
+          }
+          narrationLocale={
+            activeLearner?.preferences.narrationLocale ||
+            activeLearner?.preferences.learningLocale ||
+            'en'
+          }
+          packages={packages}
+          messages={messages}
+        />
+      )}
 
       {/* Account Sign Up / Sign In Modal */}
-      <AccountAuthModal
-        open={authModalOpen}
-        initialMode={authModalMode}
-        interfaceLocale={currentInterfaceLocale}
-        busy={parentAuthBusy}
-        error={parentAuthError}
-        notice={parentAuthNotice}
-        onClose={() => setAuthModalOpen(false)}
-        onSignInGoogle={handleParentSignInGoogle}
-        onSignInEmail={handleParentSignInEmail}
-        onSignUpEmail={handleParentSignUpEmail}
-      />
+      {authModalOpen && (
+        <AccountAuthModal
+          open={authModalOpen}
+          initialMode={authModalMode}
+          interfaceLocale={currentInterfaceLocale}
+          busy={parentAuthBusy}
+          error={parentAuthError}
+          notice={parentAuthNotice}
+          onClose={() => setAuthModalOpen(false)}
+          onSignInGoogle={handleParentSignInGoogle}
+          onSignInEmail={handleParentSignInEmail}
+          onSignUpEmail={handleParentSignUpEmail}
+        />
+      )}
 
       {/* Daily 100% Learning Goal Celebration Overlay */}
-      {activeLearner && (
+      {goalCelebrationOpen && activeLearner && (
         <DailyGoalCelebrationOverlay
           open={goalCelebrationOpen}
           learnerName={activeLearner.nickname}
@@ -2469,7 +2846,7 @@ export function App({ initialTab = 'home' }: AppProps) {
       )}
 
       {/* Smart Tricky-Words Review Modal */}
-      {activeLearner && (
+      {wordReviewOpen && activeLearner && (
         <SmartWordReviewModal
           open={wordReviewOpen}
           learnerId={activeLearner.id}
@@ -2478,8 +2855,30 @@ export function App({ initialTab = 'home' }: AppProps) {
           audioSpeed={activeLearner.preferences.audioSpeed}
           isVi={isVi}
           reducedMotion={effectiveReducedMotion}
+          availablePackages={packages.map((pkg) => ({
+            id: pkg.id,
+            title:
+              pkg.titles[currentInterfaceLocale] ||
+              pkg.titles[activeLearner.preferences.learningLocale] ||
+              pkg.titles.en ||
+              pkg.id,
+            conceptCount: pkg.conceptCount,
+          }))}
+          onImportPackageWords={(packageId) =>
+            importPackageWordsForLearner({
+              learner: activeLearner,
+              packageId,
+              packages,
+              interfaceLocale: currentInterfaceLocale,
+            })
+          }
           onClose={() => setWordReviewOpen(false)}
           onReviewChanged={() => setGoalStreakVersion((v) => v + 1)}
+          onPlayTrickyWordsGame={() => {
+            setWordReviewOpen(false);
+            setPreferredGameDeck('tricky');
+            navigateTab('games');
+          }}
         />
       )}
 

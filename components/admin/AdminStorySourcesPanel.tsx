@@ -12,7 +12,6 @@ import {
   RefreshCw,
   Rss,
   Save,
-  X,
 } from 'lucide-react';
 import type {
   AgeGroupConfig,
@@ -25,6 +24,8 @@ import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
 import { GridList, ViewModeToggle } from '@/components/tm-ui/GridList';
+import { Modal } from '@/components/tm-ui/Modal';
+import { Button } from '@/components/tm-ui/Button';
 
 interface AdminStorySourcesPanelProps {
   interfaceLocale: string;
@@ -434,14 +435,14 @@ export function AdminStorySourcesPanel({
             />
 
             {canPublish && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={openCreateForm}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-solid text-white text-xs font-semibold cursor-pointer"
+                icon={<Plus className="w-3.5 h-3.5" />}
               >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>{isVi ? 'Thêm nguồn truyện' : 'Add Story Source'}</span>
-              </button>
+                {isVi ? 'Thêm nguồn truyện' : 'Add Story Source'}
+              </Button>
             )}
           </div>
         </div>
@@ -461,30 +462,63 @@ export function AdminStorySourcesPanel({
         )}
       </section>
 
-      {/* Add / Edit Source Form */}
-      {showForm && canPublish && (
-        <form
-          onSubmit={handleSubmitForm}
-          className="rounded-2xl border border-accent bg-accent-soft/40 p-6 space-y-4"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-strong">
-              {editingId
-                ? isVi
-                  ? `Chỉnh sửa nguồn: ${editingId}`
-                  : `Edit Source: ${editingId}`
-                : isVi
-                  ? 'Thêm nguồn truyện kể mới'
-                  : 'Add New Storytelling Source'}
-            </h3>
-            <button
-              type="button"
+      {/* Add / Edit Story Source Modal */}
+      <Modal
+        open={showForm && canPublish}
+        onClose={() => {
+          if (!saving) setShowForm(false);
+        }}
+        title={
+          editingId
+            ? isVi
+              ? `Chỉnh sửa nguồn: ${editingId}`
+              : `Edit Source: ${editingId}`
+            : isVi
+              ? 'Thêm nguồn truyện kể mới'
+              : 'Add New Storytelling Source'
+        }
+        description={
+          isVi
+            ? 'Cấu hình đầu nối, URL nguồn, danh mục và nhóm tuổi áp dụng.'
+            : 'Configure connector type, feed URL, categories, and target age bands.'
+        }
+        closeLabel={isVi ? 'Đóng' : 'Close'}
+        sizeClassName="max-w-2xl"
+        busy={saving}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={saving}
               onClick={() => setShowForm(false)}
-              className="p-1.5 rounded-lg text-muted hover:glass-strong cursor-pointer"
             >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
+              {isVi ? 'Hủy' : 'Cancel'}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form="story-source-form"
+              disabled={saving}
+              icon={
+                saving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )
+              }
+            >
+              {isVi ? 'Lưu nguồn truyện' : 'Save Source'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="story-source-form"
+          onSubmit={handleSubmitForm}
+          className="space-y-4"
+        >
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <label className="space-y-1 text-xs font-semibold text-strong">
@@ -660,45 +694,21 @@ export function AdminStorySourcesPanel({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-strong cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formEnabled}
-                onChange={(e) => setFormEnabled(e.target.checked)}
-                className="w-4 h-4 accent-sky-600"
-              />
-              <span>
-                {isVi
-                  ? 'Hiển thị ngay cho người dùng ở mục Khám phá truyện'
-                  : 'Enable immediately in user Story Discovery'}
-              </span>
-            </label>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="px-4 py-2 rounded-xl border border-hairline glass-strong text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-              >
-                {isVi ? 'Hủy' : 'Cancel'}
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-solid text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
-              >
-                {saving ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>{isVi ? 'Lưu nguồn truyện' : 'Save Source'}</span>
-              </button>
-            </div>
-          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-strong cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={formEnabled}
+              onChange={(e) => setFormEnabled(e.target.checked)}
+              className="w-4 h-4 accent-current"
+            />
+            <span>
+              {isVi
+                ? 'Hiển thị ngay cho người dùng ở mục Khám phá truyện'
+                : 'Enable immediately in user Story Discovery'}
+            </span>
+          </label>
         </form>
-      )}
+      </Modal>
 
       {/* Sources List */}
       <GridList

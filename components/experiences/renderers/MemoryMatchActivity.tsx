@@ -17,6 +17,8 @@ export interface MemoryPairItem {
   id: string;
   term: string;
   translation?: string;
+  example?: string;
+  exampleTranslation?: string;
   assetRef: string;
   audioUrl?: string;
 }

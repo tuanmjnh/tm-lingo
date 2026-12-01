@@ -119,13 +119,13 @@ async function fetchAndStoreAsset(cache, rawUrl) {
   return false;
 }
 
-async function precacheBucketAssets(bucket, urls) {
+async function precacheBucketAssets(bucket, urls, options = {}) {
   const cacheName = bucket === 'story' ? CACHE_STORY : CACHE_LESSON;
   const uniqueUrls = Array.from(
     new Set(
       (Array.isArray(urls) ? urls : [])
         .filter((u) => isSafeCacheableUrl(u))
-        .slice(0, 60)
+        .slice(0, 120)
         .map((u) => new URL(u, self.location.origin).toString())
     )
   );
@@ -135,18 +135,20 @@ async function precacheBucketAssets(bucket, urls) {
   }
 
   const cache = await caches.open(cacheName);
-  const desiredSet = new Set(uniqueUrls);
 
-  // Prune stale assets from previous lesson/storybook so only the active/recent one occupies this bucket
-  try {
-    const existingKeys = await cache.keys();
-    await Promise.all(
-      existingKeys
-        .filter((req) => !desiredSet.has(req.url))
-        .map((req) => cache.delete(req))
-    );
-  } catch {
-    // ignore cleanup errors
+  // Only prune other entries when explicitly requested; otherwise support multiple offline packs
+  if (options.pruneOthers) {
+    try {
+      const desiredSet = new Set(uniqueUrls);
+      const existingKeys = await cache.keys();
+      await Promise.all(
+        existingKeys
+          .filter((req) => !desiredSet.has(req.url))
+          .map((req) => cache.delete(req))
+      );
+    } catch {
+      // ignore cleanup errors
+    }
   }
 
   // Fetch missing or refresh API responses in small parallel batches
@@ -166,6 +168,18 @@ async function precacheBucketAssets(bucket, urls) {
       })
     );
     cachedCount += results.filter(Boolean).length;
+  }
+
+  // Keep a generous FIFO safety ceiling so multi-pack caches never grow unbounded
+  try {
+    const maxBucketEntries = 260;
+    const allKeys = await cache.keys();
+    if (allKeys.length > maxBucketEntries) {
+      const excess = allKeys.length - maxBucketEntries;
+      await Promise.all(allKeys.slice(0, excess).map((req) => cache.delete(req)));
+    }
+  } catch {
+    // ignore trim errors
   }
 
   return { cachedCount, totalCount: uniqueUrls.length };

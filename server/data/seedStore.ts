@@ -641,6 +641,8 @@ export class LingoRepository {
           label: learnLoc.term,
           explanationLabel: explainLoc.term,
           assetRef: concept.assetRef,
+          exampleSentence: learnLoc.example,
+          explanationExample: explainLoc.example,
         };
       });
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { History, RefreshCw, Search, Shield, Users } from 'lucide-react';
+import { Edit3, History, RefreshCw, Save, Search, Shield, Users } from 'lucide-react';
 import type {
   AuthUserProfile,
   ManagedUserRecord,
@@ -12,6 +12,8 @@ import type {
 import { isRootRoleList } from '@/packages/contracts/permissions';
 import type { UiMessages } from '@/lib/i18n/messages';
 import { apiClient } from '@/lib/apiClient';
+import { Button } from '@/components/tm-ui/Button';
+import { Modal } from '@/components/tm-ui/Modal';
 import { Select } from '@/components/tm-ui/Select';
 import { GridList, ViewModeToggle } from '@/components/tm-ui/GridList';
 
@@ -93,6 +95,8 @@ export function AdminAuditPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<ManagedUserRecord | null>(null);
+  const [draftRole, setDraftRole] = useState<UserRole>('teacher');
   const [auditQuery, setAuditQuery] = useState('');
   const [auditView, setAuditView] = useState<'list' | 'grid'>('list');
   const [auditCategory, setAuditCategory] = useState<AuditCategory>('all');
@@ -123,20 +127,29 @@ export function AdminAuditPanel({
     void loadData();
   }, [loadData]);
 
-  const handleRoleChange = async (userId: string, nextRole: UserRole) => {
-    setUpdatingId(userId);
+  const openEditRole = (user: ManagedUserRecord) => {
+    setDraftRole(user.role === 'admin' ? 'admin' : 'teacher');
+    setError(null);
+    setEditingUser(user);
+  };
+
+  const handleSaveRoleModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setUpdatingId(editingUser.userId);
     setError(null);
     setNotice(null);
     try {
-      const res = await apiClient.updateUserRole(userId, nextRole);
+      const res = await apiClient.updateUserRole(editingUser.userId, draftRole);
       setUsers((prev) =>
-        prev.map((u) => (u.userId === userId ? res.user : u))
+        prev.map((u) => (u.userId === editingUser.userId ? res.user : u))
       );
       setNotice(
         isVi
           ? `Đã cập nhật vai trò cho ${res.user.email}.`
           : `Updated role for ${res.user.email}.`
       );
+      setEditingUser(null);
       const logsRes = await apiClient.listAuditLogs(40).catch(() => null);
       if (logsRes) setLogs(logsRes.logs);
     } catch (err) {
@@ -155,10 +168,13 @@ export function AdminAuditPanel({
       <section className="rounded-2xl border border-hairline glass-strong p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold text-accent">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-accent">
               <Users className="w-4 h-4" aria-hidden="true" />
               <span>
                 {isVi ? 'Quản lý nhân sự' : 'Staff Management'}
+              </span>
+              <span className="text-[11px] font-mono text-muted border border-hairline rounded-md px-1.5 py-0.5">
+                {iamSource === 'tm-hub' ? 'TM-Hub IAM' : 'Local IAM'}
               </span>
             </div>
             <h2 className="text-xl font-bold text-strong">
@@ -172,15 +188,16 @@ export function AdminAuditPanel({
                 : 'Staff accounts are kept separate from parent accounts. Permanent deletion is reserved exclusively for Root; Administrators and Teachers use Archive and Restore.'}
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="md"
             disabled={loading}
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 control-h rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+            icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isVi ? 'Làm mới' : 'Refresh'}</span>
-          </button>
+            {isVi ? 'Làm mới' : 'Refresh'}
+          </Button>
         </div>
 
         {notice && (
@@ -252,23 +269,16 @@ export function AdminAuditPanel({
                             {isVi ? 'Bảo vệ (Root)' : 'Protected (Root)'}
                           </span>
                         ) : (
-                          <Select size="sm"
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
                             disabled={busy}
-                            value={user.role}
-                            onChange={(value) =>
-                              void handleRoleChange(
-                                user.userId,
-                                value as UserRole
-                              )
-                            }
+                            onClick={() => openEditRole(user)}
+                            icon={<Edit3 className="w-3.5 h-3.5" aria-hidden="true" />}
                           >
-                            <option value="teacher">
-                              {messages.parent.roleTeacher} (teacher)
-                            </option>
-                            <option value="admin">
-                              {messages.parent.roleAdmin} (admin)
-                            </option>
-                          </Select>
+                            {isVi ? 'Đổi vai trò' : 'Edit role'}
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -401,6 +411,90 @@ export function AdminAuditPanel({
           )}
         />
       </section>
+
+      <Modal
+        open={Boolean(editingUser)}
+        onClose={() => {
+          if (!updatingId) setEditingUser(null);
+        }}
+        title={isVi ? 'Cập nhật vai trò nhân sự' : 'Update Staff Role'}
+        description={
+          editingUser
+            ? `${editingUser.displayName ?? editingUser.email} (${editingUser.email})`
+            : undefined
+        }
+        sizeClassName="max-w-md"
+        busy={Boolean(updatingId)}
+        closeLabel={isVi ? 'Đóng' : 'Close'}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={Boolean(updatingId)}
+              onClick={() => setEditingUser(null)}
+            >
+              {isVi ? 'Hủy' : 'Cancel'}
+            </Button>
+            <Button
+              type="submit"
+              form="staff-role-edit-form"
+              variant="primary"
+              size="md"
+              disabled={
+                Boolean(updatingId) ||
+                !editingUser ||
+                draftRole === editingUser.role
+              }
+              icon={<Save className="w-3.5 h-3.5" aria-hidden="true" />}
+            >
+              {updatingId
+                ? isVi
+                  ? 'Đang lưu...'
+                  : 'Saving...'
+                : isVi
+                  ? 'Lưu vai trò'
+                  : 'Save role'}
+            </Button>
+          </>
+        }
+      >
+        {editingUser && (
+          <form
+            id="staff-role-edit-form"
+            onSubmit={handleSaveRoleModal}
+            className="space-y-4"
+          >
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-strong">
+                {isVi ? 'Vai trò phân quyền' : 'Assigned Role'}
+              </span>
+              <Select
+                size="lg"
+                value={draftRole}
+                onChange={(value) => setDraftRole(value as UserRole)}
+              >
+                <option value="teacher">
+                  {messages.parent.roleTeacher} (teacher)
+                </option>
+                <option value="admin">
+                  {messages.parent.roleAdmin} (admin)
+                </option>
+              </Select>
+            </label>
+            <p className="text-xs text-muted leading-relaxed rounded-xl border border-hairline surface-muted p-3">
+              {draftRole === 'admin'
+                ? isVi
+                  ? 'Quản trị viên có quyền xuất bản học liệu, quản lý cấu hình hệ thống, thông báo và lưu trữ/khôi phục dữ liệu.'
+                  : 'Administrators can publish curriculum, manage system settings, notifications, and archive/restore records.'
+                : isVi
+                  ? 'Giáo viên có thể soạn thảo bản nháp bài học, truyện kể, tải lên học liệu và gửi duyệt nội dung.'
+                  : 'Teachers can draft lessons and stories, upload learning media, and submit content for review.'}
+            </p>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

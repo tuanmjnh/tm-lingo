@@ -5,25 +5,80 @@ import {
   ArrowLeft,
   Ear,
   Gamepad2,
+  Headphones,
   Layers,
+  ListOrdered,
   Play,
   Puzzle,
   SpellCheck,
   Timer,
+  Trophy,
 } from 'lucide-react';
 import type { VoiceProfile } from '@/packages/contracts/types';
 import type { UiMessages } from '@/lib/i18n/messages';
+import dynamic from 'next/dynamic';
 import { stopSpeaking } from '@/lib/audio/speechPlayer';
-import {
-  MemoryMatchActivity,
-  type MemoryPairItem,
-} from '@/components/experiences/renderers/MemoryMatchActivity';
-import { WordBuilderActivity } from '@/components/experiences/renderers/WordBuilderActivity';
-import { PictureSprintActivity } from '@/components/experiences/renderers/PictureSprintActivity';
-import { ListenPickActivity } from '@/components/experiences/renderers/ListenPickActivity';
-import { WordGuessActivity } from '@/components/experiences/renderers/WordGuessActivity';
+import type { MemoryPairItem } from '@/components/experiences/renderers/MemoryMatchActivity';
+import { ModuleLoadingFallback } from '@/components/tm-ui/ModuleLoadingFallback';
 
-export type MiniGameId = 'memory' | 'word' | 'sprint' | 'listen' | 'guess';
+const MemoryMatchActivity = dynamic(
+  () =>
+    import('@/components/experiences/renderers/MemoryMatchActivity').then(
+      (m) => m.MemoryMatchActivity
+    ),
+  { loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const WordBuilderActivity = dynamic(
+  () =>
+    import('@/components/experiences/renderers/WordBuilderActivity').then(
+      (m) => m.WordBuilderActivity
+    ),
+  { loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const PictureSprintActivity = dynamic(
+  () =>
+    import('@/components/experiences/renderers/PictureSprintActivity').then(
+      (m) => m.PictureSprintActivity
+    ),
+  { loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const ListenPickActivity = dynamic(
+  () =>
+    import('@/components/experiences/renderers/ListenPickActivity').then(
+      (m) => m.ListenPickActivity
+    ),
+  { loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const WordGuessActivity = dynamic(
+  () =>
+    import('@/components/experiences/renderers/WordGuessActivity').then(
+      (m) => m.WordGuessActivity
+    ),
+  { loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const SentenceBuilderActivity = dynamic(
+  () =>
+    import('@/components/experiences/renderers/SentenceBuilderActivity').then(
+      (m) => m.SentenceBuilderActivity
+    ),
+  { loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const DictationPracticeActivity = dynamic(
+  () =>
+    import('@/components/experiences/renderers/DictationPracticeActivity').then(
+      (m) => m.DictationPracticeActivity
+    ),
+  { loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+
+export type MiniGameId =
+  | 'memory'
+  | 'word'
+  | 'sprint'
+  | 'listen'
+  | 'guess'
+  | 'sentence'
+  | 'dictation';
 
 export type { MemoryPairItem };
 
@@ -36,6 +91,7 @@ interface MiniGameHubProps {
   voiceProfile?: VoiceProfile | null;
   accent?: string;
   preschoolAssist?: boolean;
+  bestScores?: Record<string, number>;
   onGameComplete?: (game: MiniGameId, wordsCount: number) => void;
 }
 
@@ -48,6 +104,7 @@ export function MiniGameHub({
   voiceProfile,
   accent,
   preschoolAssist = true,
+  bestScores,
   onGameComplete,
 }: MiniGameHubProps) {
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null);
@@ -93,6 +150,20 @@ export function MiniGameHub({
       title: t.guessTitle,
       description: t.guessDesc,
       icon: Puzzle,
+      available: items.length >= 1,
+    },
+    {
+      id: 'sentence',
+      title: t.sentenceTitle,
+      description: t.sentenceDesc,
+      icon: ListOrdered,
+      available: items.length >= 1,
+    },
+    {
+      id: 'dictation',
+      title: t.dictationTitle,
+      description: t.dictationDesc,
+      icon: Headphones,
       available: items.length >= 1,
     },
   ];
@@ -190,6 +261,36 @@ export function MiniGameHub({
             }
           />
         )}
+
+        {activeGame === 'sentence' && (
+          <SentenceBuilderActivity
+            items={items}
+            messages={messages}
+            learningLocale={learningLocale}
+            isVi={isVi}
+            audioSpeed={audioSpeed}
+            voiceProfile={voiceProfile}
+            accent={accent}
+            onComplete={(sentencesSolved) =>
+              onGameComplete?.('sentence', Math.max(1, sentencesSolved))
+            }
+          />
+        )}
+
+        {activeGame === 'dictation' && (
+          <DictationPracticeActivity
+            items={items}
+            messages={messages}
+            learningLocale={learningLocale}
+            isVi={isVi}
+            audioSpeed={audioSpeed}
+            voiceProfile={voiceProfile}
+            accent={accent}
+            onComplete={(itemsSolved) =>
+              onGameComplete?.('dictation', Math.max(1, itemsSolved))
+            }
+          />
+        )}
       </div>
     );
   }
@@ -207,6 +308,7 @@ export function MiniGameHub({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {games.map((game) => {
           const Icon = game.icon;
+          const best = bestScores?.[game.id] ?? 0;
           return (
             <button
               key={game.id}
@@ -224,10 +326,18 @@ export function MiniGameHub({
                 <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
                   <Icon className="w-5 h-5" aria-hidden="true" />
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-subtle group-hover:text-accent">
-                  <Play className="w-3 h-3" aria-hidden="true" />
-                  {t.play}
-                </span>
+                <div className="flex items-center gap-2">
+                  {best > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning-soft text-warning text-[10px] font-semibold tabular-nums">
+                      <Trophy className="w-3 h-3" aria-hidden="true" />
+                      {isVi ? `Kỷ lục ${best}` : `Best ${best}`}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-subtle group-hover:text-accent">
+                    <Play className="w-3 h-3" aria-hidden="true" />
+                    {t.play}
+                  </span>
+                </div>
               </div>
               <div className="space-y-1">
                 <p className="text-sm font-bold text-strong">{game.title}</p>

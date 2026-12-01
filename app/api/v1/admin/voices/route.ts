@@ -9,6 +9,7 @@ import {
   listVoices,
   upsertVoiceProfile,
 } from '@/server/data/voiceRepository';
+import { getVoiceSourcesStatus } from '@/server/services/ttsService';
 
 const voiceSchema = z.object({
   voiceId: z
@@ -38,8 +39,11 @@ export async function GET(request: NextRequest) {
         request.nextUrl.searchParams.get('includeArchived') === '1';
       const locale =
         request.nextUrl.searchParams.get('locale')?.trim() || undefined;
-      const voices = await listVoices({ locale, includeArchived });
-      return NextResponse.json({ voices });
+      const [voices, sourcesStatus] = await Promise.all([
+        listVoices({ locale, includeArchived }),
+        getVoiceSourcesStatus(),
+      ]);
+      return NextResponse.json({ voices, sourcesStatus });
     }
   );
 }

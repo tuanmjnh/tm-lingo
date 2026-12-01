@@ -10,6 +10,7 @@
 7. All document IDs enforce strict character/length regexes (`^[a-zA-Z0-9_\-]+$` or `^[A-Z0-9]{6}$`); all strings enforce `.size()` bounds; arrays enforce `.size() <= 50` and first-element type validation.
 8. Immutable ownership/audit fields (`parentId`, `learnerId`, `studentUid`, `parentUid`, `inviteCode`, `createdAt`) cannot change after creation; timestamps MUST equal `request.time`.
 9. Shadow/extra fields (e.g., `role`, `isAdmin`, `email`) are rejected via strict `hasAll()` + `hasOnly()` and action-scoped `affectedKeys().hasOnly()`.
+10. `/parents/{parentId}/rewards/{learnerId}` is strictly owner-only, requires an existing parent and learner document on create, and enforces hard bounds on all arrays and maps (`unlockedStickerIds <= 60`, `placedStickers <= 40`, `dailyLog <= 180`, `trickyWords <= 200`, `goalMetDates <= 400`). Account-level `parentalGateEnabled` on `/parents/{parentId}` is an optional boolean mutable only by the verified owner.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must All Return PERMISSION_DENIED)
 1. **Unauthenticated Read**: `get /parents/uid-a/learners/learner-1` with `auth = null`.

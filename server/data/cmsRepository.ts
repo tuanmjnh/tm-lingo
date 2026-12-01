@@ -253,7 +253,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         en: 'Build phonics confidence and everyday classroom sentences for Grades 1–3.',
         vi: 'Luyện phát âm chuẩn và mẫu câu giao tiếp ngắn hằng ngày dành cho Lớp 1–3.',
       },
-      conceptCount: 3,
+      conceptCount: 5,
       concepts: [
         {
           conceptId: 'school.notebook',
@@ -309,6 +309,42 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
             },
           },
         },
+        {
+          conceptId: 'school.backpack',
+          schemaVersion: 1,
+          assetRef: 'img-apple',
+          localizations: {
+            en: {
+              term: 'backpack',
+              example: 'I pack my textbooks into my blue backpack every evening.',
+              explanation: 'A bag carried on the back to hold school books and supplies.',
+              pronunciationGuide: 'BAK-pak',
+            },
+            vi: {
+              term: 'ba lô đi học',
+              example: 'Mỗi tối em tự xếp sách vở vào chiếc ba lô xanh.',
+              explanation: 'Chiếc cặp đeo vai đựng sách vở và dụng cụ học tập.',
+            },
+          },
+        },
+        {
+          conceptId: 'school.schedule',
+          schemaVersion: 1,
+          assetRef: 'img-banana',
+          localizations: {
+            en: {
+              term: 'schedule',
+              example: 'Our morning schedule starts with English and music.',
+              explanation: 'A plan that lists times for lessons and daily routines.',
+              pronunciationGuide: 'SKEJ-ool',
+            },
+            vi: {
+              term: 'thời khóa biểu',
+              example: 'Thời khóa biểu buổi sáng bắt đầu bằng môn Tiếng Anh và Âm nhạc.',
+              explanation: 'Bảng sắp xếp giờ học và hoạt động hằng ngày.',
+            },
+          },
+        },
       ],
       status: 'published',
       publishedVersion: 1,
@@ -340,7 +376,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         en: 'Explore thematic science vocabulary and clear sentence fluency for Grades 4–5.',
         vi: 'Mở rộng vốn từ khoa học tự nhiên và luyện đọc hiểu đoạn ngắn dành cho Lớp 4–5.',
       },
-      conceptCount: 3,
+      conceptCount: 5,
       concepts: [
         {
           conceptId: 'science.ecosystem',
@@ -396,6 +432,42 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
             },
           },
         },
+        {
+          conceptId: 'science.condensation',
+          schemaVersion: 1,
+          assetRef: 'img-orange',
+          localizations: {
+            en: {
+              term: 'condensation',
+              example: 'Clouds form high in the sky through condensation.',
+              explanation: 'The cooling process where water vapor turns back into tiny droplets.',
+              pronunciationGuide: 'kon-den-SAY-shuhn',
+            },
+            vi: {
+              term: 'sự ngưng tụ',
+              example: 'Những đám mây trên bầu trời được hình thành nhờ sự ngưng tụ.',
+              explanation: 'Quá trình hơi nước gặp lạnh chuyển thành giọt nước nhỏ.',
+            },
+          },
+        },
+        {
+          conceptId: 'science.photosynthesis',
+          schemaVersion: 1,
+          assetRef: 'img-story-fruit-market',
+          localizations: {
+            en: {
+              term: 'photosynthesis',
+              example: 'Green leaves use sunlight and water for photosynthesis.',
+              explanation: 'How green plants make food and release oxygen using sunlight.',
+              pronunciationGuide: 'foh-toh-SIN-thuh-sis',
+            },
+            vi: {
+              term: 'quang hợp',
+              example: 'Lá xanh dùng ánh nắng và nước để thực hiện quá trình quang hợp.',
+              explanation: 'Quá trình cây xanh tạo chất dinh dưỡng và nhả khí oxy nhờ ánh sáng.',
+            },
+          },
+        },
       ],
       status: 'published',
       publishedVersion: 1,
@@ -427,7 +499,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         en: 'Natural conversation expressions and contextual vocabulary for Middle School (Grades 6–9).',
         vi: 'Luyện diễn đạt tự nhiên, từ vựng ngữ cảnh và đọc hiểu song ngữ cho THCS (Lớp 6–9).',
       },
-      conceptCount: 3,
+      conceptCount: 5,
       concepts: [
         {
           conceptId: 'comm.perspective',
@@ -483,6 +555,42 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
             },
           },
         },
+        {
+          conceptId: 'comm.empathy',
+          schemaVersion: 1,
+          assetRef: 'img-dog',
+          localizations: {
+            en: {
+              term: 'empathy',
+              example: 'Showing empathy makes teamwork warmer and more respectful.',
+              explanation: 'The ability to sense and understand another person’s feelings.',
+              pronunciationGuide: 'EM-puh-thee',
+            },
+            vi: {
+              term: 'sự thấu cảm',
+              example: 'Sự thấu cảm giúp làm việc nhóm trở nên gắn kết và tôn trọng hơn.',
+              explanation: 'Khả năng lắng nghe và đặt mình vào cảm xúc của người khác.',
+            },
+          },
+        },
+        {
+          conceptId: 'comm.initiative',
+          schemaVersion: 1,
+          assetRef: 'img-apple',
+          localizations: {
+            en: {
+              term: 'initiative',
+              example: 'She took the initiative to start a bilingual book club.',
+              explanation: 'The readiness to assess a situation and act independently.',
+              pronunciationGuide: 'ih-NISH-uh-tiv',
+            },
+            vi: {
+              term: 'tính chủ động / sáng kiến',
+              example: 'Bạn ấy đã chủ động khởi xướng một câu lạc bộ đọc sách song ngữ.',
+              explanation: 'Tinh thần tự giác đề xuất và bắt tay thực hiện ý tưởng mới.',
+            },
+          },
+        },
       ],
       status: 'published',
       publishedVersion: 1,
@@ -503,6 +611,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         'listening',
         'explore',
         'guided',
+        'game',
         'story',
       ],
       titles: {
@@ -513,7 +622,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         en: 'High-utility academic lexis and analytical expression for High School (Grades 10–12).',
         vi: 'Hệ thống từ vựng học thuật, diễn đạt chuẩn xác chuẩn bị cho kỳ thi THPT và chứng chỉ quốc tế.',
       },
-      conceptCount: 3,
+      conceptCount: 5,
       concepts: [
         {
           conceptId: 'acad.hypothesis',
@@ -566,6 +675,42 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
               term: 'sắc thái tinh tế',
               example: 'Đọc song ngữ giúp rèn sự nhạy bén với sắc thái văn hóa.',
               explanation: 'Sự khác biệt nhỏ nhưng giàu ý nghĩa về ngữ điệu hoặc ngữ nghĩa.',
+            },
+          },
+        },
+        {
+          conceptId: 'acad.coherent',
+          schemaVersion: 1,
+          assetRef: 'img-story-fruit-market',
+          localizations: {
+            en: {
+              term: 'coherent',
+              example: 'Each paragraph supports a coherent and persuasive argument.',
+              explanation: 'Logical, clearly structured, and consistent as a whole.',
+              pronunciationGuide: 'koh-HEER-uhnt',
+            },
+            vi: {
+              term: 'mạch lạc / nhất quán',
+              example: 'Mỗi đoạn văn đều củng cố cho một lập luận mạch lạc và thuyết phục.',
+              explanation: 'Có cấu trúc logic, liên kết chặt chẽ và dễ theo dõi.',
+            },
+          },
+        },
+        {
+          conceptId: 'acad.empirical',
+          schemaVersion: 1,
+          assetRef: 'img-story-sunny-farm',
+          localizations: {
+            en: {
+              term: 'empirical',
+              example: 'Policy proposals should rely on empirical data rather than assumptions.',
+              explanation: 'Based on verifiable observation or experimental evidence.',
+              pronunciationGuide: 'em-PIR-ih-kuhl',
+            },
+            vi: {
+              term: 'thực nghiệm / dựa trên dữ liệu',
+              example: 'Các đề xuất chính sách nên dựa trên dữ liệu thực nghiệm thay vì suy đoán.',
+              explanation: 'Được chứng minh bằng quan sát thực tế hoặc kết quả thí nghiệm.',
             },
           },
         },
@@ -1287,6 +1432,8 @@ export async function resolveLessonFromCms(params: {
       label: learnLoc.term,
       explanationLabel: explainLoc.term,
       assetRef: concept.assetRef,
+      exampleSentence: learnLoc.example,
+      explanationExample: explainLoc.example,
     };
   });
 

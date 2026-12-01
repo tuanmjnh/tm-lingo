@@ -39,8 +39,11 @@ import {
   computeGoalStreak,
   computeLast7Days,
   getMasteredWordsList,
-  getTrickyWordsForReview,
+  getSrsForecast7Days,
+  getVocabularyNotebookSummary,
 } from '@/lib/learnerRewards';
+import { Button } from '@/components/tm-ui/Button';
+import { LearningDigestPanel } from '@/components/tm-ui/LearningDigestPanel';
 import { Select } from '@/components/tm-ui/Select';
 
 interface StudentSelfHubProps {
@@ -175,8 +178,9 @@ export function StudentSelfHub({
     (sum, r) => sum + r.completedActivityIds.length,
     0
   );
-  const trickyCount = getTrickyWordsForReview(studentProfile.id).length;
   const masteredCount = getMasteredWordsList(studentProfile.id).length;
+  const vocabSummary = getVocabularyNotebookSummary(studentProfile.id);
+  const srsForecast = getSrsForecast7Days(studentProfile.id);
 
   // Keep linked parents' read-only snapshot fresh whenever student opens Hub
   useEffect(() => {
@@ -322,6 +326,36 @@ export function StudentSelfHub({
       </div>
 
       {/* Top Student Metrics Strip */}
+      {onOpenWordReview && vocabSummary.dueCount > 0 && (
+        <section className="rounded-2xl border border-accent bg-accent-soft/40 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-accent-solid text-white flex items-center justify-center shrink-0">
+              <Brain className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-strong tabular-nums">
+                {isVi
+                  ? `Hôm nay có ${vocabSummary.dueCount} từ đến hạn ôn ngắt quãng SM-2`
+                  : `${vocabSummary.dueCount} word${vocabSummary.dueCount === 1 ? '' : 's'} due for SM-2 review today`}
+              </p>
+              <p className="text-xs text-muted tabular-nums">
+                {isVi
+                  ? `Tỷ lệ nhớ ${srsForecast.retentionRate}% · Tổng ${vocabSummary.totalCount} từ trong sổ tay (${vocabSummary.masteredCount} đã thuộc)`
+                  : `${srsForecast.retentionRate}% retention · ${vocabSummary.totalCount} in notebook (${vocabSummary.masteredCount} mastered)`}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="primary"
+            size="md"
+            onClick={onOpenWordReview}
+            icon={<Brain className="w-3.5 h-3.5" aria-hidden="true" />}
+          >
+            {isVi ? 'Ôn SM-2 ngay' : 'Review SM-2'}
+          </Button>
+        </section>
+      )}
+
       <section className="surface-card rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-hairline">
         <div className="p-5 space-y-1">
           <p className="text-xs font-medium text-subtle">
@@ -365,28 +399,45 @@ export function StudentSelfHub({
 
         <div className="p-5 space-y-1">
           <p className="text-xs font-medium text-subtle">
-            {isVi ? 'Từ vựng cần ôn' : 'Words to review'}
+            {isVi ? 'Từ vựng đến hạn SM-2' : 'SM-2 words due'}
           </p>
           <p className="text-2xl sm:text-3xl font-bold text-strong tabular-nums">
-            {trickyCount}
+            {vocabSummary.dueCount}
           </p>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-subtle tabular-nums">
-              {masteredCount} {isVi ? 'đã thuộc' : 'mastered'}
+              {masteredCount}/{vocabSummary.totalCount} {isVi ? 'đã thuộc' : 'mastered'}
             </span>
-            {onOpenWordReview && trickyCount > 0 && (
+            {onOpenWordReview && (
               <button
                 type="button"
                 onClick={onOpenWordReview}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline cursor-pointer"
               >
                 <Brain className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isVi ? 'Ôn ngay' : 'Review'}</span>
+                <span>
+                  {vocabSummary.dueCount > 0
+                    ? isVi
+                      ? 'Ôn ngay'
+                      : 'Review'
+                    : isVi
+                      ? 'Sổ từ'
+                      : 'Notebook'}
+                </span>
               </button>
             )}
           </div>
         </div>
       </section>
+
+      {/* 7/30-Day Interactive Study Trends & Printable A4 Digest */}
+      <LearningDigestPanel
+        mode="student"
+        learner={studentProfile}
+        progressRecords={progressRecords}
+        messages={messages}
+        onOpenWordReview={onOpenWordReview}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left column: Profile + Study Preferences */}

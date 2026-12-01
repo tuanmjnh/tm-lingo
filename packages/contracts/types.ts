@@ -159,6 +159,8 @@ export interface ActivityOption {
   label: string;
   explanationLabel: string;
   assetRef: string;
+  exampleSentence?: string;
+  explanationExample?: string;
 }
 
 export interface PublicActivity {
@@ -714,4 +716,92 @@ export interface ExternalStoryCatalogItem {
   hasAudio?: boolean;
   estimatedMinutes?: number;
   alreadyImportedStoryId?: string | null;
+}
+
+export interface DictionaryLookupResult {
+  word: string;
+  normalized: string;
+  lemma?: string;
+  partOfSpeech?: string;
+  phonetic?: string;
+  meaningVi: string;
+  meaningEn: string;
+  example?: string;
+  assetRef?: string;
+  source: 'cms' | 'builtin' | 'ai' | 'fallback';
+}
+
+export interface PronunciationEvaluationResult {
+  transcript: string;
+  score: number;
+  tipVi: string;
+  tipEn: string;
+  providerUsed: string;
+  modelUsed: string;
+}
+
+export type RoleplayScenarioId =
+  | 'library-helper'
+  | 'cafe-order'
+  | 'new-classmate'
+  | 'science-fair'
+  | 'debate-club'
+  | 'travel-directions';
+
+export interface RoleplayScenarioInfo {
+  id: RoleplayScenarioId;
+  ageBands: string[];
+  cefrHint: string;
+  titleVi: string;
+  titleEn: string;
+  summaryVi: string;
+  summaryEn: string;
+  partnerRoleVi: string;
+  partnerRoleEn: string;
+  starterPromptEn: string;
+  starterTranslationVi: string;
+  suggestedStarters: string[];
+}
+
+export interface RoleplayMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface RoleplayVocabularyTip {
+  term: string;
+  meaningVi: string;
+  meaningEn: string;
+}
+
+export interface RoleplayTurnResponse {
+  reply: string;
+  translation: string;
+  coachTip: string;
+  betterExpression?: string;
+  suggestedReplies: string[];
+  keyVocabulary: RoleplayVocabularyTip[];
+  providerUsed: string;
+  modelUsed: string;
+}
+
+export interface VoiceSourcesStatus {
+  geminiTts: {
+    available: boolean;
+    model: string;
+    source: 'provider' | 'env' | 'none';
+    providerName?: string;
+    voices: Array<'Kore' | 'Puck' | 'Zephyr' | 'Charon' | 'Fenrir'>;
+  };
+  azureNeuralTts: {
+    available: boolean;
+    region?: string;
+  };
+  cloudRegionalTts: {
+    available: boolean;
+    locales: string[];
+  };
+  webSpeech: {
+    available: boolean;
+  };
 }

@@ -26,6 +26,10 @@ import type {
   StoryReadingPosition,
 } from '@/packages/contracts/types';
 import { db, handleFirestoreError, OperationType } from '@/lib/firebase';
+import {
+  normalizeLearnerRewards,
+  type LearnerRewardState,
+} from '@/lib/learnerRewards';
 
 function requireDb(): Firestore {
   if (!db) {
@@ -118,6 +122,7 @@ export interface ConsumerAccountDoc {
   parentId: string;
   displayName: string;
   accountType: AccountType;
+  parentalGateEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -139,11 +144,32 @@ export async function getAccountDoc(
       parentId: String(d.parentId ?? safeUid),
       displayName: String(d.displayName ?? 'User'),
       accountType,
+      parentalGateEnabled:
+        typeof d.parentalGateEnabled === 'boolean'
+          ? d.parentalGateEnabled
+          : undefined,
       createdAt: toIsoString(d.createdAt),
       updatedAt: toIsoString(d.updatedAt),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, docPath);
+  }
+}
+
+export async function updateFirestoreParentalGate(
+  parentId: string,
+  enabled: boolean
+): Promise<void> {
+  const firestore = requireDb();
+  const safeUid = sanitizeId(parentId, 128);
+  const docPath = `parents/${safeUid}`;
+  try {
+    await updateDoc(doc(firestore, 'parents', safeUid), {
+      parentalGateEnabled: Boolean(enabled),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, docPath);
   }
 }
 
@@ -722,6 +748,145 @@ export async function saveFirestoreStoryPosition(
         storyId: safeStoryId,
         narrationLocale: sanitizeLocale(input.narrationLocale, 'en'),
         segmentIndex: clampInt(input.segmentIndex, 0, 200),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+
+// ---------- Per-Learner Synced Rewards (Stickers, Streaks, Daily Log, Tricky Words) ----------
+
+function mapLearnerRewardsDoc(d: Record<string, unknown>): LearnerRewardState {
+  return normalizeLearnerRewards({
+    unlockedStickerIds: Array.isArray(d.unlockedStickerIds)
+      ? d.unlockedStickerIds.map(String)
+      : undefined,
+    placedStickers: Array.isArray(d.placedStickers)
+      ? (d.placedStickers as LearnerRewardState['placedStickers'])
+      : undefined,
+    dailyLog:
+      d.dailyLog && typeof d.dailyLog === 'object'
+        ? (d.dailyLog as LearnerRewardState['dailyLog'])
+        : undefined,
+    trickyWords:
+      d.trickyWords && typeof d.trickyWords === 'object'
+        ? (d.trickyWords as LearnerRewardState['trickyWords'])
+        : undefined,
+    goalMetDates: Array.isArray(d.goalMetDates)
+      ? d.goalMetDates.map(String)
+      : undefined,
+    longestGoalStreak:
+      typeof d.longestGoalStreak === 'number' ? d.longestGoalStreak : 0,
+  });
+}
+
+export function subscribeLearnerRewards(
+  parentId: string,
+  learnerId: string,
+  onChange: (state: LearnerRewardState | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  if (!db) {
+    onChange(null);
+    return () => undefined;
+  }
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const docPath = `parents/${safeParentId}/rewards/${safeLearnerId}`;
+  const ref = doc(db, 'parents', safeParentId, 'rewards', safeLearnerId);
+  return onSnapshot(
+    ref,
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onChange(null);
+        return;
+      }
+      onChange(mapLearnerRewardsDoc(snapshot.data() as Record<string, unknown>));
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      handleFirestoreError(error, OperationType.GET, docPath);
+    }
+  );
+}
+
+export async function saveFirestoreLearnerRewards(
+  parentId: string,
+  learnerId: string,
+  state: LearnerRewardState
+): Promise<void> {
+  const firestore = requireDb();
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const docPath = `parents/${safeParentId}/rewards/${safeLearnerId}`;
+  const ref = doc(firestore, 'parents', safeParentId, 'rewards', safeLearnerId);
+  const normalized = normalizeLearnerRewards(state);
+
+  const safeUnlocked = normalized.unlockedStickerIds
+    .slice(0, 60)
+    .map((id) => sanitizeId(id, 64));
+  const safePlaced = normalized.placedStickers.slice(0, 40).map((item) => ({
+    instanceId: sanitizeId(item.instanceId, 64),
+    stickerId: sanitizeId(item.stickerId, 64),
+    xPercent: Math.min(100, Math.max(0, Number(item.xPercent))),
+    yPercent: Math.min(100, Math.max(0, Number(item.yPercent))),
+  }));
+  const safeGoalDates = (normalized.goalMetDates ?? [])
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .slice(-400);
+  const safeLongestStreak = clampInt(normalized.longestGoalStreak ?? 0, 0, 3650);
+
+  // Strip undefined properties from trickyWords so Firestore never rejects undefined values
+  const safeTrickyWords: Record<string, Record<string, unknown>> = {};
+  for (const [k, v] of Object.entries(normalized.trickyWords).slice(0, 200)) {
+    const safeKey = k.slice(0, 80);
+    const entryDoc: Record<string, unknown> = {
+      term: sanitizeText(v.term, 80, safeKey),
+      replays: clampInt(v.replays, 1, 9999),
+      locale: sanitizeLocale(v.locale ?? 'en', 'en'),
+      masteredAt: v.masteredAt ? String(v.masteredAt).slice(0, 40) : null,
+      lastReviewedAt: v.lastReviewedAt
+        ? String(v.lastReviewedAt).slice(0, 40)
+        : null,
+      srsStage: clampInt(v.srsStage ?? 0, 0, 5),
+      nextReviewAt: v.nextReviewAt ? String(v.nextReviewAt).slice(0, 40) : null,
+    };
+    if (v.meaningVi) entryDoc.meaningVi = v.meaningVi.slice(0, 180);
+    if (v.meaningEn) entryDoc.meaningEn = v.meaningEn.slice(0, 180);
+    if (v.phonetic) entryDoc.phonetic = v.phonetic.slice(0, 60);
+    if (v.example) entryDoc.example = v.example.slice(0, 180);
+    if (v.assetRef) entryDoc.assetRef = v.assetRef.slice(0, 120);
+    safeTrickyWords[safeKey] = entryDoc;
+  }
+
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      await updateDoc(ref, {
+        unlockedStickerIds: safeUnlocked,
+        placedStickers: safePlaced,
+        dailyLog: normalized.dailyLog,
+        trickyWords: safeTrickyWords,
+        goalMetDates: safeGoalDates,
+        longestGoalStreak: safeLongestStreak,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        learnerId: safeLearnerId,
+        parentId: safeParentId,
+        unlockedStickerIds: safeUnlocked,
+        placedStickers: safePlaced,
+        dailyLog: normalized.dailyLog,
+        trickyWords: safeTrickyWords,
+        goalMetDates: safeGoalDates,
+        longestGoalStreak: safeLongestStreak,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

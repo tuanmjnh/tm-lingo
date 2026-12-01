@@ -9,9 +9,11 @@ import {
   Check,
   CheckCircle2,
   Cloud,
+  Download,
   Eye,
   EyeOff,
   Gamepad2,
+  Loader2,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -59,19 +61,34 @@ import {
   getCachedContent,
 } from '@/lib/offlineQueue';
 import {
+  downloadLessonOfflinePack,
   getLessonOfflineStatus,
   getLessonResourceKey,
+  isLessonPackDownloaded,
   precacheActiveLessonAssets,
   subscribeOfflineCacheStatus,
   verifyLessonOfflineReady,
   type OfflineCacheRecord,
+  type OfflineDownloadProgress,
 } from '@/lib/swPrecache';
 import { RENDERER_REGISTRY } from '@/components/experiences/renderers/ActivityRenderers';
 import {
   MascotCompanion,
   type MascotMood,
 } from '@/components/tm-ui/MascotCompanion';
-import { PronunciationPracticeBar } from '@/components/tm-ui/PronunciationPracticeBar';
+import dynamic from 'next/dynamic';
+import { ModuleLoadingFallback } from '@/components/tm-ui/ModuleLoadingFallback';
+
+const PronunciationPracticeBar = dynamic(
+  () =>
+    import('@/components/tm-ui/PronunciationPracticeBar').then(
+      (m) => m.PronunciationPracticeBar
+    ),
+  {
+    ssr: false,
+    loading: () => <ModuleLoadingFallback variant="inline" />,
+  }
+);
 
 interface LessonPlayerProps {
   learner: LearnerProfile;
@@ -151,6 +168,10 @@ export function LessonPlayer({
       cachedCount: 0,
       totalCount: 0,
     });
+  const [offlineSaving, setOfflineSaving] = useState(false);
+  const [offlineSaveProgress, setOfflineSaveProgress] =
+    useState<OfflineDownloadProgress | null>(null);
+  const [packSavedOffline, setPackSavedOffline] = useState(false);
 
   useEffect(() => {
     setSfxMuted(isSoundEffectsMuted());
@@ -301,18 +322,54 @@ export function LessonPlayer({
   ]);
 
   const activeLessonKey = lesson ? getLessonResourceKey(lesson) : '';
+  const activeLessonId = lesson?.lessonId ?? '';
+  const activeLessonLocale = lesson?.learningLocale ?? '';
 
   useEffect(() => {
     if (!activeLessonKey) {
       setOfflineCacheRecord({ status: 'idle', cachedCount: 0, totalCount: 0 });
+      setPackSavedOffline(false);
       return;
     }
     const refresh = () => {
       setOfflineCacheRecord(getLessonOfflineStatus(activeLessonKey));
+      setPackSavedOffline(
+        Boolean(activeLessonId) &&
+          isLessonPackDownloaded(activeLessonId, activeLessonLocale)
+      );
     };
     refresh();
     return subscribeOfflineCacheStatus(refresh);
-  }, [activeLessonKey]);
+  }, [activeLessonKey, activeLessonId, activeLessonLocale]);
+
+  const handleSaveLessonOffline = async () => {
+    if (!lesson || offlineSaving) return;
+    setOfflineSaving(true);
+    setOfflineSaveProgress({ phase: 'assets', done: 0, total: 1 });
+    try {
+      const activePkg =
+        packages.find((p) => p.id === lesson.lessonId) ?? null;
+      await downloadLessonOfflinePack({
+        packageId: lesson.lessonId,
+        title: lesson.title,
+        learningLocale: lesson.learningLocale,
+        explanationLocale: lesson.explanationLocale,
+        pkg: activePkg,
+        activeLesson: lesson,
+        includeAudio: true,
+        accent: selectedAccent,
+        voiceProfile: activeVoice,
+        onProgress: setOfflineSaveProgress,
+      });
+      setPackSavedOffline(true);
+      playSuccessChime();
+    } catch {
+      // ignore offline save errors if network dropped mid-download
+    } finally {
+      setOfflineSaving(false);
+      setOfflineSaveProgress(null);
+    }
+  };
 
   const activeActivity = lesson?.activities[currentIndex] ?? null;
 
@@ -359,13 +416,33 @@ export function LessonPlayer({
     if (!next) playSuccessChime();
   };
 
+  const extractActivityWordMeta = (termText: string) => {
+    if (!activeActivity) return undefined;
+    const normalizedTerm = termText.trim().toLowerCase();
+    const matchedOpt = activeActivity.options.find(
+      (opt) =>
+        (activeActivity.conceptId && opt.conceptId === activeActivity.conceptId) ||
+        opt.label.trim().toLowerCase() === normalizedTerm
+    );
+    const explanationText =
+      matchedOpt?.explanationLabel || activeActivity.promptExplanation || undefined;
+    const expLocale = lesson?.explanationLocale || 'vi';
+    return {
+      meaningVi: expLocale === 'vi' ? explanationText : undefined,
+      meaningEn: expLocale === 'en' ? explanationText : undefined,
+      phonetic: activeActivity.pronunciationGuide || undefined,
+      assetRef: matchedOpt?.assetRef || undefined,
+    };
+  };
+
   const handleSpeak = (text: string, locale: string) => {
     if (activeActivity) {
       recordWordReplay(
         learner.id,
         activeActivity.conceptId ?? activeActivity.id,
         text,
-        locale
+        locale,
+        extractActivityWordMeta(text)
       );
     }
     const useLessonVoice =
@@ -407,6 +484,32 @@ export function LessonPlayer({
         );
       } else {
         playGentleTryAgain();
+        const missedTerm =
+          result.revealedConcept?.term || activeActivity.spokenText;
+        if (missedTerm?.trim()) {
+          const baseMeta = extractActivityWordMeta(missedTerm);
+          const expLocale = lesson.explanationLocale || 'vi';
+          recordWordReplay(
+            learner.id,
+            activeActivity.conceptId ?? activeActivity.id,
+            missedTerm,
+            activeActivity.spokenLocale || lesson.learningLocale,
+            {
+              ...baseMeta,
+              meaningVi:
+                baseMeta?.meaningVi ||
+                (expLocale === 'vi'
+                  ? result.revealedConcept?.explanation
+                  : undefined),
+              meaningEn:
+                baseMeta?.meaningEn ||
+                (expLocale === 'en'
+                  ? result.revealedConcept?.explanation
+                  : undefined),
+              example: result.revealedConcept?.example || undefined,
+            }
+          );
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to check answer');
@@ -614,6 +717,39 @@ export function LessonPlayer({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={offlineSaving}
+              onClick={() => void handleSaveLessonOffline()}
+              title={
+                packSavedOffline
+                  ? messages.offline.updatePack
+                  : messages.offline.saveLessonOffline
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                packSavedOffline
+                  ? 'border-success bg-success-soft text-success'
+                  : 'border-hairline glass text-muted hover:bg-surface'
+              }`}
+            >
+              {offlineSaving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : packSavedOffline ? (
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span className="whitespace-nowrap tabular-nums">
+                {offlineSaving
+                  ? offlineSaveProgress
+                    ? `${messages.offline.savingLessonOffline} ${offlineSaveProgress.done}/${offlineSaveProgress.total}`
+                    : messages.offline.savingLessonOffline
+                  : packSavedOffline
+                    ? messages.offline.lessonOfflineSaved
+                    : messages.offline.saveLessonOffline}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => {

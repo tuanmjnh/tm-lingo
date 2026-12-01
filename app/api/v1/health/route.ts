@@ -20,6 +20,7 @@ export async function GET() {
       connected: mongo.connected,
       lastError: mongo.lastError,
     }),
+    databaseMode: mongo.connected ? 'mongodb' : 'in-memory',
     iamMode: isTmHubConfigured() ? 'tm-hub' : 'local-dev',
     storageBucket: storage.bucket,
     storageProvider: storage.provider,

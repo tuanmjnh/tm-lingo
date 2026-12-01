@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookmarkCheck,
+  BookmarkPlus,
   BookOpen,
   Check,
   ChevronLeft,
@@ -67,10 +69,16 @@ import {
   getStoryOfflineStatus,
   getStoryResourceKey,
   precacheStorybookAssets,
+  registerStoryOfflinePack,
   subscribeOfflineCacheStatus,
   verifyStoryOfflineReady,
   type OfflineCacheRecord,
 } from '@/lib/swPrecache';
+import {
+  getCachedDictionaryEntry,
+  getMemoryDictionaryEntry,
+  saveCachedDictionaryEntry,
+} from '@/lib/dictionaryCache';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { VoiceAccentControls } from '@/components/tm-ui/VoiceAccentControls';
 import {
@@ -80,9 +88,25 @@ import {
   saveVoiceSelection,
   VOICE_PREF_CHANGED_EVENT,
 } from '@/lib/voicePreferences';
-import { AudiobookPlayer } from '@/components/story-reader/AudiobookPlayer';
-import { StorySourceDiscovery } from '@/components/story-reader/StorySourceDiscovery';
+import dynamic from 'next/dynamic';
+import { ModuleLoadingFallback } from '@/components/tm-ui/ModuleLoadingFallback';
 import { Select } from '@/components/tm-ui/Select';
+
+const AudiobookPlayer = dynamic(
+  () =>
+    import('@/components/story-reader/AudiobookPlayer').then(
+      (m) => m.AudiobookPlayer
+    ),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+
+const StorySourceDiscovery = dynamic(
+  () =>
+    import('@/components/story-reader/StorySourceDiscovery').then(
+      (m) => m.StorySourceDiscovery
+    ),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
 
 interface StoryReaderProps {
   learner: LearnerProfile;
@@ -99,9 +123,16 @@ interface StoryReaderProps {
 
 interface WordPopEntry {
   word: string;
+  normalized?: string;
+  lemma?: string;
+  partOfSpeech?: string;
+  phonetic?: string;
   meaningVi: string;
   meaningEn: string;
+  example?: string;
   assetRef?: string;
+  source?: 'cms' | 'builtin' | 'ai' | 'fallback';
+  loading?: boolean;
 }
 
 const STORY_WORD_GLOSSARY: Record<string, WordPopEntry> = {
@@ -306,6 +337,8 @@ export function StoryReader({
   // Feature upgrades: Read-along highlight, Interactive Word Pop, Bedtime Mode + Sleep Timer
   const [activeWordIdx, setActiveWordIdx] = useState<number>(-1);
   const [poppedWord, setPoppedWord] = useState<WordPopEntry | null>(null);
+  const [savedWordKeys, setSavedWordKeys] = useState<Record<string, boolean>>({});
+  const wordLookupSeqRef = useRef(0);
   const [bedtimeMode, setBedtimeMode] = useState(false);
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState<0 | 5 | 10 | 15>(0);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number>(0);
@@ -747,6 +780,11 @@ export function StoryReader({
         story,
         effectiveNarrationLocale
       );
+      await registerStoryOfflinePack({
+        story,
+        narrationLocale: effectiveNarrationLocale,
+        audioCount: done,
+      });
       setStoryOfflineRecord(verified);
       setAudioSavedKey(activeStoryAudioKey);
       const ids = await getCachedStoryIds(storiesRef.current);
@@ -957,29 +995,121 @@ export function StoryReader({
   const handleWordTap = (rawToken: string) => {
     const normalized = cleanToken(rawToken);
     if (!normalized) return;
-    const glossaryMatch = STORY_WORD_GLOSSARY[normalized];
-    const entry: WordPopEntry = glossaryMatch ?? {
-      word: rawToken.replace(/[.,!?;:"'()]+$/g, ''),
-      meaningVi: isVi
-        ? 'Chạm nút Nghe chậm để luyện phát âm từ này cùng bé.'
-        : 'Tap Listen Slowly to practice pronouncing this word.',
-      meaningEn: 'Tap Listen Slowly to practice pronouncing this word.',
-    };
-    setPoppedWord(entry);
-    recordWordReplay(
-      learner.id,
-      `story-word:${normalized}`,
-      entry.word,
-      effectiveNarrationLocale
+    const displayWord = rawToken.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const sourceLocale = effectiveNarrationLocale;
+    const targetLocale = explanationLocale || 'vi';
+    const seq = ++wordLookupSeqRef.current;
+
+    const memHit = getMemoryDictionaryEntry(
+      normalized,
+      sourceLocale,
+      targetLocale
     );
+    const starterHit = STORY_WORD_GLOSSARY[normalized];
+
+    if (memHit) {
+      setPoppedWord({ ...memHit, word: displayWord || memHit.word, loading: false });
+    } else if (starterHit) {
+      setPoppedWord({
+        ...starterHit,
+        word: displayWord || starterHit.word,
+        normalized,
+        source: 'builtin',
+        loading: false,
+      });
+    } else {
+      setPoppedWord({
+        word: displayWord || normalized,
+        normalized,
+        meaningVi: 'Đang tra nghĩa theo ngữ cảnh câu chuyện...',
+        meaningEn: 'Looking up contextual meaning...',
+        loading: true,
+      });
+    }
+
     playSuccessChime();
     speakText({
-      text: entry.word,
-      locale: effectiveNarrationLocale,
+      text: displayWord || normalized,
+      locale: sourceLocale,
       accent: selectedAccent,
       rate: 0.82,
       voiceProfile: activeVoice,
     });
+
+    if (memHit) return;
+
+    void (async () => {
+      const cached = await getCachedDictionaryEntry(
+        normalized,
+        sourceLocale,
+        targetLocale
+      );
+      if (cached) {
+        if (wordLookupSeqRef.current === seq) {
+          setPoppedWord({
+            ...cached,
+            word: displayWord || cached.word,
+            loading: false,
+          });
+        }
+        return;
+      }
+
+      if (starterHit && typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
+
+      try {
+        const res = await apiClient.lookupWord({
+          word: displayWord || normalized,
+          sentence: segmentText,
+          sourceLocale,
+          targetLocale,
+          ageBand: learner.ageBand,
+        });
+        await saveCachedDictionaryEntry(res.entry, sourceLocale, targetLocale);
+        if (wordLookupSeqRef.current === seq) {
+          setPoppedWord({
+            ...res.entry,
+            word: displayWord || res.entry.word,
+            loading: false,
+          });
+        }
+      } catch {
+        if (wordLookupSeqRef.current === seq && !starterHit) {
+          setPoppedWord({
+            word: displayWord || normalized,
+            normalized,
+            meaningVi:
+              'Chạm "Nghe chậm" để luyện đọc từ này, hoặc lưu vào sổ ôn tập khi trực tuyến.',
+            meaningEn:
+              'Tap "Listen slowly" to practice this word, or save it to your review deck.',
+            source: 'fallback',
+            loading: false,
+          });
+        }
+      }
+    })();
+  };
+
+  const handleSavePoppedWordForReview = (entry: WordPopEntry) => {
+    const key = entry.normalized || cleanToken(entry.word);
+    if (!key) return;
+    recordWordReplay(
+      learner.id,
+      `story-word:${key}`,
+      entry.word,
+      effectiveNarrationLocale,
+      {
+        meaningVi: entry.source === 'fallback' ? undefined : entry.meaningVi,
+        meaningEn: entry.source === 'fallback' ? undefined : entry.meaningEn,
+        phonetic: entry.phonetic,
+        example: entry.example,
+        assetRef: entry.assetRef,
+      }
+    );
+    setSavedWordKeys((prev) => ({ ...prev, [key]: true }));
+    playSuccessChime();
   };
 
   const getLocaleLabel = (code: string) => {
@@ -1792,7 +1922,7 @@ export function StoryReader({
                                 : 'underline decoration-[var(--accent-500)] decoration-2 underline-offset-4 hover:bg-accent-soft'
                               : bedtimeMode
                                 ? 'hover:bg-stone-800'
-                                : '$1'
+                                : 'hover:bg-accent-soft'
                         }`}
                       >
                         {token}
@@ -1809,8 +1939,8 @@ export function StoryReader({
                   }`}
                 >
                   {isVi
-                    ? 'Mẹo: Chạm vào bất kỳ từ nào (đặc biệt các từ gạch chân) để xem minh họa và nghe đọc chậm.'
-                    : 'Tip: Tap any word (especially underlined keywords) to pop open its meaning and hear it slowly.'}
+                    ? 'Mẹo: Chạm vào bất kỳ từ nào để tra nghĩa theo ngữ cảnh, nghe đọc chậm và lưu vào mục ôn tập.'
+                    : 'Tip: Tap any word for contextual translation, slow pronunciation, and one-tap review saving.'}
                 </p>
 
                 {showTranslation && (
@@ -1827,78 +1957,173 @@ export function StoryReader({
               </div>
             )}
 
-            {/* Interactive Word Pop Card */}
-            {poppedWord && (
-              <div
-                className={`rounded-2xl border p-4 flex flex-wrap items-center gap-4 ${
-                  bedtimeMode
-                    ? 'border-amber-500/40 bg-stone-900 text-[#F5EFE6]'
-                    : 'border-sky-200 bg-sky-50/70 text-strong'
-                }`}
-              >
-                {poppedWord.assetRef && (
-                  <div className="w-16 h-16 rounded-xl overflow-hidden border border-hairline surface-base shrink-0">
-                    <AssetImage
-                      assetRef={poppedWord.assetRef}
-                      altOverride={poppedWord.word}
-                      className="w-full h-full object-contain p-1"
-                    />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Sparkles
-                      className={`w-4 h-4 shrink-0 ${
-                        bedtimeMode ? 'text-amber-300' : 'text-sky-600'
+            {/* Interactive Contextual Dictionary Pop Card */}
+            {poppedWord && (() => {
+              const wordKey =
+                poppedWord.normalized || cleanToken(poppedWord.word);
+              const isSavedForReview = Boolean(wordKey && savedWordKeys[wordKey]);
+              const sourceLabel =
+                poppedWord.source === 'cms'
+                  ? isVi
+                    ? 'Từ vựng bài học'
+                    : 'Curriculum vocab'
+                  : poppedWord.source === 'ai'
+                    ? isVi
+                      ? 'Từ điển ngữ cảnh'
+                      : 'Contextual dictionary'
+                    : poppedWord.source === 'builtin'
+                      ? isVi
+                        ? 'Từ điển nhanh'
+                        : 'Quick dictionary'
+                      : null;
+
+              return (
+                <div
+                  className={`rounded-2xl border p-4 flex flex-wrap items-start gap-4 ${
+                    bedtimeMode
+                      ? 'border-amber-500/40 bg-stone-900 text-[#F5EFE6]'
+                      : 'border-accent bg-accent-soft text-strong'
+                  }`}
+                >
+                  {poppedWord.assetRef && (
+                    <div className="w-16 h-16 rounded-xl overflow-hidden border border-hairline surface-base shrink-0">
+                      <AssetImage
+                        assetRef={poppedWord.assetRef}
+                        altOverride={poppedWord.word}
+                        className="w-full h-full object-contain p-1"
+                      />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {poppedWord.loading ? (
+                        <Loader2
+                          className={`w-4 h-4 shrink-0 animate-spin ${
+                            bedtimeMode ? 'text-amber-300' : 'text-accent'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Sparkles
+                          className={`w-4 h-4 shrink-0 ${
+                            bedtimeMode ? 'text-amber-300' : 'text-accent'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <p className="text-base font-bold">{poppedWord.word}</p>
+                      {poppedWord.phonetic && (
+                        <span
+                          className={`text-xs font-mono ${
+                            bedtimeMode ? 'text-amber-200/90' : 'text-muted'
+                          }`}
+                        >
+                          {poppedWord.phonetic}
+                        </span>
+                      )}
+                      {poppedWord.partOfSpeech && (
+                        <span
+                          className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                            bedtimeMode
+                              ? 'border-stone-700 bg-stone-800 text-stone-300'
+                              : 'border-hairline surface-base text-subtle'
+                          }`}
+                        >
+                          {poppedWord.partOfSpeech}
+                        </span>
+                      )}
+                      {sourceLabel && (
+                        <span
+                          className={`text-[11px] ${
+                            bedtimeMode ? 'text-stone-400' : 'text-subtle'
+                          }`}
+                        >
+                          · {sourceLabel}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`text-sm leading-relaxed ${
+                        bedtimeMode ? 'text-stone-200' : 'text-strong'
                       }`}
-                      aria-hidden="true"
-                    />
-                    <p className="text-base font-bold">{poppedWord.word}</p>
+                    >
+                      {isVi ? poppedWord.meaningVi : poppedWord.meaningEn}
+                    </p>
+                    {poppedWord.example && (
+                      <p
+                        className={`text-xs italic ${
+                          bedtimeMode ? 'text-stone-400' : 'text-muted'
+                        }`}
+                      >
+                        “{poppedWord.example}”
+                      </p>
+                    )}
                   </div>
-                  <p
-                    className={`text-xs ${
-                      bedtimeMode ? 'text-stone-300' : 'text-muted'
-                    }`}
-                  >
-                    {isVi ? poppedWord.meaningVi : poppedWord.meaningEn}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakText({
+                          text: poppedWord.word,
+                          locale: effectiveNarrationLocale,
+                          accent: selectedAccent,
+                          rate: 0.78,
+                          voiceProfile: activeVoice,
+                        })
+                      }
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                        bedtimeMode
+                          ? 'bg-amber-600 text-white hover:bg-amber-700'
+                          : 'bg-accent-solid text-white'
+                      }`}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isVi ? 'Nghe chậm' : 'Listen slowly'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSavePoppedWordForReview(poppedWord)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                        isSavedForReview
+                          ? bedtimeMode
+                            ? 'border-emerald-500/60 bg-emerald-950/60 text-emerald-200'
+                            : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : bedtimeMode
+                            ? 'border-stone-700 bg-stone-800 text-stone-200 hover:bg-stone-700'
+                            : 'border-hairline surface-base text-strong hover:bg-surface'
+                      }`}
+                    >
+                      {isSavedForReview ? (
+                        <BookmarkCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {isSavedForReview
+                          ? isVi
+                            ? 'Đã lưu ôn tập'
+                            : 'Saved to review'
+                          : isVi
+                            ? 'Lưu ôn tập'
+                            : 'Save to review'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPoppedWord(null)}
+                      aria-label={isVi ? 'Đóng thẻ từ' : 'Close word popup'}
+                      className={`p-1.5 rounded-lg cursor-pointer ${
+                        bedtimeMode
+                          ? 'text-stone-400 hover:bg-stone-800'
+                          : 'text-subtle hover:bg-surface-strong'
+                      }`}
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      speakText({
-                        text: poppedWord.word,
-                        locale: effectiveNarrationLocale,
-                        accent: selectedAccent,
-                        rate: 0.78,
-                        voiceProfile: activeVoice,
-                      })
-                    }
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-                      bedtimeMode
-                        ? 'bg-amber-600 text-white hover:bg-amber-700'
-                        : 'bg-sky-600 text-white hover:bg-sky-700'
-                    }`}
-                  >
-                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isVi ? 'Nghe chậm' : 'Listen slowly'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPoppedWord(null)}
-                    aria-label={isVi ? 'Đóng thẻ từ' : 'Close word popup'}
-                    className={`p-1.5 rounded-lg cursor-pointer ${
-                      bedtimeMode
-                        ? 'text-stone-400 hover:bg-stone-800'
-                        : 'text-subtle hover:bg-surface-strong'
-                    }`}
-                  >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             {autoAdvanceCountdown && (
               <div

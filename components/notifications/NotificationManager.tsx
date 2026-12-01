@@ -1,3 +1,5 @@
+'use client';
+
 import { useCallback, useEffect, useState } from 'react';
 import {
   Bell,
@@ -9,6 +11,7 @@ import {
   Smartphone,
   Trash2,
 } from 'lucide-react';
+import { z } from 'zod';
 import type {
   DeleteMode,
   NotificationCampaign,
@@ -28,6 +31,9 @@ import { PWAInstallButton } from '@/components/tm-ui/PWAInstallButton';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
+import { Modal } from '@/components/tm-ui/Modal';
+import { Button } from '@/components/tm-ui/Button';
+import { EmptyState } from '@/components/tm-ui/EmptyState';
 
 interface NotificationManagerProps {
   interfaceLocale: string;
@@ -41,6 +47,16 @@ const ALL_CATEGORIES: NotificationCategory[] = [
   'progress',
   'announcement',
 ];
+
+const campaignFormSchema = z.object({
+  title: z.string().trim().min(2, 'Tiêu đề tối thiểu 2 ký tự').max(100),
+  body: z.string().trim().min(4, 'Nội dung tối thiểu 4 ký tự').max(280),
+  category: z.enum(['reminder', 'story', 'progress', 'announcement']),
+  locale: z.string().trim().min(2).max(16),
+  targetUrl: z.string().trim().min(1).max(120),
+  status: z.enum(['draft', 'scheduled', 'sent']),
+  scheduledFor: z.string().nullable(),
+});
 
 export function NotificationManager({
   interfaceLocale,
@@ -64,7 +80,8 @@ export function NotificationManager({
     serviceWorkerReady: false,
   });
 
-  // Composer form state
+  // Create / Edit Campaign Modal state
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -73,9 +90,10 @@ export function NotificationManager({
   const [targetUrl, setTargetUrl] = useState('/');
   const [status, setStatus] = useState<NotificationStatus>('draft');
   const [scheduledFor, setScheduledFor] = useState('19:30');
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Device subscription state
-  const [deviceLabel, setDeviceLabel] = useState('Parent browser');
+  const [deviceLabel, setDeviceLabel] = useState('Admin test browser');
   const [selectedTopics, setSelectedTopics] =
     useState<NotificationCategory[]>([...ALL_CATEGORIES]);
 
@@ -137,7 +155,7 @@ export function NotificationManager({
     setTimeout(() => setNotice(null), 3500);
   };
 
-  const resetComposer = () => {
+  const openCreateModal = () => {
     setEditingId(null);
     setTitle('');
     setBody('');
@@ -146,41 +164,8 @@ export function NotificationManager({
     setTargetUrl('/');
     setStatus('draft');
     setScheduledFor('19:30');
-  };
-
-  const handleSaveCampaign = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !body.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const payload = {
-        title: title.trim(),
-        body: body.trim(),
-        category,
-        locale,
-        targetUrl,
-        status,
-        scheduledFor: status === 'scheduled' ? scheduledFor : null,
-      };
-      if (editingId) {
-        await apiClient.updateNotificationCampaign(editingId, payload);
-        showTempNotice(
-          isVi ? 'Đã cập nhật mẫu thông báo.' : 'Notification campaign updated.'
-        );
-      } else {
-        await apiClient.createNotificationCampaign(payload);
-        showTempNotice(
-          isVi ? 'Đã tạo mẫu thông báo mới.' : 'Notification campaign created.'
-        );
-      }
-      resetComposer();
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save campaign');
-    } finally {
-      setBusy(false);
-    }
+    setFormError(null);
+    setModalOpen(true);
   };
 
   const handleEditCampaign = (cmp: NotificationCampaign) => {
@@ -192,6 +177,52 @@ export function NotificationManager({
     setTargetUrl(cmp.targetUrl);
     setStatus(cmp.status === 'sent' ? 'draft' : cmp.status);
     setScheduledFor(cmp.scheduledFor ?? '19:30');
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const handleSaveCampaign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    const parsed = campaignFormSchema.safeParse({
+      title: title.trim(),
+      body: body.trim(),
+      category,
+      locale,
+      targetUrl: targetUrl.trim() || '/',
+      status,
+      scheduledFor: status === 'scheduled' ? scheduledFor : null,
+    });
+
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message || 'Dữ liệu chưa hợp lệ.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (editingId) {
+        await apiClient.updateNotificationCampaign(editingId, parsed.data);
+        showTempNotice(
+          isVi ? 'Đã cập nhật mẫu thông báo.' : 'Notification campaign updated.'
+        );
+      } else {
+        await apiClient.createNotificationCampaign(parsed.data);
+        showTempNotice(
+          isVi ? 'Đã tạo mẫu thông báo mới.' : 'Notification campaign created.'
+        );
+      }
+      setModalOpen(false);
+      setEditingId(null);
+      await loadData();
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Failed to save campaign'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleDeleteCampaign = async (campaignId: string, mode: DeleteMode) => {
@@ -199,7 +230,6 @@ export function NotificationManager({
     setError(null);
     try {
       await apiClient.deleteNotificationCampaign(campaignId, mode);
-      if (editingId === campaignId) resetComposer();
       await loadData();
       showTempNotice(
         mode === 'hard'
@@ -207,8 +237,8 @@ export function NotificationManager({
             ? 'Đã xóa vĩnh viễn chiến dịch thông báo.'
             : 'Permanently deleted campaign.'
           : isVi
-            ? 'Đã lưu trữ chiến dịch thông báo (có thể khôi phục).'
-            : 'Archived notification campaign (restorable).'
+            ? 'Đã lưu trữ chiến dịch thông báo.'
+            : 'Archived notification campaign.'
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete');
@@ -242,8 +272,8 @@ export function NotificationManager({
       if (result.log.mode === 'no-subscribers') {
         showTempNotice(
           isVi
-            ? 'Đã ghi nhận lịch sử gửi (chưa có thiết bị đăng ký — hãy bật thông báo ở cột bên phải).'
-            : 'Logged send event (no subscribed devices yet — enable notifications on the right).'
+            ? 'Đã ghi nhận lịch sử gửi (chưa có thiết bị đăng ký — bật nhận thử ở cột phải).'
+            : 'Logged send event (no subscribed devices yet).'
         );
       } else {
         showTempNotice(
@@ -253,7 +283,9 @@ export function NotificationManager({
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send notification');
+      setError(
+        err instanceof Error ? err.message : 'Failed to send notification'
+      );
     } finally {
       setBusy(false);
     }
@@ -288,7 +320,7 @@ export function NotificationManager({
       const subscription = await subscribeBrowserToPush(publicKey);
       await apiClient.subscribePush({
         subscription,
-        deviceLabel: deviceLabel.trim() || 'Parent browser',
+        deviceLabel: deviceLabel.trim() || 'Admin test browser',
         locale: interfaceLocale,
         topics:
           selectedTopics.length > 0 ? selectedTopics : ['reminder', 'story'],
@@ -296,8 +328,8 @@ export function NotificationManager({
       await loadData();
       showTempNotice(
         isVi
-          ? 'Đã đăng ký nhận thông báo học tập cho thiết bị này.'
-          : 'This device is now subscribed to study notifications.'
+          ? 'Đã đăng ký nhận thông báo thử trên trình duyệt này.'
+          : 'This browser is now subscribed to test notifications.'
       );
     } catch (err) {
       setError(
@@ -340,245 +372,102 @@ export function NotificationManager({
         : campaigns.filter((c) => !c.archivedAt && c.status === statusFilter);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       {!embedded && (
-        <div className="max-w-3xl space-y-2">
-          <h1 className="text-3xl font-bold text-strong">
-            {isVi
-              ? 'Quản trị thông báo nhắc học'
-              : 'Notification Management'}
+        <div className="max-w-3xl space-y-1.5">
+          <h1 className="text-xl font-semibold text-strong">
+            {isVi ? 'Quản trị thông báo nhắc học' : 'Notification Management'}
           </h1>
-          <p className="text-base text-muted leading-relaxed">
+          <p className="text-sm text-muted leading-relaxed">
             {isVi
-              ? 'Soạn thảo, lên lịch và gửi thông báo nhẹ nhàng cho phụ huynh (không gây áp lực điểm số cho trẻ), đồng thời quản lý thiết bị nhận thông báo.'
-              : 'Compose, schedule, and dispatch gentle parent notifications without pressuring children, and manage subscribed devices.'}
+              ? 'Soạn thảo, lên lịch và gửi thông báo nhẹ nhàng tới phụ huynh và học viên.'
+              : 'Compose, schedule, and dispatch gentle notifications to subscribed devices.'}
           </p>
         </div>
       )}
 
       {notice && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 flex items-center gap-2"
-        >
+        <div role="status" className="notice notice-success flex items-center gap-2">
           <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{notice}</span>
         </div>
       )}
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
-        >
+        <div role="alert" className="notice notice-warning">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Campaign Composer, List & Delivery Logs */}
-        <div className="lg:col-span-7 space-y-6">
-          <section className="rounded-2xl border border-hairline surface-base p-6 space-y-5">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-lg font-bold text-strong">
-                {editingId
-                  ? isVi
-                    ? 'Chỉnh sửa thông báo'
-                    : 'Edit notification'
-                  : isVi
-                    ? 'Tạo thông báo mới'
-                    : 'Compose notification'}
-              </h2>
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={resetComposer}
-                  className="text-xs font-semibold text-subtle hover:text-strong cursor-pointer"
-                >
-                  {isVi ? 'Hủy sửa' : 'Cancel edit'}
-                </button>
-              )}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Column: Campaigns & Delivery History */}
+        <div className="lg:col-span-7 space-y-5">
+          <section className="rounded-2xl border border-hairline glass-strong p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <h2 className="text-sm sm:text-base font-semibold text-strong">
+                  {isVi ? 'Danh sách chiến dịch thông báo' : 'Notification Campaigns'}
+                </h2>
+                <p className="text-xs text-muted">
+                  {isVi
+                    ? 'Tạo mẫu, chỉnh sửa, xem thử và phát Web Push tới thiết bị đăng ký.'
+                    : 'Create, edit, preview, and dispatch Web Push campaigns.'}
+                </p>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={openCreateModal}
+                icon={<Plus className="w-3.5 h-3.5" />}
+              >
+                {isVi ? 'Tạo thông báo' : 'New Campaign'}
+              </Button>
             </div>
 
-            <form onSubmit={handleSaveCampaign} className="space-y-4">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-muted">
-                  {isVi ? 'Tiêu đề thông báo' : 'Title'}
-                </span>
-                <input
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    isVi
-                      ? 'Ví dụ: 5 phút nghe truyện cùng bé tối nay'
-                      : 'e.g., Five calm minutes of English story time'
-                  }
-                  className="w-full field"
-                />
-              </label>
-
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-muted">
-                  {isVi ? 'Nội dung' : 'Message body'}
-                </span>
-                <textarea
-                  required
-                  rows={3}
-                  maxLength={280}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder={
-                    isVi
-                      ? 'Nội dung thân thiện, tích cực dành cho phụ huynh...'
-                      : 'Warm, pressure-free message for parents...'
-                  }
-                  className="w-full rounded-xl border border-hairline p-3.5 text-sm text-strong focus:outline-none focus:border-sky-500"
-                />
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-muted">
-                    {isVi ? 'Chủ đề' : 'Category'}
-                  </span>
-                  <Select
-                    value={category}
-                    onChange={(value) =>
-                      setCategory(value as NotificationCategory)
-                    }
-                  >
-                    {ALL_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {categoryLabels[cat]}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-muted">
-                    {isVi ? 'Ngôn ngữ' : 'Locale'}
-                  </span>
-                  <Select
-                    value={locale}
-                    onChange={(value) => setLocale(value)}
-                  >
-                    <option value="vi">Tiếng Việt (vi)</option>
-                    <option value="en">English (en)</option>
-                  </Select>
-                </label>
-
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-muted">
-                    {isVi ? 'Trạng thái' : 'Status'}
-                  </span>
-                  <Select
-                    value={status}
-                    onChange={(value) =>
-                      setStatus(value as NotificationStatus)
-                    }
-                  >
-                    <option value="draft">{statusLabels.draft}</option>
-                    <option value="scheduled">{statusLabels.scheduled}</option>
-                  </Select>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-muted">
-                    {isVi ? 'Đích mở khi chạm' : 'Target view'}
-                  </span>
-                  <Select
-                    value={targetUrl}
-                    onChange={(value) => setTargetUrl(value)}
-                  >
-                    <option value="/">{isVi ? 'Bài học (Learn)' : 'Lesson Player'}</option>
-                    <option value="/?tab=stories">
-                      {isVi ? 'Truyện kể (Stories)' : 'Story Reader'}
-                    </option>
-                    <option value="/?tab=parents">
-                      {isVi ? 'Phụ huynh (Parents)' : 'Parent Controls'}
-                    </option>
-                  </Select>
-                </label>
-
-                {status === 'scheduled' && (
-                  <label className="block space-y-1.5">
-                    <span className="text-xs font-semibold text-muted">
-                      {isVi ? 'Giờ nhắc hàng ngày' : 'Daily reminder time'}
-                    </span>
-                    <input
-                      type="time"
-                      value={scheduledFor}
-                      onChange={(e) => setScheduledFor(e.target.value)}
-                      className="w-full tabular-nums field"
-                    />
-                  </label>
-                )}
-              </div>
-
-              <div className="flex justify-end pt-1">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[38px] rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" aria-hidden="true" />
-                  <span className="whitespace-nowrap">
-                    {editingId
-                      ? isVi
-                        ? 'Lưu thay đổi'
-                        : 'Save changes'
-                      : isVi
-                        ? 'Lưu mẫu thông báo'
-                        : 'Save notification'}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </section>
-
-          <section className="rounded-2xl border border-hairline surface-base p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-strong">
-                {isVi ? 'Danh sách chiến dịch thông báo' : 'Notification campaigns'}
-              </h2>
-              <div className="flex flex-wrap items-center gap-1 p-1 surface-muted-strong rounded-xl">
-                {(
-                  ['all', 'draft', 'scheduled', 'sent', 'archived'] as const
-                ).map((key) => (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                ['all', 'draft', 'scheduled', 'sent', 'archived'] as const
+              ).map((tab) => {
+                const active = statusFilter === tab;
+                const label =
+                  tab === 'all'
+                    ? isVi
+                      ? 'Tất cả'
+                      : 'All'
+                    : tab === 'archived'
+                      ? `${isVi ? 'Lưu trữ' : 'Archived'} (${archivedCount})`
+                      : statusLabels[tab];
+                return (
                   <button
-                    key={key}
+                    key={tab}
                     type="button"
-                    onClick={() => setStatusFilter(key)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
-                      statusFilter === key
-                        ? 'surface-base text-strong shadow-soft'
-                        : 'text-muted hover:text-strong'
+                    onClick={() => setStatusFilter(tab)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+                      active
+                        ? 'surface-selected text-strong'
+                        : 'border-hairline surface-muted text-muted hover:text-strong'
                     }`}
                   >
-                    {key === 'all'
-                      ? isVi
-                        ? 'Tất cả'
-                        : 'All'
-                      : key === 'archived'
-                        ? `${isVi ? 'Lưu trữ' : 'Archived'} (${archivedCount})`
-                        : statusLabels[key]}
+                    {label}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
 
             {filteredCampaigns.length === 0 ? (
-              <p className="text-sm text-subtle">
-                {isVi
-                  ? 'Chưa có thông báo nào ở trạng thái này.'
-                  : 'No notification campaigns in this filter.'}
-              </p>
+              <EmptyState
+                icon={<Bell className="w-5 h-5" />}
+                title={
+                  isVi
+                    ? 'Chưa có chiến dịch nào trong bộ lọc này'
+                    : 'No notification campaigns in this filter'
+                }
+                description={
+                  isVi
+                    ? 'Nhấn "Tạo thông báo" để soạn chiến dịch nhắc học hoặc truyện mới.'
+                    : 'Click "New Campaign" to compose a reminder or release update.'
+                }
+              />
             ) : (
               <div className="divide-y divide-hairline">
                 {filteredCampaigns.map((cmp) => {
@@ -586,65 +475,63 @@ export function NotificationManager({
                   return (
                     <article
                       key={cmp.id}
-                      className="py-4 first:pt-0 last:pb-0 space-y-2.5"
+                      className="py-3.5 first:pt-0 last:pb-0 space-y-2.5"
                     >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="space-y-1 min-w-0">
-                          <p className="text-xs text-subtle tabular-nums">
-                            {categoryLabels[cmp.category]} ·{' '}
-                            {cmp.locale.toUpperCase()} ·{' '}
-                            {isArchived
-                              ? isVi
-                                ? 'Đã lưu trữ'
-                                : 'Archived'
-                              : statusLabels[cmp.status]}
-                            {cmp.scheduledFor ? ` · ${cmp.scheduledFor}` : ''}
-                          </p>
-                          <h3 className="text-base font-bold text-strong">
-                            {cmp.title}
-                          </h3>
-                          <p className="text-sm text-muted leading-relaxed">
-                            {cmp.body}
-                          </p>
-                        </div>
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-[11px] text-subtle tabular-nums">
+                          {categoryLabels[cmp.category]} ·{' '}
+                          {cmp.locale.toUpperCase()} ·{' '}
+                          {isArchived
+                            ? isVi
+                              ? 'Đã lưu trữ'
+                              : 'Archived'
+                            : statusLabels[cmp.status]}
+                          {cmp.scheduledFor ? ` · ${cmp.scheduledFor}` : ''}
+                        </p>
+                        <h3 className="text-sm font-semibold text-strong">
+                          {cmp.title}
+                        </h3>
+                        <p className="text-xs text-muted leading-relaxed">
+                          {cmp.body}
+                        </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <span className="text-xs text-subtle tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] text-subtle tabular-nums">
                           {isVi ? 'Đã gửi' : 'Sent'}: {cmp.sentCount}
                           {cmp.lastSentAt
                             ? ` · ${new Date(cmp.lastSentAt).toLocaleTimeString()}`
                             : ''}
                         </span>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {!isArchived && (
                             <>
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => void handleLocalPreview(cmp)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border border-hairline text-xs font-semibold text-muted hover:bg-surface whitespace-nowrap cursor-pointer"
+                                icon={<Bell className="w-3.5 h-3.5" />}
                               >
-                                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{isVi ? 'Thử hiển thị' : 'Preview'}</span>
-                              </button>
-                              <button
-                                type="button"
+                                {isVi ? 'Thử' : 'Preview'}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
                                 disabled={busy}
                                 onClick={() => void handleSendCampaign(cmp)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-invert text-xs font-semibold disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                icon={<Send className="w-3.5 h-3.5" />}
                               >
-                                <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{isVi ? 'Gửi Push' : 'Send Push'}</span>
-                              </button>
-                              <button
-                                type="button"
+                                {isVi ? 'Gửi Push' : 'Send Push'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => handleEditCampaign(cmp)}
-                                className="p-2 min-h-[36px] min-w-[36px] rounded-lg border border-hairline text-muted hover:text-strong hover:bg-surface cursor-pointer"
-                                aria-label="Edit campaign"
+                                icon={<Edit3 className="w-3.5 h-3.5" />}
                               >
-                                <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
+                                {isVi ? 'Sửa' : 'Edit'}
+                              </Button>
                             </>
                           )}
                           <DeleteActionsControl
@@ -666,33 +553,33 @@ export function NotificationManager({
             )}
           </section>
 
-          <section className="rounded-2xl border border-hairline surface-base p-6 space-y-4">
-            <h2 className="text-lg font-bold text-strong">
-              {isVi ? 'Nhật ký gửi thông báo' : 'Delivery history'}
+          <section className="rounded-2xl border border-hairline glass-strong p-5 space-y-3">
+            <h2 className="text-sm sm:text-base font-semibold text-strong">
+              {isVi ? 'Nhật ký gửi thông báo' : 'Delivery History'}
             </h2>
             {logs.length === 0 ? (
-              <p className="text-sm text-subtle">
+              <p className="text-xs text-subtle">
                 {isVi
                   ? 'Chưa có lượt gửi Push nào trong phiên này.'
                   : 'No push deliveries recorded yet.'}
               </p>
             ) : (
-              <div className="divide-y divide-hairline text-sm">
+              <div className="divide-y divide-hairline text-xs">
                 {logs.map((log) => (
                   <div
                     key={log.id}
-                    className="py-3 flex items-center justify-between gap-4"
+                    className="py-2.5 flex items-center justify-between gap-4"
                   >
                     <div className="min-w-0">
-                      <p className="font-semibold text-strong truncate">
+                      <p className="font-medium text-strong truncate">
                         {log.campaignTitle}
                       </p>
-                      <p className="text-xs text-subtle tabular-nums">
+                      <p className="text-[11px] text-subtle tabular-nums">
                         {categoryLabels[log.category]} ·{' '}
                         {new Date(log.sentAt).toLocaleTimeString()}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-muted tabular-nums whitespace-nowrap">
+                    <span className="text-[11px] font-medium text-muted tabular-nums whitespace-nowrap">
                       {log.sentCount} ok / {log.failedCount} fail
                     </span>
                   </div>
@@ -703,21 +590,21 @@ export function NotificationManager({
         </div>
 
         {/* Right Column: PWA Status & Device Push Subscriptions */}
-        <div className="lg:col-span-5 space-y-6">
-          <section className="rounded-2xl border border-hairline surface-base p-6 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <Smartphone className="w-5 h-5 text-sky-600" aria-hidden="true" />
-              <h2 className="text-lg font-bold text-strong">
-                {isVi ? 'Cài đặt ứng dụng trên thiết bị' : 'Device App & Status'}
+        <div className="lg:col-span-5 space-y-5">
+          <section className="rounded-2xl border border-hairline glass-strong p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-accent" aria-hidden="true" />
+              <h2 className="text-sm sm:text-base font-semibold text-strong">
+                {isVi ? 'Trạng thái Push & PWA' : 'Push & PWA Status'}
               </h2>
             </div>
 
-            <dl className="divide-y divide-hairline text-sm">
-              <div className="py-2.5 flex items-center justify-between gap-4">
+            <dl className="divide-y divide-hairline text-xs">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <dt className="text-muted">
                   {isVi ? 'Kết nối mạng' : 'Network'}
                 </dt>
-                <dd className="font-semibold text-strong">
+                <dd className="font-medium text-strong">
                   {isOnline
                     ? isVi
                       ? 'Trực tuyến'
@@ -727,25 +614,25 @@ export function NotificationManager({
                       : 'Offline'}
                 </dd>
               </div>
-              <div className="py-2.5 flex items-center justify-between gap-4">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <dt className="text-muted">
-                  {isVi ? 'Trạng thái thông báo nền' : 'Background delivery'}
+                  {isVi ? 'Service Worker' : 'Background delivery'}
                 </dt>
-                <dd className="font-semibold text-strong">
+                <dd className="font-medium text-strong">
                   {pushSupport.serviceWorkerReady
                     ? isVi
                       ? 'Sẵn sàng'
                       : 'Ready'
                     : isVi
-                      ? 'Đang chờ kích hoạt'
+                      ? 'Chờ kích hoạt'
                       : 'Pending'}
                 </dd>
               </div>
-              <div className="py-2.5 flex items-center justify-between gap-4">
+              <div className="py-2 flex items-center justify-between gap-4">
                 <dt className="text-muted">
-                  {isVi ? 'Quyền thông báo' : 'Notification permission'}
+                  {isVi ? 'Quyền trình duyệt' : 'Permission'}
                 </dt>
-                <dd className="font-semibold text-strong">
+                <dd className="font-medium text-strong">
                   {pushSupport.permission}
                 </dd>
               </div>
@@ -754,68 +641,67 @@ export function NotificationManager({
             <PWAInstallButton locale={interfaceLocale} showUnavailableHint />
           </section>
 
-          <section className="rounded-2xl border border-hairline surface-base p-6 space-y-5">
-            <div className="flex items-center gap-2.5">
-              <BellRing className="w-5 h-5 text-sky-600" aria-hidden="true" />
-              <h2 className="text-lg font-bold text-strong">
-                {isVi ? 'Đăng ký nhận thông báo trên thiết bị này' : 'Subscribe this device'}
+          <section className="rounded-2xl border border-hairline glass-strong p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <BellRing className="w-4 h-4 text-accent" aria-hidden="true" />
+              <h2 className="text-sm sm:text-base font-semibold text-strong">
+                {isVi ? 'Thiết bị đăng ký nhận Push' : 'Subscribed Devices'}
               </h2>
             </div>
 
-            <div className="space-y-4">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-muted">
-                  {isVi ? 'Tên gợi nhớ thiết bị' : 'Device label'}
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-muted">
+                  {isVi ? 'Tên gợi nhớ thiết bị kiểm thử' : 'Test device label'}
                 </span>
                 <input
                   type="text"
                   maxLength={60}
                   value={deviceLabel}
                   onChange={(e) => setDeviceLabel(e.target.value)}
-                  className="w-full field field-lg"
+                  className="field field-sm"
                 />
               </label>
 
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-muted block">
-                  {isVi ? 'Nhóm thông báo muốn nhận' : 'Subscribed topics'}
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-muted block">
+                  {isVi ? 'Nhóm thông báo nhận' : 'Topics'}
                 </span>
-                <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   {ALL_CATEGORIES.map((topic) => (
                     <label
                       key={topic}
-                      className="flex items-center justify-between text-sm text-muted cursor-pointer"
+                      className="flex items-center justify-between rounded-lg border border-hairline surface-muted px-2.5 py-1.5 text-[11px] text-strong cursor-pointer"
                     >
-                      <span>{categoryLabels[topic]}</span>
+                      <span className="truncate">{categoryLabels[topic]}</span>
                       <input
                         type="checkbox"
                         checked={selectedTopics.includes(topic)}
                         onChange={() => toggleTopic(topic)}
-                        className="w-4 h-4 accent-sky-600"
+                        className="w-3.5 h-3.5 accent-current shrink-0"
                       />
                     </label>
                   ))}
                 </div>
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="md"
+                block
                 disabled={busy}
                 onClick={() => void handleEnableDevicePush()}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[38px] rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 disabled:opacity-50 transition-colors cursor-pointer"
+                icon={<BellRing className="w-3.5 h-3.5" />}
               >
-                <BellRing className="w-4 h-4" aria-hidden="true" />
-                <span className="whitespace-nowrap">
-                  {isVi
-                    ? 'Bật thông báo cho trình duyệt này'
-                    : 'Enable notifications on this browser'}
-                </span>
-              </button>
+                {isVi
+                  ? 'Đăng ký nhận thử trên trình duyệt này'
+                  : 'Subscribe this browser for testing'}
+              </Button>
             </div>
 
-            <div className="pt-4 border-t border-hairline space-y-3">
-              <h3 className="text-sm font-bold text-strong tabular-nums">
-                {isVi ? 'Thiết bị đã đăng ký' : 'Registered devices'} (
+            <div className="pt-3 border-t border-hairline space-y-2.5">
+              <h3 className="text-xs font-semibold text-strong tabular-nums">
+                {isVi ? 'Danh sách thiết bị' : 'Registered devices'} (
                 {subscriptions.length})
               </h3>
               {subscriptions.length === 0 ? (
@@ -829,24 +715,25 @@ export function NotificationManager({
                   {subscriptions.map((sub) => (
                     <div
                       key={sub.id}
-                      className="py-2.5 flex items-center justify-between gap-3"
+                      className="py-2 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-strong truncate">
+                        <p className="text-xs font-medium text-strong truncate">
                           {sub.deviceLabel}
                         </p>
-                        <p className="text-xs text-subtle truncate">
+                        <p className="text-[11px] text-subtle truncate">
                           {sub.endpointPreview}
                         </p>
                       </div>
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={() => void handleRemoveSubscription(sub.id)}
-                        className="p-2 rounded-lg text-subtle hover:text-rose-700 cursor-pointer"
                         aria-label="Unsubscribe device"
+                        className="text-subtle hover:text-danger"
                       >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -855,6 +742,181 @@ export function NotificationManager({
           </section>
         </div>
       </div>
+
+      {/* Create / Edit Campaign Modal */}
+      <Modal
+        open={modalOpen}
+        onClose={() => {
+          if (!busy) setModalOpen(false);
+        }}
+        title={
+          editingId
+            ? isVi
+              ? 'Chỉnh sửa chiến dịch thông báo'
+              : 'Edit Notification Campaign'
+            : isVi
+              ? 'Tạo chiến dịch thông báo mới'
+              : 'New Notification Campaign'
+        }
+        description={
+          isVi
+            ? 'Nội dung thân thiện, tích cực gửi tới phụ huynh và học viên qua Web Push.'
+            : 'Compose a calm, positive message for families and learners.'
+        }
+        closeLabel={isVi ? 'Đóng' : 'Close'}
+        sizeClassName="max-w-lg"
+        busy={busy}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={busy}
+              onClick={() => setModalOpen(false)}
+            >
+              {isVi ? 'Hủy' : 'Cancel'}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form="notification-campaign-form"
+              disabled={busy}
+            >
+              {busy
+                ? isVi
+                  ? 'Đang lưu...'
+                  : 'Saving...'
+                : editingId
+                  ? isVi
+                    ? 'Lưu thay đổi'
+                    : 'Save Changes'
+                  : isVi
+                    ? 'Tạo chiến dịch'
+                    : 'Create Campaign'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="notification-campaign-form"
+          onSubmit={(e) => void handleSaveCampaign(e)}
+          className="space-y-4"
+        >
+          {formError && <p className="notice notice-warning">{formError}</p>}
+
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-strong">
+              {isVi ? 'Tiêu đề thông báo' : 'Title'} *
+            </span>
+            <input
+              type="text"
+              required
+              maxLength={100}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                isVi
+                  ? 'Ví dụ: 10 phút nghe truyện song ngữ tối nay'
+                  : 'e.g., Ten calm minutes of bilingual story time'
+              }
+              className="field field-sm"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-strong">
+              {isVi ? 'Nội dung' : 'Message body'} *
+            </span>
+            <textarea
+              required
+              rows={3}
+              maxLength={280}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder={
+                isVi
+                  ? 'Nội dung nhẹ nhàng, khích lệ thói quen học mỗi ngày...'
+                  : 'Encouraging, pressure-free message...'
+              }
+              className="field"
+            />
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Chủ đề' : 'Category'}
+              </span>
+              <Select
+                size="sm"
+                value={category}
+                onChange={(v) => setCategory(v as NotificationCategory)}
+              >
+                {ALL_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {categoryLabels[cat]}
+                  </option>
+                ))}
+              </Select>
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Ngôn ngữ' : 'Locale'}
+              </span>
+              <Select size="sm" value={locale} onChange={setLocale}>
+                <option value="vi">Tiếng Việt (vi)</option>
+                <option value="en">English (en)</option>
+              </Select>
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Trạng thái' : 'Status'}
+              </span>
+              <Select
+                size="sm"
+                value={status}
+                onChange={(v) => setStatus(v as NotificationStatus)}
+              >
+                <option value="draft">{statusLabels.draft}</option>
+                <option value="scheduled">{statusLabels.scheduled}</option>
+              </Select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Đường dẫn đích khi nhấn' : 'Target path'}
+              </span>
+              <input
+                type="text"
+                maxLength={120}
+                value={targetUrl}
+                onChange={(e) => setTargetUrl(e.target.value)}
+                placeholder="/stories"
+                className="field field-sm font-mono"
+              />
+            </label>
+
+            {status === 'scheduled' && (
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-strong">
+                  {isVi ? 'Giờ nhắc (HH:mm)' : 'Scheduled time'}
+                </span>
+                <input
+                  type="time"
+                  value={scheduledFor}
+                  onChange={(e) => setScheduledFor(e.target.value)}
+                  className="field field-sm tabular-nums"
+                />
+              </label>
+            )}
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

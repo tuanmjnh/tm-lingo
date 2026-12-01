@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
+  Download,
   Globe,
+  HardDrive,
   LogIn,
   LogOut,
   Monitor,
@@ -13,6 +15,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -32,6 +35,15 @@ import {
   playSuccessChime,
   setSoundEffectsMuted,
 } from '@/lib/audio/soundEffects';
+import {
+  clearOfflineCacheBucket,
+  formatStorageBytes,
+  getOfflineStorageReport,
+  subscribeOfflineCacheStatus,
+  type OfflineStorageReport,
+} from '@/lib/swPrecache';
+import { getUiMessages } from '@/lib/i18n/messages';
+import { Button } from '@/components/tm-ui/Button';
 
 interface SettingsSlideoverProps {
   open: boolean;
@@ -46,6 +58,7 @@ interface SettingsSlideoverProps {
   parentUser: AuthUserProfile | null;
   onOpenAuth: (mode: 'signin' | 'signup') => void;
   onSignOut: () => void;
+  onOpenOfflineManager?: () => void;
 }
 
 export function SettingsSlideover({
@@ -61,14 +74,31 @@ export function SettingsSlideover({
   parentUser,
   onOpenAuth,
   onSignOut,
+  onOpenOfflineManager,
 }: SettingsSlideoverProps) {
   const isVi = interfaceLocale === 'vi';
+  const offlineMessages = getUiMessages(interfaceLocale).offline;
   const [sfxMuted, setSfxMuted] = useState(false);
+  const [storageReport, setStorageReport] = useState<OfflineStorageReport | null>(
+    null
+  );
+  const [clearingRuntime, setClearingRuntime] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      setSfxMuted(isSoundEffectsMuted());
-    }
+    if (!open) return;
+    setSfxMuted(isSoundEffectsMuted());
+    let active = true;
+    const loadStats = () => {
+      void getOfflineStorageReport().then((rep) => {
+        if (active) setStorageReport(rep);
+      });
+    };
+    loadStats();
+    const unsub = subscribeOfflineCacheStatus(loadStats);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [open]);
 
   useEffect(() => {
@@ -345,6 +375,97 @@ export function SettingsSlideover({
                         : 'Off'}
                   </span>
                 </button>
+              </section>
+
+              {/* 5. Offline Packs & Cache Storage Quota */}
+              <section className="space-y-3 pt-1 border-t border-hairline">
+                <div className="pt-4 flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-strong inline-flex items-center gap-2">
+                    <HardDrive className="w-4 h-4 text-accent" aria-hidden="true" />
+                    <span>{offlineMessages.sectionTitle}</span>
+                  </span>
+                  <span className="text-xs text-subtle tabular-nums">
+                    {formatStorageBytes(storageReport?.totalCachedBytes ?? 0)}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-hairline surface-muted p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-muted">
+                      {storageReport?.packs.length ?? 0} {offlineMessages.packsUnit}
+                    </span>
+                    <span className="text-[11px] text-subtle tabular-nums">
+                      {storageReport?.quotaBytes && storageReport.percentUsed !== null
+                        ? `${storageReport.percentUsed}% · ${formatStorageBytes(storageReport.quotaBytes)}`
+                        : `${storageReport?.totalCachedEntries ?? 0} ${offlineMessages.itemsUnit}`}
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 w-full rounded-full surface-muted-strong overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-accent-solid transition-all duration-300"
+                      style={{
+                        width: `${
+                          storageReport?.percentUsed !== null &&
+                          storageReport?.percentUsed !== undefined
+                            ? Math.max(
+                                storageReport.totalCachedBytes > 0 ? 3 : 0,
+                                Math.min(100, storageReport.percentUsed)
+                              )
+                            : storageReport && storageReport.totalCachedBytes > 0
+                              ? Math.min(
+                                  100,
+                                  Math.max(
+                                    5,
+                                    Math.round(
+                                      (storageReport.totalCachedBytes /
+                                        (50 * 1024 * 1024)) *
+                                        100
+                                    )
+                                  )
+                                )
+                              : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+
+                  <p className="text-[11px] text-subtle leading-relaxed">
+                    {offlineMessages.sectionSubtitle}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {onOpenOfflineManager && (
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        className="flex-1"
+                        icon={<Download className="w-3.5 h-3.5" aria-hidden="true" />}
+                        onClick={onOpenOfflineManager}
+                      >
+                        {offlineMessages.managePacksButton}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      disabled={
+                        clearingRuntime ||
+                        (storageReport?.runtimeMedia.entries ?? 0) === 0
+                      }
+                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                      onClick={() => {
+                        setClearingRuntime(true);
+                        void clearOfflineCacheBucket('runtimeMedia')
+                          .then(() => getOfflineStorageReport())
+                          .then(setStorageReport)
+                          .finally(() => setClearingRuntime(false));
+                      }}
+                    >
+                      {offlineMessages.quickClearButton}
+                    </Button>
+                  </div>
+                </div>
               </section>
             </div>
 

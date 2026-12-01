@@ -1,7 +1,19 @@
-import { generateSpeechAudio } from '../providers/aiManager';
+import type { VoiceSourcesStatus } from '../../packages/contracts/types';
+import { getVoiceById } from '../data/voiceRepository';
+import {
+  generateSpeechAudio,
+  getGoogleTtsConfigStatus,
+} from '../providers/aiManager';
 
 export type SupportedTtsLocale = 'vi' | 'en' | 'ja' | 'ko' | 'fr' | 'es' | 'zh';
 export type GeminiVoiceName = 'Kore' | 'Puck' | 'Zephyr' | 'Charon' | 'Fenrir';
+export const GEMINI_VOICE_NAMES: GeminiVoiceName[] = [
+  'Kore',
+  'Puck',
+  'Zephyr',
+  'Charon',
+  'Fenrir',
+];
 
 export type SupportedTtsAccent =
   | 'en-US'
@@ -21,6 +33,7 @@ export interface SynthesizeSpeechInput {
   locale: string;
   accent?: string;
   voiceId?: string;
+  providerId?: string;
   voiceName?: GeminiVoiceName;
   style?: string;
 }
@@ -445,8 +458,38 @@ async function synthesizeViaCloudTts(
   return buffers.length === 1 ? buffers[0] : Buffer.concat(buffers);
 }
 
+export async function getVoiceSourcesStatus(): Promise<VoiceSourcesStatus> {
+  const gemini = await getGoogleTtsConfigStatus();
+  const azureKey = (process.env.AZURE_SPEECH_KEY || '').trim();
+  const azureRegion = (process.env.AZURE_SPEECH_REGION || '').trim().toLowerCase();
+  const azureAvailable = Boolean(
+    azureKey && azureRegion && AZURE_REGION_PATTERN.test(azureRegion)
+  );
+
+  return {
+    geminiTts: {
+      available: gemini.available,
+      model: gemini.model,
+      source: gemini.source,
+      providerName: gemini.providerName,
+      voices: GEMINI_VOICE_NAMES,
+    },
+    azureNeuralTts: {
+      available: azureAvailable,
+      region: azureAvailable ? azureRegion : undefined,
+    },
+    cloudRegionalTts: {
+      available: true,
+      locales: ['vi', 'en', 'ja', 'ko', 'fr', 'es', 'zh'],
+    },
+    webSpeech: {
+      available: true,
+    },
+  };
+}
+
 /**
- * Multi-tier server-side speech synthesis:
+ * Multi-tier server-side speech synthesis with provider-aware routing:
  * 1. Gemini Neural TTS (Kore, Zephyr, Puck, Charon, Fenrir + regional accent style)
  * 2. Azure Neural TTS alternative (vi-VN-HoaiMyNeural / NamMinhNeural & regional English) when configured
  * 3. Built-in Regional Cloud TTS (zero-config Vietnamese & US/UK/AU English MP3 synthesis)
@@ -465,8 +508,16 @@ export async function synthesizeSpeech(
     throw new Error('Please provide non-empty text for TTS.');
   }
 
+  let effectiveProvider = (input.providerId || '').trim().toLowerCase();
+  if (!effectiveProvider && input.voiceId) {
+    const profile = await getVoiceById(input.voiceId).catch(() => null);
+    if (profile?.providerId) {
+      effectiveProvider = profile.providerId.trim().toLowerCase();
+    }
+  }
+
   const voiceName = resolveGeminiVoiceName(input.voiceId, input.voiceName);
-  const cacheKey = `${locale}:${accent}:${input.voiceId || voiceName}:${cleanText}`;
+  const cacheKey = `${locale}:${accent}:${effectiveProvider || 'auto'}:${input.voiceId || voiceName}:${cleanText}`;
   const cached = getCachedAudio(cacheKey);
   if (cached) {
     return {
@@ -478,50 +529,43 @@ export async function synthesizeSpeech(
     };
   }
 
-  // Tier 1: Gemini Neural TTS with selected voice + regional accent direction
-  try {
-    const geminiStyle = buildGeminiStylePrompt(
-      locale,
-      accent,
-      voiceName,
-      input.style
-    );
-    const geminiResult = await generateSpeechAudio({
-      text: cleanText,
-      locale,
-      voiceName,
-      style: geminiStyle,
-    });
-    const entry: CachedAudioEntry = {
-      audioBuffer: geminiResult.wavBuffer,
-      mimeType: 'audio/wav',
-      engine: 'gemini-tts',
-      locale,
-      accent,
-      createdAt: Date.now(),
-    };
-    setCachedAudio(cacheKey, entry);
-    return {
-      audioBuffer: entry.audioBuffer,
-      mimeType: entry.mimeType,
-      engine: entry.engine,
-      locale,
-      accent,
-    };
-  } catch {
-    // Fall through to alternative high-quality neural / regional cloud providers
-  }
+  const tryGemini = async (): Promise<CachedAudioEntry | null> => {
+    try {
+      const geminiStyle = buildGeminiStylePrompt(
+        locale,
+        accent,
+        voiceName,
+        input.style
+      );
+      const geminiResult = await generateSpeechAudio({
+        text: cleanText,
+        locale,
+        voiceName,
+        style: geminiStyle,
+      });
+      return {
+        audioBuffer: geminiResult.wavBuffer,
+        mimeType: 'audio/wav',
+        engine: 'gemini-tts',
+        locale,
+        accent,
+        createdAt: Date.now(),
+      };
+    } catch {
+      return null;
+    }
+  };
 
-  // Tier 2: Optional Azure Cognitive Services Neural TTS (high-quality Vietnamese & regional English)
-  try {
-    const azureBuf = await synthesizeViaAzureNeuralTts(
-      cleanText,
-      accent,
-      voiceName,
-      input.voiceId
-    );
-    if (azureBuf) {
-      const entry: CachedAudioEntry = {
+  const tryAzure = async (): Promise<CachedAudioEntry | null> => {
+    try {
+      const azureBuf = await synthesizeViaAzureNeuralTts(
+        cleanText,
+        accent,
+        voiceName,
+        input.voiceId
+      );
+      if (!azureBuf) return null;
+      return {
         audioBuffer: azureBuf,
         mimeType: 'audio/mpeg',
         engine: 'azure-neural-tts',
@@ -529,35 +573,42 @@ export async function synthesizeSpeech(
         accent,
         createdAt: Date.now(),
       };
-      setCachedAudio(cacheKey, entry);
-      return {
-        audioBuffer: entry.audioBuffer,
-        mimeType: entry.mimeType,
-        engine: entry.engine,
-        locale,
-        accent,
-      };
+    } catch {
+      return null;
     }
-  } catch {
-    // Fall through to zero-config regional cloud TTS
+  };
+
+  const tryCloud = async (): Promise<CachedAudioEntry> => {
+    const mp3Buffer = await synthesizeViaCloudTts(cleanText, accent);
+    return {
+      audioBuffer: mp3Buffer,
+      mimeType: 'audio/mpeg',
+      engine: 'cloud-tts',
+      locale,
+      accent,
+      createdAt: Date.now(),
+    };
+  };
+
+  // Honor explicit provider preference while still guaranteeing graceful fallback
+  let entry: CachedAudioEntry | null = null;
+  if (effectiveProvider.includes('azure')) {
+    entry = (await tryAzure()) ?? (await tryGemini()) ?? (await tryCloud());
+  } else if (
+    effectiveProvider === 'cloud-neural-tts' ||
+    effectiveProvider === 'cloud-tts'
+  ) {
+    entry = (await tryAzure()) ?? (await tryCloud());
+  } else {
+    entry = (await tryGemini()) ?? (await tryAzure()) ?? (await tryCloud());
   }
 
-  // Tier 3: Built-in zero-config Regional Cloud TTS (supports vi, en-US, en-GB, en-AU, etc.)
-  const mp3Buffer = await synthesizeViaCloudTts(cleanText, accent);
-  const entry: CachedAudioEntry = {
-    audioBuffer: mp3Buffer,
-    mimeType: 'audio/mpeg',
-    engine: 'cloud-tts',
-    locale,
-    accent,
-    createdAt: Date.now(),
-  };
   setCachedAudio(cacheKey, entry);
   return {
     audioBuffer: entry.audioBuffer,
     mimeType: entry.mimeType,
     engine: entry.engine,
-    locale,
-    accent,
+    locale: entry.locale,
+    accent: entry.accent,
   };
 }

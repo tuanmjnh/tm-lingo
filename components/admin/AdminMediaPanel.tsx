@@ -10,10 +10,12 @@ import {
   Music,
   Play,
   Search,
+  Sparkles,
   Square,
   Upload,
   Volume2,
 } from 'lucide-react';
+import { z } from 'zod';
 import type { DeleteMode, MediaAssetRecord } from '@/packages/contracts/types';
 import type { UiMessages } from '@/lib/i18n/messages';
 import { apiClient } from '@/lib/apiClient';
@@ -21,6 +23,7 @@ import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Button } from '@/components/tm-ui/Button';
 import { ConfirmDialog } from '@/components/tm-ui/ConfirmDialog';
 import { GridList, ViewModeToggle, type GridListViewMode } from '@/components/tm-ui/GridList';
+import { Modal } from '@/components/tm-ui/Modal';
 import { Select } from '@/components/tm-ui/Select';
 
 const PAGE_SIZE = 12;
@@ -55,9 +58,19 @@ export function AdminMediaPanel({
   const isVi = interfaceLocale === 'vi';
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [mediaTitle, setMediaTitle] = useState('');
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiTitle, setAiTitle] = useState('');
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiStyle, setAiStyle] = useState<
+    'storybook' | 'flashcard' | 'watercolor' | 'flat-vector'
+  >('storybook');
+  const [aiAspectRatio, setAiAspectRatio] = useState<'4:3' | '1:1' | '16:9' | '3:4'>('4:3');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [mediaActionId, setMediaActionId] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
@@ -311,6 +324,7 @@ export function AdminMediaPanel({
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+      setUploadModalOpen(false);
       setMediaView('active');
       setPage(1);
       reloadList();
@@ -321,6 +335,63 @@ export function AdminMediaPanel({
       setMediaError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setMediaBusy(false);
+    }
+  };
+
+  const handleAiImageSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const schema = z.object({
+      prompt: z.string().trim().min(2).max(500),
+      title: z.string().trim().max(80).optional(),
+    });
+    const parsed = schema.safeParse({
+      prompt: aiPrompt,
+      title: aiTitle || undefined,
+    });
+    if (!parsed.success) {
+      setAiError(
+        isVi
+          ? 'Vui lòng nhập mô tả hình ảnh từ 2 đến 500 ký tự.'
+          : 'Please enter an image description between 2 and 500 characters.'
+      );
+      return;
+    }
+
+    setAiBusy(true);
+    setAiError(null);
+    setMediaError(null);
+    setMediaNotice(null);
+    try {
+      const res = await apiClient.generateCmsImage({
+        prompt: parsed.data.prompt,
+        title: parsed.data.title || undefined,
+        locale: activeLearningLocale,
+        style: aiStyle,
+        aspectRatio: aiAspectRatio,
+      });
+      setAiTitle('');
+      setAiPrompt('');
+      setAiModalOpen(false);
+      setMediaView('active');
+      setMediaKindFilter('all');
+      setPage(1);
+      reloadList();
+      void onBulkMediaChanged();
+      setMediaNotice(
+        isVi
+          ? `Đã tạo ảnh minh họa AI (${res.modelUsed}) và lưu vào thư viện: "${res.asset.title}".`
+          : `Generated AI illustration (${res.modelUsed}) and saved to Media Library: "${res.asset.title}".`
+      );
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : isVi
+            ? 'Không thể tạo ảnh minh họa AI.'
+            : 'AI illustration generation failed.'
+      );
+    } finally {
+      setAiBusy(false);
     }
   };
 
@@ -379,7 +450,7 @@ export function AdminMediaPanel({
               : 'Archiving keeps the file for restore; Permanent Delete (Root only) removes the file completely.'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-1 p-1 rounded-xl surface-muted-strong">
             <button
               type="button"
@@ -410,16 +481,83 @@ export function AdminMediaPanel({
               {isVi ? 'Đã lưu trữ' : 'Archived'} ({counts.archived})
             </button>
           </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setAiError(null);
+              setAiModalOpen(true);
+            }}
+            icon={<Sparkles className="w-3.5 h-3.5" />}
+          >
+            {isVi ? 'Tạo ảnh AI' : 'Generate AI Image'}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setMediaError(null);
+              setUploadModalOpen(true);
+            }}
+            icon={<Upload className="w-3.5 h-3.5" />}
+          >
+            {isVi ? 'Tải học liệu lên' : 'Upload Media'}
+          </Button>
         </div>
       </div>
 
-      <form
-        onSubmit={handleMediaSubmit}
-        className="rounded-xl border border-hairline surface-muted p-4 space-y-4"
+      {mediaNotice && <p className="notice notice-success">{mediaNotice}</p>}
+      {mediaError && !uploadModalOpen && (
+        <p className="notice notice-warning">{mediaError}</p>
+      )}
+
+      <Modal
+        open={uploadModalOpen}
+        onClose={() => {
+          if (!mediaBusy) setUploadModalOpen(false);
+        }}
+        title={isVi ? 'Tải học liệu mới lên kho' : 'Upload Media Asset'}
+        description={
+          isVi
+            ? 'Hỗ trợ hình ảnh (PNG/JPG/WEBP/GIF ≤10MB), âm thanh (MP3/WAV/OGG/M4A ≤10MB) và tài liệu (PDF/Office/TXT/ZIP ≤25MB).'
+            : 'Supports images (≤10MB), audio (≤10MB), and documents (PDF/Office/TXT/ZIP ≤25MB).'
+        }
+        closeLabel={isVi ? 'Đóng' : 'Close'}
+        sizeClassName="max-w-lg"
+        busy={mediaBusy}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={mediaBusy}
+              onClick={() => setUploadModalOpen(false)}
+            >
+              {isVi ? 'Hủy' : 'Cancel'}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form="admin-media-upload-form"
+              disabled={mediaBusy || !mediaFile}
+              icon={<Upload className="w-3.5 h-3.5" />}
+            >
+              {mediaBusy
+                ? messages.parent.mediaUploading
+                : messages.parent.mediaUploadButton}
+            </Button>
+          </>
+        }
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <form
+          id="admin-media-upload-form"
+          onSubmit={handleMediaSubmit}
+          className="space-y-4"
+        >
+          {mediaError && <p className="notice notice-warning">{mediaError}</p>}
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-strong">
+            <span className="text-xs font-medium text-strong">
               {messages.parent.mediaTitleLabel}
             </span>
             <input
@@ -427,13 +565,13 @@ export function AdminMediaPanel({
               maxLength={80}
               value={mediaTitle}
               onChange={(event) => setMediaTitle(event.target.value)}
-              placeholder="Red Apple flashcard"
-              className="field field-lg"
+              placeholder={isVi ? 'Ví dụ: Thẻ từ Quả táo đỏ' : 'Red Apple flashcard'}
+              className="field field-sm"
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-strong">
-              {messages.parent.mediaFileLabel}
+            <span className="text-xs font-medium text-strong">
+              {messages.parent.mediaFileLabel} *
             </span>
             <input
               ref={fileInputRef}
@@ -441,25 +579,148 @@ export function AdminMediaPanel({
               required
               accept="image/png,image/jpeg,image/webp,image/gif,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.md,.zip"
               onChange={(event) => setMediaFile(event.target.files?.[0] ?? null)}
-              className="w-full text-xs text-muted file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-transparent"
+              className="w-full rounded-xl border border-hairline surface-muted p-2.5 text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-accent-soft file:text-accent cursor-pointer"
             />
           </label>
-        </div>
+        </form>
+      </Modal>
 
-        {mediaNotice && <p className="notice notice-success">{mediaNotice}</p>}
-        {mediaError && <p className="notice notice-warning">{mediaError}</p>}
-
-        <button
-          type="submit"
-          disabled={mediaBusy || !mediaFile}
-          className="inline-flex items-center gap-2 px-4 py-2.5 control-h-lg rounded-xl bg-accent-solid text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+      <Modal
+        open={aiModalOpen}
+        onClose={() => {
+          if (!aiBusy) setAiModalOpen(false);
+        }}
+        title={isVi ? 'Tạo ảnh minh họa bằng AI' : 'Generate AI Illustration'}
+        description={
+          isVi
+            ? 'Tạo tranh minh họa giáo dục không chứa chữ bằng Gemini và tự động lưu vào Thư viện học liệu.'
+            : 'Create text-free educational illustrations with Gemini and save them directly into the Media Library.'
+        }
+        closeLabel={isVi ? 'Đóng' : 'Close'}
+        sizeClassName="max-w-lg"
+        busy={aiBusy}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={aiBusy}
+              onClick={() => setAiModalOpen(false)}
+            >
+              {isVi ? 'Hủy' : 'Cancel'}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form="admin-media-ai-image-form"
+              disabled={aiBusy || aiPrompt.trim().length < 2}
+              icon={
+                aiBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )
+              }
+            >
+              {aiBusy
+                ? isVi
+                  ? 'Đang vẽ ảnh AI...'
+                  : 'Generating...'
+                : isVi
+                  ? 'Tạo & Lưu ảnh'
+                  : 'Generate & Save'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="admin-media-ai-image-form"
+          onSubmit={handleAiImageSubmit}
+          className="space-y-4"
         >
-          <Upload className="w-4 h-4" aria-hidden="true" />
-          <span>
-            {mediaBusy ? messages.parent.mediaUploading : messages.parent.mediaUploadButton}
-          </span>
-        </button>
-      </form>
+          {aiError && <p className="notice notice-warning">{aiError}</p>}
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-strong">
+              {isVi ? 'Tên học liệu (tuỳ chọn)' : 'Asset title (optional)'}
+            </span>
+            <input
+              type="text"
+              maxLength={80}
+              value={aiTitle}
+              onChange={(event) => setAiTitle(event.target.value)}
+              placeholder={
+                isVi ? 'Ví dụ: Chú thỏ đọc sách dưới gốc cây' : 'e.g. Bunny reading under a tree'
+              }
+              className="field field-sm"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-strong">
+              {isVi ? 'Mô tả cảnh / vật thể cần vẽ *' : 'Visual scene description *'}
+            </span>
+            <textarea
+              rows={3}
+              required
+              maxLength={500}
+              value={aiPrompt}
+              onChange={(event) => setAiPrompt(event.target.value)}
+              placeholder={
+                isVi
+                  ? 'Ví dụ: Một chú mèo cam thân thiện đang ngồi cạnh giỏ táo đỏ trong khu vườn nắng sớm'
+                  : 'e.g. A friendly orange kitten sitting beside a basket of red apples in a sunny morning garden'
+              }
+              className="field"
+            />
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Phong cách minh họa' : 'Illustration style'}
+              </span>
+              <Select
+                size="sm"
+                value={aiStyle}
+                onChange={(value) =>
+                  setAiStyle(
+                    value as 'storybook' | 'flashcard' | 'watercolor' | 'flat-vector'
+                  )
+                }
+              >
+                <option value="storybook">
+                  {isVi ? 'Truyện tranh ấm áp' : 'Picture Storybook'}
+                </option>
+                <option value="flashcard">
+                  {isVi ? 'Thẻ từ vựng nền tối giản' : 'Clean Flashcard'}
+                </option>
+                <option value="watercolor">
+                  {isVi ? 'Màu nước nhẹ nhàng' : 'Soft Watercolor'}
+                </option>
+                <option value="flat-vector">
+                  {isVi ? 'Vector hiện đại' : 'Modern Flat Vector'}
+                </option>
+              </Select>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Tỷ lệ khung hình' : 'Aspect ratio'}
+              </span>
+              <Select
+                size="sm"
+                value={aiAspectRatio}
+                onChange={(value) =>
+                  setAiAspectRatio(value as '4:3' | '1:1' | '16:9' | '3:4')
+                }
+              >
+                <option value="4:3">4:3 ({isVi ? 'Thẻ từ & trang truyện' : 'Flashcard & Story'})</option>
+                <option value="1:1">1:1 ({isVi ? 'Vuông' : 'Square'})</option>
+                <option value="16:9">16:9 ({isVi ? 'Ảnh bìa rộng' : 'Wide Cover'})</option>
+                <option value="3:4">3:4 ({isVi ? 'Khổ dọc' : 'Portrait'})</option>
+              </Select>
+            </label>
+          </div>
+        </form>
+      </Modal>
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">

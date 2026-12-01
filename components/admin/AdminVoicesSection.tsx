@@ -1,13 +1,35 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Mic, Plus, RefreshCw, Volume2 } from 'lucide-react';
-import type { DeleteMode, VoiceProfile } from '@/packages/contracts/types';
-import { speakText } from '@/lib/audio/speechPlayer';
+import {
+  CheckCircle2,
+  Cpu,
+  Globe,
+  Mic,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Square,
+  Volume2,
+  WifiOff,
+} from 'lucide-react';
+import { z } from 'zod';
+import type {
+  DeleteMode,
+  VoiceProfile,
+  VoiceSourcesStatus,
+} from '@/packages/contracts/types';
+import {
+  speakText,
+  stopSpeaking,
+  type SpeechPlaybackEngine,
+} from '@/lib/audio/speechPlayer';
 import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
 import { GridList, ViewModeToggle } from '@/components/tm-ui/GridList';
+import { Modal } from '@/components/tm-ui/Modal';
+import { Button } from '@/components/tm-ui/Button';
 
 interface AdminVoicesSectionProps {
   interfaceLocale: string;
@@ -23,12 +45,71 @@ const STYLE_TAG_OPTIONS: Array<VoiceProfile['voiceStyleTags'][number]> = [
   'teacher-like',
 ];
 
+const PROVIDER_OPTIONS = [
+  {
+    value: 'gemini-3.8-flash-lite-tts',
+    labelVi: 'Gemini Neural TTS (gemini-3.8-flash-lite-tts)',
+    labelEn: 'Gemini Neural TTS (gemini-3.8-flash-lite-tts)',
+  },
+  {
+    value: 'azure-neural-tts',
+    labelVi: 'Azure Neural TTS (Cognitive Speech)',
+    labelEn: 'Azure Neural TTS (Cognitive Speech)',
+  },
+  {
+    value: 'cloud-neural-tts',
+    labelVi: 'Regional Cloud TTS (tự động đa vùng)',
+    labelEn: 'Regional Cloud TTS (zero-config fallback)',
+  },
+  {
+    value: 'web-speech-adapter',
+    labelVi: 'Web Speech API (giọng trình duyệt)',
+    labelEn: 'Web Speech API (browser native)',
+  },
+  {
+    value: 'custom-audio-storage',
+    labelVi: 'Âm thanh thu sẵn (Media Storage)',
+    labelEn: 'Pre-recorded Audio (Media Storage)',
+  },
+] as const;
+
+const GEMINI_VOICE_PRESETS = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'] as const;
+
+const voiceFormSchema = z.object({
+  voiceId: z
+    .string()
+    .trim()
+    .min(3, 'Mã giọng đọc tối thiểu 3 ký tự')
+    .max(64, 'Mã giọng đọc tối đa 64 ký tự')
+    .regex(/^[a-z0-9][a-z0-9-_]*$/, 'Chỉ dùng chữ thường, số, gạch ngang (-) hoặc gạch dưới (_)'),
+  displayName: z.string().trim().min(2, 'Tên hiển thị tối thiểu 2 ký tự').max(80),
+  providerId: z.string().trim().min(2).max(64),
+  supportedLocales: z.array(z.string().min(2).max(16)).min(1, 'Cần ít nhất 1 mã ngôn ngữ'),
+  voiceStyleTags: z
+    .array(z.enum(['warm', 'playful', 'calm', 'teacher-like']))
+    .min(1),
+  ageAppropriate: z.boolean(),
+  pitch: z.number().min(0.5).max(1.6),
+  defaultRate: z.number().min(0.5).max(1.4),
+});
+
+const ENGINE_LABELS: Record<SpeechPlaybackEngine, { vi: string; en: string }> = {
+  'gemini-tts': { vi: 'Gemini Neural TTS', en: 'Gemini Neural TTS' },
+  'azure-neural-tts': { vi: 'Azure Neural TTS', en: 'Azure Neural TTS' },
+  'cloud-tts': { vi: 'Cloud Regional TTS', en: 'Cloud Regional TTS' },
+  'web-speech': { vi: 'Trình duyệt (Web Speech)', en: 'Browser Web Speech' },
+  'pre-recorded': { vi: 'Âm thanh thu sẵn', en: 'Pre-recorded Audio' },
+};
+
 export function AdminVoicesSection({
   interfaceLocale,
   canHardDelete = false,
 }: AdminVoicesSectionProps) {
   const isVi = interfaceLocale === 'vi';
   const [voices, setVoices] = useState<VoiceProfile[]>([]);
+  const [sourcesStatus, setSourcesStatus] = useState<VoiceSourcesStatus | null>(
+    null
+  );
   const [viewFilter, setViewFilter] = useState<'active' | 'archived'>('active');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [loading, setLoading] = useState(true);
@@ -36,17 +117,35 @@ export function AdminVoicesSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Add voice form
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newVoiceId, setNewVoiceId] = useState('');
-  const [newDisplayName, setNewDisplayName] = useState('');
-  const [newProviderId, setNewProviderId] = useState('web-speech-adapter');
-  const [newLocales, setNewLocales] = useState('en, en-US');
-  const [newStyleTag, setNewStyleTag] =
-    useState<VoiceProfile['voiceStyleTags'][number]>('warm');
-  const [newPitch, setNewPitch] = useState('1.05');
-  const [newRate, setNewRate] = useState('0.9');
-  const [creating, setCreating] = useState(false);
+  // Voice Test State
+  const [sampleTextVi, setSampleTextVi] = useState(
+    'Xin chào! Hôm nay chúng ta sẽ cùng học từ vựng và kể chuyện song ngữ nhé.'
+  );
+  const [sampleTextEn, setSampleTextEn] = useState(
+    'Hello! Today we will practice clear pronunciation and read a short story together.'
+  );
+  const [testingVoiceId, setTestingVoiceId] = useState<string | null>(null);
+  const [lastEngineMeta, setLastEngineMeta] = useState<{
+    voiceId: string;
+    engine: SpeechPlaybackEngine;
+  } | null>(null);
+
+  // Modal state (Create & Edit)
+  const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
+  const [formVoiceId, setFormVoiceId] = useState('');
+  const [formDisplayName, setFormDisplayName] = useState('');
+  const [formProviderId, setFormProviderId] = useState(
+    'gemini-3.8-flash-lite-tts'
+  );
+  const [formLocales, setFormLocales] = useState('en, en-US, vi, vi-VN');
+  const [formStyleTags, setFormStyleTags] = useState<
+    Array<VoiceProfile['voiceStyleTags'][number]>
+  >(['warm']);
+  const [formPitch, setFormPitch] = useState('1.0');
+  const [formRate, setFormRate] = useState('0.92');
+  const [formAgeAppropriate, setFormAgeAppropriate] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const loadVoices = useCallback(async () => {
     setLoading(true);
@@ -54,6 +153,9 @@ export function AdminVoicesSection({
     try {
       const res = await apiClient.listAdminVoices({ includeArchived: true });
       setVoices(res.voices);
+      if (res.sourcesStatus) {
+        setSourcesStatus(res.sourcesStatus);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to load voices'
@@ -65,474 +167,760 @@ export function AdminVoicesSection({
 
   useEffect(() => {
     void loadVoices();
+    return () => {
+      stopSpeaking();
+    };
   }, [loadVoices]);
 
   const activeItems = voices.filter((v) => !v.archivedAt);
   const archivedItems = voices.filter((v) => Boolean(v.archivedAt));
   const visibleItems = viewFilter === 'active' ? activeItems : archivedItems;
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    setFormVoiceId('');
+    setFormDisplayName('');
+    setFormProviderId('gemini-3.8-flash-lite-tts');
+    setFormLocales('en, en-US, vi, vi-VN');
+    setFormStyleTags(['warm']);
+    setFormPitch('1.0');
+    setFormRate('0.92');
+    setFormAgeAppropriate(true);
+    setFormError(null);
+    setModalMode('create');
+  };
+
+  const openEditModal = (voice: VoiceProfile) => {
+    setFormVoiceId(voice.voiceId);
+    setFormDisplayName(voice.displayName);
+    setFormProviderId(voice.providerId);
+    setFormLocales(voice.supportedLocales.join(', '));
+    setFormStyleTags(
+      voice.voiceStyleTags.length > 0 ? [...voice.voiceStyleTags] : ['warm']
+    );
+    setFormPitch(String(voice.pitch));
+    setFormRate(String(voice.defaultRate));
+    setFormAgeAppropriate(voice.ageAppropriate);
+    setFormError(null);
+    setModalMode('edit');
+  };
+
+  const toggleStyleTag = (tag: VoiceProfile['voiceStyleTags'][number]) => {
+    setFormStyleTags((prev) => {
+      if (prev.includes(tag)) {
+        return prev.length > 1 ? prev.filter((t) => t !== tag) : prev;
+      }
+      return [...prev, tag];
+    });
+  };
+
+  const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
-    const voiceId = newVoiceId
+    setFormError(null);
+    const normalizedId = formVoiceId
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-');
-    const locales = newLocales
+    const locales = formLocales
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    if (!voiceId || !newDisplayName.trim() || locales.length === 0) return;
 
-    setCreating(true);
-    setError(null);
+    const parsed = voiceFormSchema.safeParse({
+      voiceId: normalizedId,
+      displayName: formDisplayName.trim(),
+      providerId: formProviderId.trim(),
+      supportedLocales: locales,
+      voiceStyleTags: formStyleTags,
+      ageAppropriate: formAgeAppropriate,
+      pitch: Number(formPitch) || 1.0,
+      defaultRate: Number(formRate) || 0.92,
+    });
+
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message || 'Dữ liệu chưa hợp lệ.');
+      return;
+    }
+
+    setSaving(true);
     setNotice(null);
     try {
-      await apiClient.createAdminVoice({
-        voiceId,
-        displayName: newDisplayName.trim(),
-        providerId: newProviderId,
-        supportedLocales: locales,
-        voiceStyleTags: [newStyleTag],
-        ageAppropriate: true,
-        pitch: Number(newPitch) || 1.0,
-        defaultRate: Number(newRate) || 0.9,
-      });
-      setNewVoiceId('');
-      setNewDisplayName('');
-      setShowAddForm(false);
-      setNotice(
-        isVi
-          ? `Đã đăng ký hồ sơ giọng đọc "${voiceId}".`
-          : `Registered voice profile "${voiceId}".`
-      );
+      if (modalMode === 'create') {
+        await apiClient.createAdminVoice(parsed.data);
+        setNotice(
+          isVi
+            ? `Đã đăng ký hồ sơ giọng đọc "${parsed.data.voiceId}".`
+            : `Registered voice profile "${parsed.data.voiceId}".`
+        );
+      } else {
+        await apiClient.updateAdminVoice(parsed.data.voiceId, {
+          displayName: parsed.data.displayName,
+          providerId: parsed.data.providerId,
+          supportedLocales: parsed.data.supportedLocales,
+          voiceStyleTags: parsed.data.voiceStyleTags,
+          ageAppropriate: parsed.data.ageAppropriate,
+          pitch: parsed.data.pitch,
+          defaultRate: parsed.data.defaultRate,
+        });
+        setNotice(
+          isVi
+            ? `Đã cập nhật giọng đọc "${parsed.data.displayName}".`
+            : `Updated voice "${parsed.data.displayName}".`
+        );
+      }
+      setModalMode(null);
       await loadVoices();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to register voice profile'
+      setFormError(
+        err instanceof Error ? err.message : 'Unable to save voice profile'
       );
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   };
 
   const handleToggleAgeAppropriate = async (voice: VoiceProfile) => {
     setBusyId(voice.voiceId);
     setError(null);
-    setNotice(null);
     try {
-      const res = await apiClient.updateAdminVoice(voice.voiceId, {
+      await apiClient.updateAdminVoice(voice.voiceId, {
         ageAppropriate: !voice.ageAppropriate,
       });
-      setVoices((prev) =>
-        prev.map((v) => (v.voiceId === voice.voiceId ? res.voice : v))
-      );
+      await loadVoices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Update failed');
+      setError(
+        err instanceof Error ? err.message : 'Unable to update voice profile'
+      );
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleDelete = async (voiceId: string, mode: DeleteMode) => {
-    setBusyId(voiceId);
+  const handleDelete = async (voice: VoiceProfile, mode: DeleteMode) => {
+    setBusyId(voice.voiceId);
     setError(null);
     setNotice(null);
     try {
-      await apiClient.deleteAdminVoice(voiceId, mode);
+      await apiClient.deleteAdminVoice(voice.voiceId, mode);
       setNotice(
         mode === 'hard'
           ? isVi
-            ? `Đã xóa vĩnh viễn hồ sơ giọng đọc "${voiceId}".`
-            : `Permanently deleted voice profile "${voiceId}".`
+            ? `Đã xóa vĩnh viễn giọng đọc "${voice.voiceId}".`
+            : `Permanently deleted voice "${voice.voiceId}".`
           : isVi
-            ? `Đã lưu trữ hồ sơ giọng đọc "${voiceId}" (có thể khôi phục).`
-            : `Archived voice profile "${voiceId}" (restorable).`
+            ? `Đã lưu trữ giọng đọc "${voice.voiceId}".`
+            : `Archived voice "${voice.voiceId}".`
       );
       await loadVoices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+      setError(
+        err instanceof Error ? err.message : 'Unable to delete voice profile'
+      );
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleRestore = async (voiceId: string) => {
-    setBusyId(voiceId);
+  const handleRestore = async (voice: VoiceProfile) => {
+    setBusyId(voice.voiceId);
     setError(null);
-    setNotice(null);
     try {
-      await apiClient.restoreAdminVoice(voiceId);
+      await apiClient.restoreAdminVoice(voice.voiceId);
       setNotice(
         isVi
-          ? `Đã khôi phục hồ sơ giọng đọc "${voiceId}".`
-          : `Restored voice profile "${voiceId}".`
+          ? `Đã khôi phục giọng đọc "${voice.voiceId}".`
+          : `Restored voice "${voice.voiceId}".`
       );
       await loadVoices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Restore failed');
+      setError(
+        err instanceof Error ? err.message : 'Unable to restore voice profile'
+      );
     } finally {
       setBusyId(null);
     }
   };
 
-  const handlePreviewVoice = (voice: VoiceProfile) => {
-    const primaryLocale = voice.supportedLocales[0] || 'en';
-    const sampleText = primaryLocale.startsWith('vi')
-      ? 'Xin chào bé! Hôm nay chúng ta cùng học từ mới và đọc truyện nhé.'
-      : 'Hello little explorer! Let us learn a new word together.';
+  const handleTestVoice = (voice: VoiceProfile) => {
+    if (testingVoiceId === voice.voiceId) {
+      stopSpeaking();
+      setTestingVoiceId(null);
+      return;
+    }
+
+    const firstLocale = voice.supportedLocales[0] || 'en';
+    const isVietnamese = firstLocale.toLowerCase().startsWith('vi');
+    const textToSpeak = isVietnamese
+      ? sampleTextVi.trim() || 'Xin chào các bạn học sinh!'
+      : sampleTextEn.trim() || 'Hello learners! Ready for a fun story?';
+
+    setTestingVoiceId(voice.voiceId);
     speakText({
-      text: sampleText,
-      locale: primaryLocale,
-      rate: voice.defaultRate,
+      text: textToSpeak,
+      locale: firstLocale,
       voiceProfile: voice,
+      forceBrowser: voice.providerId === 'web-speech-adapter',
+      onStart: (meta) => {
+        if (meta?.engine) {
+          setLastEngineMeta({ voiceId: voice.voiceId, engine: meta.engine });
+        }
+      },
+      onEnd: () => {
+        setTestingVoiceId((curr) => (curr === voice.voiceId ? null : curr));
+      },
+      onError: () => {
+        setTestingVoiceId((curr) => (curr === voice.voiceId ? null : curr));
+      },
     });
   };
 
   return (
-    <section className="rounded-2xl border border-hairline glass-strong p-6 space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-semibold text-accent">
-            <Mic className="w-4 h-4" aria-hidden="true" />
-            <span>{isVi ? 'Giọng đọc' : 'Voice Profiles'}</span>
+    <section className="rounded-2xl border border-hairline glass-strong p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <Mic className="w-4 h-4 text-accent" aria-hidden="true" />
+            <h2 className="text-sm sm:text-base font-semibold text-strong">
+              {isVi
+                ? 'Nguồn TTS & Hồ sơ giọng đọc'
+                : 'Voice Engines & Profile Registry'}
+            </h2>
           </div>
-          <h2 className="text-xl font-bold text-strong">
+          <p className="text-xs text-muted">
             {isVi
-              ? 'Danh mục giọng đọc & Hồ sơ âm thanh'
-              : 'Voice & Audio Profiles'}
-          </h2>
-          <p className="text-sm text-muted max-w-2xl">
-            {isVi
-              ? 'Quản lý danh sách giọng đọc thân thiện với trẻ 3–5 tuổi, nghe thử trực tiếp và lưu trữ hoặc khôi phục.'
-              : 'Manage child-friendly voice profiles, preview playback live, and archive or restore entries.'}
+              ? 'Kiểm tra trạng thái thực tế của các nguồn TTS (Gemini, Azure, Cloud, Web Speech) và quản lý giọng đọc cho bài học & truyện.'
+              : 'Monitor live TTS engine status (Gemini, Azure, Cloud, Web Speech) and manage lesson/story voice profiles.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl surface-muted-strong">
-            <button
-              type="button"
-              onClick={() => setViewFilter('active')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums cursor-pointer ${
-                viewFilter === 'active'
-                  ? 'glass-strong text-strong shadow-soft'
-                  : 'text-muted hover:text-strong'
-              }`}
-            >
-              {isVi ? 'Đang hoạt động' : 'Active'} ({activeItems.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewFilter('archived')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums cursor-pointer ${
-                viewFilter === 'archived'
-                  ? 'glass-strong text-strong shadow-soft'
-                  : 'text-muted hover:text-strong'
-              }`}
-            >
-              {isVi ? 'Đã lưu trữ' : 'Archived'} ({archivedItems.length})
-            </button>
-          </div>
-
-          <ViewModeToggle
-            value={viewMode}
-            onChange={setViewMode}
-            labels={{
-              grid: isVi ? 'Xem dạng thẻ' : 'Grid view',
-              list: isVi ? 'Xem dạng danh sách' : 'List view',
-            }}
-          />
-
-          <button
-            type="button"
-            onClick={() => setShowAddForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 control-h rounded-xl bg-accent-solid text-white text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isVi ? 'Thêm giọng đọc' : 'Add Voice'}</span>
-          </button>
-
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void loadVoices()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 control-h rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+            icon={
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
+              />
+            }
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isVi ? 'Làm mới' : 'Refresh'}</span>
-          </button>
+            {isVi ? 'Làm mới' : 'Refresh'}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={openCreateModal}
+            icon={<Plus className="w-3.5 h-3.5" />}
+          >
+            {isVi ? 'Thêm giọng đọc' : 'Add Voice'}
+          </Button>
         </div>
       </div>
 
-      {showAddForm && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-hairline surface-muted p-4 space-y-4"
-        >
-          <p className="text-sm font-bold text-strong">
-            {isVi ? 'Đăng ký hồ sơ giọng đọc mới' : 'Register New Voice Profile'}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-strong">
-                Voice ID
+      {/* Live Voice Sources Status Strip */}
+      {sourcesStatus && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+          <div className="rounded-xl border border-hairline surface-muted px-3 py-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-strong">
+                <Cpu className="w-3.5 h-3.5 text-accent" />
+                Gemini Neural TTS
               </span>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={newVoiceId}
-                onChange={(e) => setNewVoiceId(e.target.value)}
-                placeholder="voice-ja-gentle"
-                className="field field-sm font-mono"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-strong">
-                {isVi ? 'Tên hiển thị' : 'Display name'}
-              </span>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={newDisplayName}
-                onChange={(e) => setNewDisplayName(e.target.value)}
-                placeholder="Hana (Gentle Storyteller)"
-                className="field field-sm"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-strong">
-                Provider
-              </span>
-              <Select size="sm"
-                value={newProviderId}
-                onChange={(value) => setNewProviderId(value)}
-              >
-                <option value="web-speech-adapter">web-speech-adapter</option>
-                <option value="gemini-3.8-flash-lite-tts">
-                  gemini-3.8-flash-lite-tts
-                </option>
-                <option value="custom-audio-storage">custom-audio-storage</option>
-              </Select>
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-strong">
-                {isVi
-                  ? 'Locales hỗ trợ (cách nhau dấu phẩy)'
-                  : 'Supported locales (comma-separated)'}
-              </span>
-              <input
-                type="text"
-                required
-                maxLength={200}
-                value={newLocales}
-                onChange={(e) => setNewLocales(e.target.value)}
-                placeholder="en, en-US, vi"
-                className="field field-sm font-mono"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-strong">
-                {isVi ? 'Phong cách giọng' : 'Style tag'}
-              </span>
-              <Select size="sm"
-                value={newStyleTag}
-                onChange={(value) =>
-                  setNewStyleTag(
-                    value as VoiceProfile['voiceStyleTags'][number]
-                  )
-                }
-              >
-                {STYLE_TAG_OPTIONS.map((tag) => (
-                  <option key={tag} value={tag}>
-                    {tag}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-strong">
-                  Pitch
-                </span>
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0.5"
-                  max="1.6"
-                  value={newPitch}
-                  onChange={(e) => setNewPitch(e.target.value)}
-                  className="field field-sm tabular-nums"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-strong">
-                  Rate
-                </span>
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0.5"
-                  max="1.4"
-                  value={newRate}
-                  onChange={(e) => setNewRate(e.target.value)}
-                  className="field field-sm tabular-nums"
-                />
-              </label>
+              {sourcesStatus.geminiTts.available ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+              ) : (
+                <WifiOff className="w-3.5 h-3.5 text-warning shrink-0" />
+              )}
             </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="px-3.5 py-2 rounded-xl border border-hairline glass-strong text-xs font-semibold text-strong cursor-pointer"
-            >
-              {isVi ? 'Hủy' : 'Cancel'}
-            </button>
-            <button
-              type="submit"
-              disabled={creating}
-              className="px-4 py-2 rounded-xl bg-accent-solid text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-            >
-              {creating
-                ? isVi
-                  ? 'Đang lưu...'
-                  : 'Saving...'
+            <p className="text-[11px] text-muted truncate">
+              {sourcesStatus.geminiTts.available
+                ? `${sourcesStatus.geminiTts.model} · ${sourcesStatus.geminiTts.providerName || sourcesStatus.geminiTts.source}`
                 : isVi
-                  ? 'Lưu giọng đọc'
-                  : 'Save Voice'}
-            </button>
+                  ? 'Chưa cấu hình khóa Google AI'
+                  : 'Google AI key not configured'}
+            </p>
           </div>
-        </form>
+
+          <div className="rounded-xl border border-hairline surface-muted px-3 py-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-strong">
+                <Volume2 className="w-3.5 h-3.5 text-accent" />
+                Azure Neural TTS
+              </span>
+              {sourcesStatus.azureNeuralTts.available ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+              ) : (
+                <span className="text-[10px] text-subtle">
+                  {isVi ? 'Tùy chọn' : 'Optional'}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-muted truncate">
+              {sourcesStatus.azureNeuralTts.available
+                ? `Region: ${sourcesStatus.azureNeuralTts.region}`
+                : isVi
+                  ? 'Đặt AZURE_SPEECH_KEY & REGION nếu dùng'
+                  : 'Set AZURE_SPEECH_KEY & REGION to enable'}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-hairline surface-muted px-3 py-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-strong">
+                <Globe className="w-3.5 h-3.5 text-accent" />
+                Regional Cloud TTS
+              </span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+            </div>
+            <p className="text-[11px] text-muted truncate">
+              {isVi
+                ? `Sẵn sàng (${sourcesStatus.cloudRegionalTts.locales.length} ngôn ngữ dự phòng)`
+                : `Ready (${sourcesStatus.cloudRegionalTts.locales.length} fallback locales)`}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-hairline surface-muted px-3 py-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-strong">
+                <Mic className="w-3.5 h-3.5 text-accent" />
+                Web Speech API
+              </span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+            </div>
+            <p className="text-[11px] text-muted truncate">
+              {isVi
+                ? 'Chạy cục bộ trên trình duyệt (offline)'
+                : 'Client browser native synthesis (offline)'}
+            </p>
+          </div>
+        </div>
       )}
 
-      {notice && (
-        <p className="notice notice-success">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p className="notice notice-warning">
-          {error}
-        </p>
-      )}
+      {/* Voice Test Sandbox Bar */}
+      <div className="rounded-xl border border-hairline surface-muted p-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-muted">
+            {isVi ? 'Câu nghe thử (Tiếng Việt)' : 'Test phrase (Vietnamese)'}
+          </span>
+          <input
+            type="text"
+            maxLength={200}
+            value={sampleTextVi}
+            onChange={(e) => setSampleTextVi(e.target.value)}
+            className="field field-sm"
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-muted">
+            {isVi ? 'Câu nghe thử (Tiếng Anh / khác)' : 'Test phrase (English / other)'}
+          </span>
+          <input
+            type="text"
+            maxLength={200}
+            value={sampleTextEn}
+            onChange={(e) => setSampleTextEn(e.target.value)}
+            className="field field-sm"
+          />
+        </label>
+      </div>
+
+      {/* Filter & View Mode Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setViewFilter('active')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+              viewFilter === 'active'
+                ? 'surface-selected text-strong'
+                : 'border-hairline surface-muted text-muted hover:text-strong'
+            }`}
+          >
+            {isVi
+              ? `Đang hoạt động (${activeItems.length})`
+              : `Active (${activeItems.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewFilter('archived')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+              viewFilter === 'archived'
+                ? 'surface-selected text-strong'
+                : 'border-hairline surface-muted text-muted hover:text-strong'
+            }`}
+          >
+            {isVi
+              ? `Đã lưu trữ (${archivedItems.length})`
+              : `Archived (${archivedItems.length})`}
+          </button>
+        </div>
+
+        <ViewModeToggle
+          value={viewMode}
+          onChange={setViewMode}
+          labels={{
+            list: isVi ? 'Danh sách' : 'List',
+            grid: isVi ? 'Lưới' : 'Grid',
+          }}
+        />
+      </div>
+
+      {notice && <p className="notice notice-success">{notice}</p>}
+      {error && <p className="notice notice-warning">{error}</p>}
 
       <GridList
         items={visibleItems}
         keyFor={(voice) => voice.voiceId}
         viewMode={viewMode}
-        loading={loading}
-        loadingLabel={
-          isVi ? 'Đang tải danh sách giọng đọc...' : 'Loading voices...'
+        loading={loading && voices.length === 0}
+        loadingLabel={isVi ? 'Đang tải giọng đọc...' : 'Loading voices...'}
+        totalLabel={(count) =>
+          isVi ? `${count} hồ sơ giọng đọc` : `${count} voice profiles`
         }
-        emptyIcon={<Mic className="w-5 h-5" aria-hidden="true" />}
+        emptyIcon={<Mic className="w-5 h-5" />}
         emptyTitle={
           viewFilter === 'archived'
             ? isVi
-              ? 'Chưa có giọng đọc nào trong kho lưu trữ'
+              ? 'Chưa có giọng đọc nào bị lưu trữ'
               : 'No archived voices'
             : isVi
-              ? 'Chưa có giọng đọc nào'
-              : 'No voices registered'
+              ? 'Chưa có hồ sơ giọng đọc nào'
+              : 'No voice profiles configured'
         }
-        totalLabel={(count) =>
-          isVi ? `${count} hồ sơ giọng đọc` : `${count} voice profiles`
+        emptyDescription={
+          viewFilter === 'archived'
+            ? isVi
+              ? 'Các giọng đọc đã lưu trữ có thể khôi phục tại đây.'
+              : 'Archived voice profiles can be restored from here.'
+            : isVi
+              ? 'Nhấn "Thêm giọng đọc" để đăng ký giọng đọc mới.'
+              : 'Click "Add Voice" to register a new voice profile.'
         }
         renderItem={(voice) => {
           const isBusy = busyId === voice.voiceId;
           const isArchived = Boolean(voice.archivedAt);
           const isCore = PROTECTED_CORE_VOICES.has(voice.voiceId);
+          const isPlaying = testingVoiceId === voice.voiceId;
+          const engineHit =
+            lastEngineMeta?.voiceId === voice.voiceId
+              ? ENGINE_LABELS[lastEngineMeta.engine][isVi ? 'vi' : 'en']
+              : null;
+
           return (
-            <div
-              className={`h-full rounded-xl border border-hairline p-4 space-y-3 ${
-                isArchived ? 'surface-muted' : 'glass-strong'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <p className="font-semibold text-strong truncate">
+            <div className="rounded-xl border border-hairline surface-muted p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs sm:text-sm font-semibold text-strong truncate">
                     {voice.displayName}
-                  </p>
-                  <p className="text-xs font-mono text-muted break-all">
+                  </span>
+                  <span className="text-[11px] font-mono text-subtle">
                     {voice.voiceId}
-                    {voice.voiceStyleTags.length > 0 &&
-                      ` · ${voice.voiceStyleTags.join(', ')}`}
-                    {isArchived && (
-                      <span className="text-subtle">
-                        {' '}
-                        · {isVi ? 'Đã lưu trữ' : 'Archived'}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <div className="inline-flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-                  {!isArchived && (
-                    <button
-                      type="button"
-                      onClick={() => handlePreviewVoice(voice)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{isVi ? 'Nghe thử' : 'Test'}</span>
-                    </button>
+                  </span>
+                  {engineHit && (
+                    <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                      {engineHit}
+                    </span>
                   )}
-                  <DeleteActionsControl
-                    isArchived={isArchived}
-                    isVi={isVi}
-                    busy={isBusy}
-                    canHardDelete={canHardDelete && !isCore}
-                    hardDeleteProtectedHint={
-                      canHardDelete && isCore
-                        ? isVi
-                          ? 'Giọng đọc lõi không thể xóa vĩnh viễn'
-                          : 'Core voice cannot be permanently deleted'
-                        : undefined
-                    }
-                    onDelete={(mode) => handleDelete(voice.voiceId, mode)}
-                    onRestore={() => handleRestore(voice.voiceId)}
-                  />
                 </div>
+                <p className="text-[11px] text-muted tabular-nums">
+                  {voice.providerId} · {voice.supportedLocales.join(', ')} ·{' '}
+                  {isVi ? 'Cao độ' : 'Pitch'} {voice.pitch} ·{' '}
+                  {isVi ? 'Tốc độ' : 'Speed'} {voice.defaultRate}× ·{' '}
+                  {voice.voiceStyleTags.join(', ')}
+                </p>
               </div>
 
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
-                <div className="min-w-0">
-                  <dt className="text-muted">Provider</dt>
-                  <dd className="font-mono text-strong break-all">
-                    {voice.providerId}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-muted">
-                    {isVi ? 'Tốc độ / Cao độ' : 'Rate / Pitch'}
-                  </dt>
-                  <dd className="text-strong tabular-nums">
-                    {voice.defaultRate.toFixed(2)}x / {voice.pitch.toFixed(2)}
-                  </dd>
-                </div>
-                <div className="min-w-0 col-span-2">
-                  <dt className="text-muted">Locales</dt>
-                  <dd className="font-mono text-strong break-all">
-                    {voice.supportedLocales.join(', ')}
-                  </dd>
-                </div>
-              </dl>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <Button
+                  variant={isPlaying ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => handleTestVoice(voice)}
+                  icon={
+                    isPlaying ? (
+                      <Square className="w-3 h-3" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )
+                  }
+                >
+                  {isPlaying
+                    ? isVi
+                      ? 'Dừng'
+                      : 'Stop'
+                    : isVi
+                      ? 'Nghe thử'
+                      : 'Test'}
+                </Button>
 
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-strong cursor-pointer">
-                <input
-                  type="checkbox"
-                  disabled={isBusy || isArchived}
-                  checked={voice.ageAppropriate}
-                  onChange={() => void handleToggleAgeAppropriate(voice)}
-                  className="w-4 h-4 accent-[var(--accent-600)] cursor-pointer disabled:opacity-40"
-                  aria-label={`${voice.voiceId} ageAppropriate`}
+                {!isArchived && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => openEditModal(voice)}
+                      icon={<Pencil className="w-3.5 h-3.5" />}
+                    >
+                      {isVi ? 'Sửa' : 'Edit'}
+                    </Button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleToggleAgeAppropriate(voice)}
+                      className={`px-2 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
+                        voice.ageAppropriate
+                          ? 'border-accent bg-accent-soft text-accent'
+                          : 'border-hairline surface-base text-muted'
+                      }`}
+                    >
+                      {voice.ageAppropriate
+                        ? isVi
+                          ? 'An toàn K-12'
+                          : 'K-12 safe'
+                        : isVi
+                          ? 'Cần kiểm duyệt'
+                          : 'Review'}
+                    </button>
+                  </>
+                )}
+
+                <DeleteActionsControl
+                  isArchived={isArchived}
+                  isVi={isVi}
+                  canHardDelete={canHardDelete && !isCore}
+                  busy={isBusy}
+                  onDelete={(mode) => handleDelete(voice, mode)}
+                  onRestore={() => handleRestore(voice)}
                 />
-                <span>{isVi ? 'Phù hợp trẻ 3–5 tuổi' : 'Ages 3–5 appropriate'}</span>
-              </label>
+              </div>
             </div>
           );
         }}
       />
+
+      {/* Create / Edit Voice Modal */}
+      <Modal
+        open={modalMode !== null}
+        onClose={() => {
+          if (!saving) setModalMode(null);
+        }}
+        title={
+          modalMode === 'edit'
+            ? isVi
+              ? 'Chỉnh sửa hồ sơ giọng đọc'
+              : 'Edit Voice Profile'
+            : isVi
+              ? 'Thêm hồ sơ giọng đọc mới'
+              : 'Add Voice Profile'
+        }
+        description={
+          isVi
+            ? 'Cấu hình nguồn TTS, ngôn ngữ hỗ trợ, phong cách và tốc độ phát âm.'
+            : 'Configure TTS engine, supported locales, style tags, pitch, and reading speed.'
+        }
+        closeLabel={isVi ? 'Đóng' : 'Close'}
+        sizeClassName="max-w-xl"
+        busy={saving}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={saving}
+              onClick={() => setModalMode(null)}
+            >
+              {isVi ? 'Hủy' : 'Cancel'}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form="voice-profile-form"
+              disabled={saving}
+            >
+              {saving
+                ? isVi
+                  ? 'Đang lưu...'
+                  : 'Saving...'
+                : modalMode === 'edit'
+                  ? isVi
+                    ? 'Lưu thay đổi'
+                    : 'Save Changes'
+                  : isVi
+                    ? 'Tạo giọng đọc'
+                    : 'Create Voice'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="voice-profile-form"
+          onSubmit={(e) => void handleSaveModal(e)}
+          className="space-y-4"
+        >
+          {formError && <p className="notice notice-warning">{formError}</p>}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Mã giọng đọc (voiceId)' : 'Voice ID'} *
+              </span>
+              <input
+                type="text"
+                required
+                maxLength={64}
+                disabled={modalMode === 'edit'}
+                value={formVoiceId}
+                onChange={(e) => setFormVoiceId(e.target.value)}
+                placeholder="voice-gemini-kore-vi"
+                className="field field-sm font-mono disabled:opacity-60"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Tên hiển thị' : 'Display name'} *
+              </span>
+              <input
+                type="text"
+                required
+                maxLength={80}
+                value={formDisplayName}
+                onChange={(e) => setFormDisplayName(e.target.value)}
+                placeholder={isVi ? 'Kore (Giọng kể ấm áp)' : 'Kore (Warm Storyteller)'}
+                className="field field-sm"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Nguồn TTS (Provider)' : 'TTS Provider'} *
+              </span>
+              <Select
+                size="sm"
+                value={formProviderId}
+                onChange={setFormProviderId}
+              >
+                {PROVIDER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {isVi ? opt.labelVi : opt.labelEn}
+                  </option>
+                ))}
+              </Select>
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Ngôn ngữ hỗ trợ (ngăn cách dấu phẩy)' : 'Supported locales (comma-separated)'} *
+              </span>
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={formLocales}
+                onChange={(e) => setFormLocales(e.target.value)}
+                placeholder="en, en-US, vi, vi-VN"
+                className="field field-sm"
+              />
+            </label>
+          </div>
+
+          {formProviderId.includes('gemini') && modalMode === 'create' && (
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-medium text-muted">
+                {isVi
+                  ? 'Chọn nhanh giọng chuẩn Gemini (tự điền mã & tên):'
+                  : 'Quick-pick Gemini prebuilt voice:'}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {GEMINI_VOICE_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setFormVoiceId(`voice-gemini-${preset.toLowerCase()}`);
+                      setFormDisplayName(`${preset} (Gemini Neural)`);
+                    }}
+                    className="rounded-md border border-hairline surface-muted px-2.5 py-1 text-[11px] font-medium text-strong hover:border-accent cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-strong">
+              {isVi ? 'Phong cách giọng đọc' : 'Voice style tags'}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {STYLE_TAG_OPTIONS.map((tag) => {
+                const selected = formStyleTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleStyleTag(tag)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                      selected
+                        ? 'surface-selected text-strong'
+                        : 'border-hairline surface-muted text-muted hover:text-strong'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Cao độ (0.5 – 1.6)' : 'Pitch (0.5 – 1.6)'}
+              </span>
+              <input
+                type="number"
+                step="0.02"
+                min="0.5"
+                max="1.6"
+                value={formPitch}
+                onChange={(e) => setFormPitch(e.target.value)}
+                className="field field-sm tabular-nums"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-strong">
+                {isVi ? 'Tốc độ mặc định (0.5 – 1.4)' : 'Default rate (0.5 – 1.4)'}
+              </span>
+              <input
+                type="number"
+                step="0.02"
+                min="0.5"
+                max="1.4"
+                value={formRate}
+                onChange={(e) => setFormRate(e.target.value)}
+                className="field field-sm tabular-nums"
+              />
+            </label>
+          </div>
+
+          <label className="flex items-center gap-2.5 rounded-xl border border-hairline surface-muted px-3 py-2.5 text-xs text-strong cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formAgeAppropriate}
+              onChange={(e) => setFormAgeAppropriate(e.target.checked)}
+              className="h-4 w-4 accent-current"
+            />
+            <span>
+              {isVi
+                ? 'Đã duyệt an toàn cho học sinh (Mầm non – Lớp 12)'
+                : 'Approved safe for K-12 learners'}
+            </span>
+          </label>
+        </form>
+      </Modal>
     </section>
   );
 }
