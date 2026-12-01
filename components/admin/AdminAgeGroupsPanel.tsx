@@ -20,6 +20,7 @@ import type {
 import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
+import { GridList, ViewModeToggle } from '@/components/tm-ui/GridList';
 
 interface AdminAgeGroupsPanelProps {
   interfaceLocale: string;
@@ -29,11 +30,11 @@ interface AdminAgeGroupsPanelProps {
 }
 
 const ACCENT_PREVIEW: Record<AgeGroupUiProfile['accentTone'], string> = {
-  sky: 'bg-sky-500',
-  emerald: 'bg-success-soft0',
-  amber: 'bg-warning-soft0',
-  indigo: 'bg-indigo-500',
-  violet: 'bg-violet-500',
+  sky: 'bg-accent-soft border border-accent',
+  emerald: 'bg-success-soft border border-success',
+  amber: 'bg-warning-soft border border-warning',
+  indigo: 'bg-accent-soft border border-accent',
+  violet: 'bg-accent-soft border border-accent',
 };
 
 export function AdminAgeGroupsPanel({
@@ -50,6 +51,7 @@ export function AdminAgeGroupsPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [viewFilter, setViewFilter] = useState<'active' | 'archived'>('active');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
 
   // Add new age group form
   const [showAddForm, setShowAddForm] = useState(false);
@@ -299,6 +301,14 @@ export function AdminAgeGroupsPanel({
               {isVi ? 'Lưu trữ' : 'Archived'} ({archivedItems.length})
             </button>
           </div>
+          <ViewModeToggle
+            value={viewMode}
+            onChange={setViewMode}
+            labels={{
+              grid: isVi ? 'Xem dạng thẻ' : 'Grid view',
+              list: isVi ? 'Xem dạng danh sách' : 'List view',
+            }}
+          />
           <button
             type="button"
             onClick={() => void loadAgeGroups()}
@@ -518,25 +528,28 @@ export function AdminAgeGroupsPanel({
         </p>
       )}
 
-      {loading ? (
-        <div className="space-y-3 animate-pulse">
-          <div className="h-20 rounded-xl surface-muted-strong" />
-          <div className="h-20 rounded-xl surface-muted-strong" />
-          <div className="h-20 rounded-xl surface-muted-strong" />
-        </div>
-      ) : visibleItems.length === 0 ? (
-        <p className="text-sm text-muted py-4">
-          {viewFilter === 'archived'
+      <GridList
+        items={visibleItems}
+        keyFor={(group) => group.id}
+        viewMode={viewMode}
+        loading={loading}
+        loadingLabel={
+          isVi ? 'Đang tải nhóm tuổi...' : 'Loading age groups...'
+        }
+        emptyIcon={<GraduationCap className="w-5 h-5" aria-hidden="true" />}
+        emptyTitle={
+          viewFilter === 'archived'
             ? isVi
-              ? 'Chưa có nhóm tuổi nào trong kho lưu trữ.'
-              : 'No archived age groups.'
+              ? 'Chưa có nhóm tuổi nào trong kho lưu trữ'
+              : 'No archived age groups'
             : isVi
-              ? 'Chưa có nhóm tuổi nào.'
-              : 'No age groups configured.'}
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {visibleItems.map((group) => {
+              ? 'Chưa có nhóm tuổi nào'
+              : 'No age groups configured'
+        }
+        totalLabel={(count) =>
+          isVi ? `${count} nhóm tuổi` : `${count} age groups`
+        }
+        renderItem={(group) => {
             const isBusy = busyId === group.id;
             const isArchived = Boolean(group.archivedAt);
             const isCore = group.id === '3-5';
@@ -655,7 +668,13 @@ export function AdminAgeGroupsPanel({
                 </div>
 
                 {isExpanded && !isArchived && (
-                  <div className="border-t border-hairline surface-muted p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div
+                    className={`border-t border-hairline surface-muted p-4 grid gap-4 ${
+                      viewMode === 'grid'
+                        ? 'grid-cols-1'
+                        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+                    }`}
+                  >
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-strong">
                         {isVi ? 'Mật độ giao diện' : 'Visual density'}
@@ -823,7 +842,7 @@ export function AdminAgeGroupsPanel({
                             },
                           })
                         }
-                        className="rounded border-hairline-strong text-accent focus:ring-sky-500"
+                        className="w-4 h-4 accent-[var(--accent-600)] cursor-pointer disabled:opacity-40"
                       />
                       <span className="text-xs font-medium text-strong">
                         {isVi ? 'Hiện phiên âm mặc định' : 'Show phonetics'}
@@ -842,7 +861,7 @@ export function AdminAgeGroupsPanel({
                             },
                           })
                         }
-                        className="rounded border-hairline-strong text-accent focus:ring-sky-500"
+                        className="w-4 h-4 accent-[var(--accent-600)] cursor-pointer disabled:opacity-40"
                       />
                       <span className="text-xs font-medium text-strong">
                         {isVi
@@ -854,9 +873,8 @@ export function AdminAgeGroupsPanel({
                 )}
               </div>
             );
-          })}
-        </div>
-      )}
+        }}
+      />
     </section>
   );
 }

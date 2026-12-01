@@ -24,6 +24,7 @@ import type {
 import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
+import { GridList, ViewModeToggle } from '@/components/tm-ui/GridList';
 
 interface AdminStorySourcesPanelProps {
   interfaceLocale: string;
@@ -93,6 +94,7 @@ export function AdminStorySourcesPanel({
   const [categories, setCategories] = useState<CategoryMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewFilter, setViewFilter] = useState<'active' | 'archived'>('active');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -422,6 +424,15 @@ export function AdminStorySourcesPanel({
               </button>
             </div>
 
+            <ViewModeToggle
+              value={viewMode}
+              onChange={setViewMode}
+              labels={{
+                grid: isVi ? 'Xem dạng thẻ' : 'Grid view',
+                list: isVi ? 'Xem dạng danh sách' : 'List view',
+              }}
+            />
+
             {canPublish && (
               <button
                 type="button"
@@ -638,7 +649,7 @@ export function AdminStorySourcesPanel({
                     onClick={() => toggleAgeBand(group.id)}
                     className={`px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                       checked
-                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        ? 'border-success bg-success-soft text-success'
                         : 'border-hairline glass-strong text-strong hover:bg-surface'
                     }`}
                   >
@@ -690,26 +701,28 @@ export function AdminStorySourcesPanel({
       )}
 
       {/* Sources List */}
-      {loading ? (
-        <div className="rounded-2xl border border-hairline glass-strong p-8 text-center text-sm text-muted">
-          {isVi ? 'Đang tải danh sách nguồn truyện...' : 'Loading story sources...'}
-        </div>
-      ) : visibleItems.length === 0 ? (
-        <div className="rounded-2xl border border-hairline glass-strong p-8 text-center space-y-2">
-          <Library className="w-8 h-8 mx-auto text-subtle" aria-hidden="true" />
-          <p className="text-sm font-semibold text-strong">
-            {viewFilter === 'active'
-              ? isVi
-                ? 'Chưa có nguồn truyện nào đang hoạt động.'
-                : 'No active story sources.'
-              : isVi
-                ? 'Không có nguồn truyện nào trong kho lưu trữ.'
-                : 'No archived story sources.'}
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {visibleItems.map((src) => {
+      <GridList
+        items={visibleItems}
+        keyFor={(src) => src.id}
+        viewMode={viewMode}
+        loading={loading}
+        loadingLabel={
+          isVi ? 'Đang tải danh sách nguồn truyện...' : 'Loading story sources...'
+        }
+        emptyIcon={<Library className="w-5 h-5" aria-hidden="true" />}
+        emptyTitle={
+          viewFilter === 'active'
+            ? isVi
+              ? 'Chưa có nguồn truyện nào đang hoạt động'
+              : 'No active story sources'
+            : isVi
+              ? 'Không có nguồn truyện nào trong kho lưu trữ'
+              : 'No archived story sources'
+        }
+        totalLabel={(count) =>
+          isVi ? `${count} nguồn truyện` : `${count} story sources`
+        }
+        renderItem={(src) => {
             const isBusy = busyId === src.id;
             const isTesting = testingId === src.id;
             const adapterLabel =
@@ -774,7 +787,7 @@ export function AdminStorySourcesPanel({
                   </div>
 
                   {/* Action Controls */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                     {!src.archivedAt && (
                       <>
                         <button
@@ -880,9 +893,8 @@ export function AdminStorySourcesPanel({
                 </div>
               </article>
             );
-          })}
-        </div>
-      )}
+        }}
+      />
     </div>
   );
 }

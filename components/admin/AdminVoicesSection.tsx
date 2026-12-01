@@ -7,6 +7,7 @@ import { speakText } from '@/lib/audio/speechPlayer';
 import { apiClient } from '@/lib/apiClient';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
+import { GridList, ViewModeToggle } from '@/components/tm-ui/GridList';
 
 interface AdminVoicesSectionProps {
   interfaceLocale: string;
@@ -29,6 +30,7 @@ export function AdminVoicesSection({
   const isVi = interfaceLocale === 'vi';
   const [voices, setVoices] = useState<VoiceProfile[]>([]);
   const [viewFilter, setViewFilter] = useState<'active' | 'archived'>('active');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -232,6 +234,15 @@ export function AdminVoicesSection({
             </button>
           </div>
 
+          <ViewModeToggle
+            value={viewMode}
+            onChange={setViewMode}
+            labels={{
+              grid: isVi ? 'Xem dạng thẻ' : 'Grid view',
+              list: isVi ? 'Xem dạng danh sách' : 'List view',
+            }}
+          />
+
           <button
             type="button"
             onClick={() => setShowAddForm((v) => !v)}
@@ -268,6 +279,7 @@ export function AdminVoicesSection({
               <input
                 type="text"
                 required
+                maxLength={80}
                 value={newVoiceId}
                 onChange={(e) => setNewVoiceId(e.target.value)}
                 placeholder="voice-ja-gentle"
@@ -281,6 +293,7 @@ export function AdminVoicesSection({
               <input
                 type="text"
                 required
+                maxLength={80}
                 value={newDisplayName}
                 onChange={(e) => setNewDisplayName(e.target.value)}
                 placeholder="Hana (Gentle Storyteller)"
@@ -311,10 +324,11 @@ export function AdminVoicesSection({
               <input
                 type="text"
                 required
+                maxLength={200}
                 value={newLocales}
                 onChange={(e) => setNewLocales(e.target.value)}
                 placeholder="en, en-US, vi"
-                className="w-full control-h-sm rounded-xl border border-hairline glass-strong px-3 text-sm font-mono"
+                className="field field-sm font-mono"
               />
             </label>
             <label className="block space-y-1">
@@ -348,7 +362,7 @@ export function AdminVoicesSection({
                   max="1.6"
                   value={newPitch}
                   onChange={(e) => setNewPitch(e.target.value)}
-                  className="w-full control-h-sm rounded-xl border border-hairline glass-strong px-3 text-sm tabular-nums"
+                  className="field field-sm tabular-nums"
                 />
               </label>
               <label className="block space-y-1">
@@ -404,114 +418,121 @@ export function AdminVoicesSection({
         </p>
       )}
 
-      {loading ? (
-        <p className="text-sm text-muted">
-          {isVi ? 'Đang tải danh sách giọng đọc...' : 'Loading voices...'}
-        </p>
-      ) : visibleItems.length === 0 ? (
-        <p className="text-sm text-muted py-4">
-          {viewFilter === 'archived'
+      <GridList
+        items={visibleItems}
+        keyFor={(voice) => voice.voiceId}
+        viewMode={viewMode}
+        loading={loading}
+        loadingLabel={
+          isVi ? 'Đang tải danh sách giọng đọc...' : 'Loading voices...'
+        }
+        emptyIcon={<Mic className="w-5 h-5" aria-hidden="true" />}
+        emptyTitle={
+          viewFilter === 'archived'
             ? isVi
-              ? 'Chưa có giọng đọc nào trong kho lưu trữ.'
-              : 'No archived voices.'
+              ? 'Chưa có giọng đọc nào trong kho lưu trữ'
+              : 'No archived voices'
             : isVi
-              ? 'Chưa có giọng đọc nào.'
-              : 'No voices registered.'}
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-hairline text-xs font-semibold text-muted">
-                <th className="py-3 pr-4">
-                  {isVi ? 'Hồ sơ giọng đọc' : 'Voice Profile'}
-                </th>
-                <th className="py-3 px-3">Provider</th>
-                <th className="py-3 px-3">Locales</th>
-                <th className="py-3 px-3">
-                  {isVi ? 'Tốc độ / Cao độ' : 'Rate / Pitch'}
-                </th>
-                <th className="py-3 px-3 text-center">
-                  {isVi ? 'Trẻ 3–5t' : 'Ages 3–5'}
-                </th>
-                <th className="py-3 pl-4 text-right">
-                  {isVi ? 'Thao tác' : 'Actions'}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-hairline">
-              {visibleItems.map((voice) => {
-                const isBusy = busyId === voice.voiceId;
-                const isArchived = Boolean(voice.archivedAt);
-                const isCore = PROTECTED_CORE_VOICES.has(voice.voiceId);
-                return (
-                  <tr key={voice.voiceId}>
-                    <td className="py-3.5 pr-4">
-                      <p className="font-semibold text-strong">
-                        {voice.displayName}
-                      </p>
-                      <p className="text-xs font-mono text-muted">
-                        {voice.voiceId} · {voice.voiceStyleTags.join(', ')}
-                      </p>
-                    </td>
-                    <td className="py-3.5 px-3 font-mono text-xs text-muted">
-                      {voice.providerId}
-                    </td>
-                    <td className="py-3.5 px-3 font-mono text-xs text-strong">
-                      {voice.supportedLocales.join(', ')}
-                    </td>
-                    <td className="py-3.5 px-3 text-xs text-strong tabular-nums">
-                      {voice.defaultRate.toFixed(2)}x / {voice.pitch.toFixed(2)}
-                    </td>
-                    <td className="py-3.5 px-3 text-center">
-                      <input
-                        type="checkbox"
-                        disabled={isBusy || isArchived}
-                        checked={voice.ageAppropriate}
-                        onChange={() => void handleToggleAgeAppropriate(voice)}
-                        className="w-4 h-4 accent-sky-600 cursor-pointer disabled:opacity-40"
-                        aria-label={`${voice.voiceId} ageAppropriate`}
-                      />
-                    </td>
-                    <td className="py-3.5 pl-4 text-right">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        {!isArchived && (
-                          <button
-                            type="button"
-                            onClick={() => handlePreviewVoice(voice)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-                          >
-                            <Volume2
-                              className="w-3.5 h-3.5"
-                              aria-hidden="true"
-                            />
-                            <span>{isVi ? 'Nghe thử' : 'Test'}</span>
-                          </button>
-                        )}
-                        <DeleteActionsControl
-                          isArchived={isArchived}
-                          isVi={isVi}
-                          busy={isBusy}
-                          canHardDelete={canHardDelete && !isCore}
-                          hardDeleteProtectedHint={
-                            canHardDelete && isCore
-                              ? isVi
-                                ? 'Giọng đọc lõi không thể xóa vĩnh viễn'
-                                : 'Core voice cannot be permanently deleted'
-                              : undefined
-                          }
-                          onDelete={(mode) => handleDelete(voice.voiceId, mode)}
-                          onRestore={() => handleRestore(voice.voiceId)}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+              ? 'Chưa có giọng đọc nào'
+              : 'No voices registered'
+        }
+        totalLabel={(count) =>
+          isVi ? `${count} hồ sơ giọng đọc` : `${count} voice profiles`
+        }
+        renderItem={(voice) => {
+          const isBusy = busyId === voice.voiceId;
+          const isArchived = Boolean(voice.archivedAt);
+          const isCore = PROTECTED_CORE_VOICES.has(voice.voiceId);
+          return (
+            <div
+              className={`h-full rounded-xl border border-hairline p-4 space-y-3 ${
+                isArchived ? 'surface-muted' : 'glass-strong'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-semibold text-strong truncate">
+                    {voice.displayName}
+                  </p>
+                  <p className="text-xs font-mono text-muted break-all">
+                    {voice.voiceId}
+                    {voice.voiceStyleTags.length > 0 &&
+                      ` · ${voice.voiceStyleTags.join(', ')}`}
+                    {isArchived && (
+                      <span className="text-subtle">
+                        {' '}
+                        · {isVi ? 'Đã lưu trữ' : 'Archived'}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div className="inline-flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                  {!isArchived && (
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewVoice(voice)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isVi ? 'Nghe thử' : 'Test'}</span>
+                    </button>
+                  )}
+                  <DeleteActionsControl
+                    isArchived={isArchived}
+                    isVi={isVi}
+                    busy={isBusy}
+                    canHardDelete={canHardDelete && !isCore}
+                    hardDeleteProtectedHint={
+                      canHardDelete && isCore
+                        ? isVi
+                          ? 'Giọng đọc lõi không thể xóa vĩnh viễn'
+                          : 'Core voice cannot be permanently deleted'
+                        : undefined
+                    }
+                    onDelete={(mode) => handleDelete(voice.voiceId, mode)}
+                    onRestore={() => handleRestore(voice.voiceId)}
+                  />
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                <div className="min-w-0">
+                  <dt className="text-muted">Provider</dt>
+                  <dd className="font-mono text-strong break-all">
+                    {voice.providerId}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-muted">
+                    {isVi ? 'Tốc độ / Cao độ' : 'Rate / Pitch'}
+                  </dt>
+                  <dd className="text-strong tabular-nums">
+                    {voice.defaultRate.toFixed(2)}x / {voice.pitch.toFixed(2)}
+                  </dd>
+                </div>
+                <div className="min-w-0 col-span-2">
+                  <dt className="text-muted">Locales</dt>
+                  <dd className="font-mono text-strong break-all">
+                    {voice.supportedLocales.join(', ')}
+                  </dd>
+                </div>
+              </dl>
+
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-strong cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={isBusy || isArchived}
+                  checked={voice.ageAppropriate}
+                  onChange={() => void handleToggleAgeAppropriate(voice)}
+                  className="w-4 h-4 accent-[var(--accent-600)] cursor-pointer disabled:opacity-40"
+                  aria-label={`${voice.voiceId} ageAppropriate`}
+                />
+                <span>{isVi ? 'Phù hợp trẻ 3–5 tuổi' : 'Ages 3–5 appropriate'}</span>
+              </label>
+            </div>
+          );
+        }}
+      />
     </section>
   );
 }

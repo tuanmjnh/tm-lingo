@@ -7,6 +7,7 @@ import { apiClient } from '@/lib/apiClient';
 import { AdminVoicesSection } from '@/components/admin/AdminVoicesSection';
 import { DeleteActionsControl } from '@/components/admin/DeleteActionsControl';
 import { Select } from '@/components/tm-ui/Select';
+import { GridList, ViewModeToggle } from '@/components/tm-ui/GridList';
 
 interface AdminLanguagesPanelProps {
   interfaceLocale: string;
@@ -16,6 +17,14 @@ interface AdminLanguagesPanelProps {
 
 const PROTECTED_CORE_LOCALES = new Set(['en', 'vi']);
 
+const TOGGLE_FIELDS = [
+  { field: 'enabled', vi: 'Bật', en: 'Enabled' },
+  { field: 'uiEnabled', vi: 'UI', en: 'UI' },
+  { field: 'learningEnabled', vi: 'Học', en: 'Learn' },
+  { field: 'explanationEnabled', vi: 'Giải thích', en: 'Explain' },
+  { field: 'ttsEnabled', vi: 'TTS', en: 'TTS' },
+] as const;
+
 export function AdminLanguagesPanel({
   interfaceLocale,
   canHardDelete = false,
@@ -24,6 +33,7 @@ export function AdminLanguagesPanel({
   const isVi = interfaceLocale === 'vi';
   const [languages, setLanguages] = useState<LocaleConfig[]>([]);
   const [viewFilter, setViewFilter] = useState<'active' | 'archived'>('active');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [loading, setLoading] = useState(true);
   const [busyLocale, setBusyLocale] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -219,6 +229,15 @@ export function AdminLanguagesPanel({
             </button>
           </div>
 
+          <ViewModeToggle
+            value={viewMode}
+            onChange={setViewMode}
+            labels={{
+              grid: isVi ? 'Xem dạng thẻ' : 'Grid view',
+              list: isVi ? 'Xem dạng danh sách' : 'List view',
+            }}
+          />
+
           <button
             type="button"
             onClick={() => setShowAddForm((v) => !v)}
@@ -255,6 +274,7 @@ export function AdminLanguagesPanel({
               <input
                 type="text"
                 required
+                maxLength={12}
                 value={newLocale}
                 onChange={(e) => setNewLocale(e.target.value)}
                 placeholder="fr / ko / es"
@@ -268,6 +288,7 @@ export function AdminLanguagesPanel({
               <input
                 type="text"
                 required
+                maxLength={60}
                 value={newNativeName}
                 onChange={(e) => setNewNativeName(e.target.value)}
                 placeholder="Français"
@@ -281,6 +302,7 @@ export function AdminLanguagesPanel({
               <input
                 type="text"
                 required
+                maxLength={60}
                 value={newDisplayName}
                 onChange={(e) => setNewDisplayName(e.target.value)}
                 placeholder="French"
@@ -324,7 +346,7 @@ export function AdminLanguagesPanel({
                   type="checkbox"
                   checked={newUiEnabled}
                   onChange={(e) => setNewUiEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-sky-600"
+                  className="w-4 h-4 accent-[var(--accent-600)]"
                 />
                 <span>UI</span>
               </label>
@@ -333,7 +355,7 @@ export function AdminLanguagesPanel({
                   type="checkbox"
                   checked={newLearningEnabled}
                   onChange={(e) => setNewLearningEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-sky-600"
+                  className="w-4 h-4 accent-[var(--accent-600)]"
                 />
                 <span>{isVi ? 'Học tập' : 'Learning'}</span>
               </label>
@@ -342,7 +364,7 @@ export function AdminLanguagesPanel({
                   type="checkbox"
                   checked={newExplanationEnabled}
                   onChange={(e) => setNewExplanationEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-sky-600"
+                  className="w-4 h-4 accent-[var(--accent-600)]"
                 />
                 <span>{isVi ? 'Giải thích' : 'Explanation'}</span>
               </label>
@@ -351,7 +373,7 @@ export function AdminLanguagesPanel({
                   type="checkbox"
                   checked={newTtsEnabled}
                   onChange={(e) => setNewTtsEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-sky-600"
+                  className="w-4 h-4 accent-[var(--accent-600)]"
                 />
                 <span>TTS</span>
               </label>
@@ -394,130 +416,123 @@ export function AdminLanguagesPanel({
         </p>
       )}
 
-      {loading ? (
-        <p className="text-sm text-muted">
-          {isVi ? 'Đang tải danh mục ngôn ngữ...' : 'Loading languages...'}
-        </p>
-      ) : visibleItems.length === 0 ? (
-        <p className="text-sm text-muted py-4">
-          {viewFilter === 'archived'
+      <GridList
+        items={visibleItems}
+        keyFor={(lang) => lang.locale}
+        viewMode={viewMode}
+        loading={loading}
+        loadingLabel={
+          isVi ? 'Đang tải danh mục ngôn ngữ...' : 'Loading languages...'
+        }
+        emptyIcon={<Globe className="w-5 h-5" aria-hidden="true" />}
+        emptyTitle={
+          viewFilter === 'archived'
             ? isVi
-              ? 'Chưa có ngôn ngữ nào trong kho lưu trữ.'
-              : 'No archived languages.'
+              ? 'Chưa có ngôn ngữ nào trong kho lưu trữ'
+              : 'No archived languages'
             : isVi
-              ? 'Chưa có ngôn ngữ nào.'
-              : 'No languages configured.'}
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-hairline text-xs font-semibold text-muted">
-                <th className="py-3 pr-4">{isVi ? 'Ngôn ngữ' : 'Language'}</th>
-                <th className="py-3 px-3">Locale</th>
-                <th className="py-3 px-3 text-center">
-                  {isVi ? 'Bật' : 'Enabled'}
-                </th>
-                <th className="py-3 px-3 text-center">UI</th>
-                <th className="py-3 px-3 text-center">
-                  {isVi ? 'Học' : 'Learn'}
-                </th>
-                <th className="py-3 px-3 text-center">
-                  {isVi ? 'Giải thích' : 'Explain'}
-                </th>
-                <th className="py-3 px-3 text-center">TTS</th>
-                <th className="py-3 px-3">
-                  {isVi ? 'Trạng thái' : 'Status'}
-                </th>
-                <th className="py-3 pl-4 text-right">
-                  {isVi ? 'Thao tác' : 'Actions'}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-hairline">
-              {visibleItems.map((lang) => {
-                const isBusy = busyLocale === lang.locale;
-                const isArchived = Boolean(lang.archivedAt);
-                const isCore = PROTECTED_CORE_LOCALES.has(lang.locale);
-                return (
-                  <tr key={lang.locale}>
-                    <td className="py-3.5 pr-4 font-semibold text-strong">
-                      {lang.nativeName}{' '}
-                      <span className="font-normal text-muted">
-                        ({lang.displayName})
+              ? 'Chưa có ngôn ngữ nào'
+              : 'No languages configured'
+        }
+        totalLabel={(count) =>
+          isVi ? `${count} ngôn ngữ` : `${count} locales`
+        }
+        renderItem={(lang) => {
+          const isBusy = busyLocale === lang.locale;
+          const isArchived = Boolean(lang.archivedAt);
+          const isCore = PROTECTED_CORE_LOCALES.has(lang.locale);
+          return (
+            <div
+              className={`h-full rounded-xl border border-hairline p-4 space-y-3 ${
+                isArchived ? 'surface-muted' : 'glass-strong'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-semibold text-strong truncate">
+                    {lang.nativeName}{' '}
+                    <span className="font-normal text-muted">
+                      ({lang.displayName})
+                    </span>
+                  </p>
+                  <p className="font-mono text-xs text-muted">
+                    {lang.locale}
+                    {isArchived && (
+                      <span className="text-subtle">
+                        {' '}
+                        · {isVi ? 'Đã lưu trữ' : 'Archived'}
                       </span>
-                    </td>
-                    <td className="py-3.5 px-3 font-mono text-xs text-muted">
-                      {lang.locale}
-                    </td>
-                    {(
-                      [
-                        ['enabled', lang.enabled],
-                        ['uiEnabled', lang.uiEnabled],
-                        ['learningEnabled', lang.learningEnabled],
-                        ['explanationEnabled', lang.explanationEnabled],
-                        ['ttsEnabled', lang.ttsEnabled],
-                      ] as const
-                    ).map(([field, value]) => (
-                      <td key={field} className="py-3.5 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          disabled={isBusy || isArchived}
-                          checked={value}
-                          onChange={(e) =>
-                            void handleToggleField(lang, {
-                              [field]: e.target.checked,
-                            })
-                          }
-                          className="w-4 h-4 accent-sky-600 cursor-pointer disabled:opacity-40"
-                          aria-label={`${lang.locale} ${field}`}
-                        />
-                      </td>
-                    ))}
-                    <td className="py-3.5 px-3">
-                      <Select size="sm"
-                        disabled={isBusy || isArchived}
-                        value={lang.contentStatus}
-                        onChange={(value) =>
-                          void handleToggleField(lang, {
-                            contentStatus: value as
-                              | 'ready'
-                              | 'planned',
-                          })
-                        }
-                      >
-                        <option value="ready">
-                          {isVi ? 'Sẵn sàng' : 'Ready'}
-                        </option>
-                        <option value="planned">
-                          {isVi ? 'Dự kiến' : 'Planned'}
-                        </option>
-                      </Select>
-                    </td>
-                    <td className="py-3.5 pl-4 text-right">
-                      <DeleteActionsControl
-                        isArchived={isArchived}
-                        isVi={isVi}
-                        busy={isBusy}
-                        canHardDelete={canHardDelete && !isCore}
-                        hardDeleteProtectedHint={
-                          canHardDelete && isCore
-                            ? isVi
-                              ? 'Ngôn ngữ lõi (en/vi) không thể xóa vĩnh viễn'
-                              : 'Core locales (en/vi) cannot be permanently deleted'
-                            : undefined
-                        }
-                        onDelete={(mode) => handleDelete(lang.locale, mode)}
-                        onRestore={() => handleRestore(lang.locale)}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                    )}
+                  </p>
+                </div>
+                <DeleteActionsControl
+                  isArchived={isArchived}
+                  isVi={isVi}
+                  busy={isBusy}
+                  canHardDelete={canHardDelete && !isCore}
+                  hardDeleteProtectedHint={
+                    canHardDelete && isCore
+                      ? isVi
+                        ? 'Ngôn ngữ lõi (en/vi) không thể xóa vĩnh viễn'
+                        : 'Core locales (en/vi) cannot be permanently deleted'
+                      : undefined
+                  }
+                  onDelete={(mode) => handleDelete(lang.locale, mode)}
+                  onRestore={() => handleRestore(lang.locale)}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-strong">
+                {TOGGLE_FIELDS.map(({ field, vi, en }) => (
+                  <label
+                    key={field}
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={isBusy || isArchived}
+                      checked={lang[field]}
+                      onChange={(e) =>
+                        void handleToggleField(lang, {
+                          [field]: e.target.checked,
+                        })
+                      }
+                      className="w-4 h-4 accent-[var(--accent-600)] cursor-pointer disabled:opacity-40"
+                      aria-label={`${lang.locale} ${field}`}
+                    />
+                    <span>{isVi ? vi : en}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted">
+                  {isVi ? 'Học liệu' : 'Content'}
+                </span>
+                <Select size="sm"
+                  disabled={isBusy || isArchived}
+                  value={lang.contentStatus}
+                  onChange={(value) =>
+                    void handleToggleField(lang, {
+                      contentStatus: value as
+                        | 'ready'
+                        | 'planned',
+                    })
+                  }
+                  aria-label={isVi ? 'Trạng thái học liệu' : 'Content status'}
+                >
+                  <option value="ready">
+                    {isVi ? 'Sẵn sàng' : 'Ready'}
+                  </option>
+                  <option value="planned">
+                    {isVi ? 'Dự kiến' : 'Planned'}
+                  </option>
+                </Select>
+              </div>
+            </div>
+          );
+        }}
+      />
     </section>
     <AdminVoicesSection
       interfaceLocale={interfaceLocale}
