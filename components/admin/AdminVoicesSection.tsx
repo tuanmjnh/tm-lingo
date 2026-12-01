@@ -97,6 +97,7 @@ const ENGINE_LABELS: Record<SpeechPlaybackEngine, { vi: string; en: string }> = 
   'gemini-tts': { vi: 'Gemini Neural TTS', en: 'Gemini Neural TTS' },
   'azure-neural-tts': { vi: 'Azure Neural TTS', en: 'Azure Neural TTS' },
   'cloud-tts': { vi: 'Cloud Regional TTS', en: 'Cloud Regional TTS' },
+  'piper-offline': { vi: 'Piper WASM (Offline)', en: 'Piper WASM (Offline)' },
   'web-speech': { vi: 'Trình duyệt (Web Speech)', en: 'Browser Web Speech' },
   'pre-recorded': { vi: 'Âm thanh thu sẵn', en: 'Pre-recorded Audio' },
 };

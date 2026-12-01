@@ -190,7 +190,7 @@ function resolveGeminiVoiceName(
 ): GeminiVoiceName {
   if (explicitVoiceName) return explicitVoiceName;
   const id = (voiceId || '').toLowerCase();
-  if (id.includes('zephyr')) return 'Zephyr';
+  if (id.includes('zephyr') || id.includes('vi-calm')) return 'Zephyr';
   if (id.includes('puck') || id.includes('playful')) return 'Puck';
   if (id.includes('charon') || id.includes('vi-warm')) return 'Charon';
   if (id.includes('fenrir')) return 'Fenrir';
@@ -206,11 +206,11 @@ function buildGeminiStylePrompt(
   if (customStyle?.trim()) return customStyle.trim();
 
   const personaStyle: Record<GeminiVoiceName, string> = {
-    Kore: 'warm, nurturing, clear storyteller',
-    Zephyr: 'soft, gentle, soothing bedtime narrator',
-    Puck: 'cheerful, upbeat, friendly playful teacher',
-    Charon: 'calm, steady, reassuring classic narrator',
-    Fenrir: 'expressive, lively, engaging adventure storyteller',
+    Kore: 'warm, nurturing, clear female storyteller',
+    Zephyr: 'soft, gentle, sweet female narrator',
+    Puck: 'cheerful, upbeat, friendly male teacher',
+    Charon: 'calm, steady, warm male narrator',
+    Fenrir: 'expressive, lively, engaging male adventure storyteller',
   };
 
   const accentDirection: Record<SupportedTtsAccent, string> = {
@@ -226,6 +226,10 @@ function buildGeminiStylePrompt(
     'es-ES': 'Clear, warm Spanish pronunciation',
     'zh-CN': 'Clear, gentle Mandarin Chinese pronunciation',
   };
+
+  if (locale === 'vi') {
+    return `Speak strictly in Vietnamese with ${accentDirection[accent]}. Voice persona: ${personaStyle[voiceName]} for young learners, natural Vietnamese tones and clear articulation.`;
+  }
 
   return `${accentDirection[accent]}; ${personaStyle[voiceName]} for young learners, well-paced and articulate (${locale}).`;
 }
@@ -551,7 +555,8 @@ export async function synthesizeSpeech(
         accent,
         createdAt: Date.now(),
       };
-    } catch {
+    } catch (err) {
+      console.warn('[TTS] Gemini synthesis failed, falling back:', err);
       return null;
     }
   };
@@ -573,7 +578,8 @@ export async function synthesizeSpeech(
         accent,
         createdAt: Date.now(),
       };
-    } catch {
+    } catch (err) {
+      console.warn('[TTS] Gemini synthesis failed, falling back:', err);
       return null;
     }
   };
@@ -598,7 +604,7 @@ export async function synthesizeSpeech(
     effectiveProvider === 'cloud-neural-tts' ||
     effectiveProvider === 'cloud-tts'
   ) {
-    entry = (await tryAzure()) ?? (await tryCloud());
+    entry = (await tryAzure()) ?? (await tryGemini()) ?? (await tryCloud());
   } else {
     entry = (await tryGemini()) ?? (await tryAzure()) ?? (await tryCloud());
   }

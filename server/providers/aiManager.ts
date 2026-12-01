@@ -1180,25 +1180,23 @@ export async function generateSpeechAudio(input: {
       Boolean(c.apiKeyCipher)
   );
 
-  let apiKey = '';
-  let providerUsed = 'google_ai (env)';
+  const candidateKeys: Array<{ key: string; providerUsed: string }> = [];
   if (activeGoogle) {
-    apiKey = await openConnectionKey(activeGoogle);
-    providerUsed = activeGoogle.providerKey;
-  } else {
-    apiKey = env.GEMINI_API_KEY.trim();
+    const dbKey = (await openConnectionKey(activeGoogle)).trim();
+    if (dbKey) {
+      candidateKeys.push({ key: dbKey, providerUsed: activeGoogle.providerKey });
+    }
+  }
+  const envKey = env.GEMINI_API_KEY.trim();
+  if (envKey && !candidateKeys.some((c) => c.key === envKey)) {
+    candidateKeys.push({ key: envKey, providerUsed: 'google_ai (env)' });
   }
 
-  if (!apiKey) {
+  if (candidateKeys.length === 0) {
     throw new Error(
       'No Google AI key configured for TTS. Add a Google AI provider or set GEMINI_API_KEY.'
     );
   }
-
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
 
   const modelUsed = 'gemini-3.8-flash-lite-tts';
   const voiceName = input.voiceName || 'Kore';
@@ -1208,46 +1206,66 @@ export async function generateSpeechAudio(input: {
       ? 'Warm, natural, articulate Vietnamese narrator and educator for students'
       : 'Warm, natural, articulate bilingual educator and storyteller, clear and friendly');
 
-  const response = await ai.models.generateContent({
-    model: modelUsed,
-    contents: [
-      {
-        role: 'user',
-        parts: [
+  let lastError: unknown = null;
+  for (const candidate of candidateKeys) {
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: candidate.key,
+        httpOptions: {
+          apiVersion: 'v1beta',
+          headers: { 'User-Agent': 'aistudio-build' },
+        },
+      });
+
+      const response = await ai.models.generateContent({
+        model: modelUsed,
+        contents: [
           {
-            text: input.text.trim(),
-            speechMetadata: {
-              style: stylePrompt,
-            },
+            role: 'user',
+            parts: [
+              {
+                text: input.text.trim(),
+                speechMetadata: {
+                  style: stylePrompt,
+                },
+              },
+            ],
           },
         ],
-      },
-    ],
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName },
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
         },
-      },
-    },
-  });
+      });
 
-  const inlinePart = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-  const base64Audio = inlinePart?.data;
-  if (!base64Audio) {
-    throw new Error('Gemini TTS did not return audio data.');
+      const inlinePart =
+        response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      const base64Audio = inlinePart?.data;
+      if (!base64Audio) {
+        throw new Error('Gemini TTS did not return audio data.');
+      }
+
+      const rawBuffer = Buffer.from(base64Audio, 'base64');
+      const wavBuffer = ensureWavBuffer(rawBuffer, inlinePart?.mimeType);
+
+      return {
+        wavBuffer,
+        mimeType: 'audio/wav',
+        providerUsed: candidate.providerUsed,
+        modelUsed,
+      };
+    } catch (err) {
+      lastError = err;
+    }
   }
 
-  const rawBuffer = Buffer.from(base64Audio, 'base64');
-  const wavBuffer = ensureWavBuffer(rawBuffer, inlinePart?.mimeType);
-
-  return {
-    wavBuffer,
-    mimeType: 'audio/wav',
-    providerUsed,
-    modelUsed,
-  };
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Gemini TTS synthesis failed.');
 }
 
 // ---------- Gemini AI Illustration Generation (gemini-3.1-flash-lite-image) ----------
@@ -1321,7 +1339,10 @@ export async function generateIllustrationImage(input: {
 
   const ai = new GoogleGenAI({
     apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    httpOptions: {
+      apiVersion: 'v1beta',
+      headers: { 'User-Agent': 'aistudio-build' },
+    },
   });
 
   const modelUsed = 'gemini-3.1-flash-lite-image';

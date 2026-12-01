@@ -6,11 +6,6 @@ shamefullyHoist: true
 strictPeerDependencies: false
 autoInstallPeers: true
 
-# Vá @grpc/grpc-js kéo theo bởi firebase (advisory GHSA-m9gg-hp2v-232j,
-# GHSA-f596-whhp-79r4; Firestore pin ~1.9.0).
-overrides:
-  '@grpc/grpc-js': ^1.13.6
-
 # pnpm 11+ thay onlyBuiltDependencies bằng allowBuilds.
 allowBuilds:
   '@firebase/util': true

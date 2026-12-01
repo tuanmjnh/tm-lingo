@@ -1,4 +1,5 @@
 import type { VoiceProfile } from '@/packages/contracts/types';
+import { synthesizeOfflinePiper } from './piperOfflineTts';
 
 const BCP47_MAP: Record<string, string> = {
   en: 'en-US',
@@ -35,6 +36,7 @@ export type SpeechPlaybackEngine =
   | 'gemini-tts'
   | 'azure-neural-tts'
   | 'cloud-tts'
+  | 'piper-offline'
   | 'web-speech';
 
 interface CachedAudioEntry {
@@ -43,7 +45,7 @@ interface CachedAudioEntry {
 }
 
 const MAX_CLIENT_AUDIO_CACHE = 80;
-const TTS_PERSISTENT_CACHE_NAME = 'tm-lingo-tts-audio-v1';
+const TTS_PERSISTENT_CACHE_NAME = 'tm-lingo-tts-audio-v2';
 const MAX_PERSISTENT_TTS_ENTRIES = 160;
 const clientAudioCache = new Map<string, CachedAudioEntry>();
 const inflightFetches = new Map<string, Promise<CachedAudioEntry | null>>();
@@ -457,6 +459,10 @@ export function speakText(options: {
     const matchedVoice = findBestBrowserVoice(voices, baseLocale, options.accent);
     if (matchedVoice) {
       utterance.voice = matchedVoice;
+    } else if (voices.length > 0 && baseLocale !== 'en') {
+      // Avoid speaking Vietnamese/non-English text using Windows' default English male voice
+      options.onEnd?.();
+      return;
     }
 
     utterance.onstart = () => {
@@ -563,6 +569,26 @@ export function speakText(options: {
 
     if (fetched) {
       playHtmlAudio(fetched.url, fetched.engine, () => {
+        void playWebSpeech();
+      });
+      return;
+    }
+
+    // Offline Neural Piper WASM fallback (if model was pre-downloaded to OPFS)
+    const piperResult = await synthesizeOfflinePiper({
+      text: cleanText,
+      locale: baseLocale,
+      accent: options.accent,
+      voiceId: options.voiceProfile?.voiceId,
+      requireDownloaded: true,
+    });
+    if (gen !== playbackGeneration) return;
+    if (piperResult) {
+      setCachedAudio(cacheKey, {
+        url: piperResult.url,
+        engine: 'piper-offline',
+      });
+      playHtmlAudio(piperResult.url, 'piper-offline', () => {
         void playWebSpeech();
       });
       return;

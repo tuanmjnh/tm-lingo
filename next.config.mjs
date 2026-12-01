@@ -18,6 +18,12 @@ const nextConfig = {
     '127.0.0.1',
   ],
   serverExternalPackages: ['@tuanmjnh/tm-ai-client', '@tuanmjnh/tm-hub-client'],
+  turbopack: {
+    resolveAlias: {
+      fs: { browser: './lib/audio/emptyNodeStub.ts' },
+      path: { browser: './lib/audio/emptyNodeStub.ts' },
+    },
+  },
   images: {
     // Images are served as-is from the asset registry / object storage.
     unoptimized: true,

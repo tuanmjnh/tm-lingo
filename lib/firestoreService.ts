@@ -25,7 +25,12 @@ import type {
   ObserverLinkRecord,
   StoryReadingPosition,
 } from '@/packages/contracts/types';
-import { db, handleFirestoreError, OperationType } from '@/lib/firebase';
+import {
+  db,
+  handleFirestoreError,
+  isFirestoreOfflineError,
+  OperationType,
+} from '@/lib/firebase';
 import {
   normalizeLearnerRewards,
   type LearnerRewardState,
@@ -152,6 +157,10 @@ export async function getAccountDoc(
       updatedAt: toIsoString(d.updatedAt),
     };
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`Firestore offline when reading ${docPath}; returning null.`);
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, docPath);
   }
 }
@@ -711,6 +720,10 @@ export async function getFirestoreStoryPosition(
       updatedAt: toIsoString(d.updatedAt),
     };
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`Firestore offline when reading ${docPath}; returning null.`);
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, docPath);
   }
 }

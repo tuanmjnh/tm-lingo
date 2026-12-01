@@ -89,7 +89,7 @@ export const VOICE_REGISTRY: VoiceProfile[] = [
   },
   {
     voiceId: 'voice-vi-calm',
-    providerId: 'web-speech-adapter',
+    providerId: 'gemini-3.8-flash-lite-tts',
     supportedLocales: ['vi', 'vi-VN'],
     displayName: 'Mai (Giọng kể dịu nhẹ)',
     voiceStyleTags: ['warm', 'calm'],

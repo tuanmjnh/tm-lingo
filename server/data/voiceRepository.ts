@@ -11,7 +11,7 @@ const DEFAULT_VOICE_SEEDS: VoiceProfile[] = [
   ...VOICE_REGISTRY.map((v) => ({ ...v, archivedAt: null })),
   {
     voiceId: 'voice-vi-warm',
-    providerId: 'cloud-neural-tts',
+    providerId: 'gemini-3.8-flash-lite-tts',
     supportedLocales: ['vi', 'vi-VN'],
     displayName: 'Minh (Giọng kể ấm áp)',
     voiceStyleTags: ['warm', 'teacher-like'],
