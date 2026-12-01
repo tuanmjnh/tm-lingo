@@ -65,7 +65,8 @@ function s3Fields(endpointPlaceholder: string, regionDefault: string): ProviderF
       label: 'Public CDN URL',
       type: 'url',
       placeholder: 'https://media.tm-lingo.app',
-      helpText: 'Base URL used to build public media links. Defaults to endpoint/bucket.',
+      helpText:
+        'Only for public buckets/CDNs. Leave empty for private buckets: media is then streamed through the app.',
     },
     {
       key: 'pathPrefix',
@@ -121,7 +122,8 @@ function supabaseFields(): ProviderFieldDefinition[] {
       label: 'Public Base URL',
       type: 'url',
       placeholder: 'https://<project-ref>.supabase.co/storage/v1/object/public',
-      helpText: 'Used for public object links when the bucket is public.',
+      helpText:
+        'Only for public buckets. Leave empty for private buckets: media is then streamed through the app.',
     },
     {
       key: 'pathPrefix',

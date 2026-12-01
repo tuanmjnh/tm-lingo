@@ -3,6 +3,7 @@ import { UTApi } from 'uploadthing/server';
 import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
+  GetObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
   S3Client,
@@ -47,10 +48,22 @@ export interface StorageAdapter {
     context: StorageAdapterContext,
     objectKeys: string[]
   ): Promise<{ removed: string[] }>;
+  /** Streams one object back to the app, for buckets without public URLs. */
+  read?(
+    context: StorageAdapterContext,
+    objectKey: string
+  ): Promise<{ body: Buffer; contentType?: string }>;
 }
 
 function trimSlashes(value: string): string {
   return value.trim().replace(/\/+$/, '');
+}
+
+/** SDK endpoints need a scheme; admins often paste `s3.<region>.backblazeb2.com` bare. */
+function withScheme(value: string): string {
+  const trimmed = trimSlashes(value);
+  if (!trimmed) return '';
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
 function normalizePrefix(value?: string): string {
@@ -64,7 +77,8 @@ function buildS3Client(config: {
 }): S3Client {
   return new S3Client({
     region: config.region || 'auto',
-    endpoint: config.endpoint,
+    // Tolerates connections saved before bare hosts were normalized.
+    endpoint: withScheme(config.endpoint),
     forcePathStyle: true,
     credentials: config.credentials,
   });
@@ -86,7 +100,7 @@ function objectKeyFor(context: StorageAdapterContext, relativeKey: string): stri
 const s3Adapter: StorageAdapter = {
   key: 's3',
   normalize(values) {
-    const endpoint = trimSlashes(values.endpoint ?? '');
+    const endpoint = withScheme(values.endpoint ?? '');
     const bucket = (values.bucket ?? '').trim();
     if (!endpoint) throw new Error('Endpoint URL is required for this storage provider.');
     if (!bucket) throw new Error('Bucket name is required for this storage provider.');
@@ -95,8 +109,8 @@ const s3Adapter: StorageAdapter = {
       endpoint,
       region: region || 'us-east-1',
       bucket,
-      publicBaseUrl:
-        trimSlashes(values.publicBaseUrl ?? '') || `${endpoint}/${encodeURIComponent(bucket)}`,
+      // Empty means "not public": uploads then get an app-proxied URL.
+      publicBaseUrl: withScheme(values.publicBaseUrl ?? ''),
       pathPrefix: normalizePrefix(values.pathPrefix),
     };
   },
@@ -117,7 +131,20 @@ const s3Adapter: StorageAdapter = {
     );
     return {
       objectKey,
-      publicUrl: `${context.publicBaseUrl.replace(/\/+$/, '')}/${objectKey}`,
+      publicUrl: context.publicBaseUrl
+        ? `${context.publicBaseUrl.replace(/\/+$/, '')}/${objectKey}`
+        : '',
+    };
+  },
+  async read(context, objectKey) {
+    const s3 = s3ClientFor(context);
+    const res = await s3.send(
+      new GetObjectCommand({ Bucket: context.bucket, Key: objectKey })
+    );
+    if (!res.Body) throw new Error('Object body is empty.');
+    return {
+      body: Buffer.from(await res.Body.transformToByteArray()),
+      contentType: res.ContentType,
     };
   },
   async remove(context, objectKeys) {
@@ -154,7 +181,7 @@ const supabaseAdapter: StorageAdapter = {
   ...s3Adapter,
   key: 'supabase',
   normalize(values) {
-    const projectUrl = trimSlashes(values.projectUrl ?? '');
+    const projectUrl = withScheme(values.projectUrl ?? '');
     const bucket = (values.bucket ?? '').trim();
     if (!projectUrl) throw new Error('Supabase Project URL is required.');
     if (!bucket) throw new Error('Supabase Storage bucket name is required.');

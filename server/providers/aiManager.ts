@@ -91,6 +91,41 @@ async function getStore(): Promise<AIConfigStore> {
 
 const memoryArchivedAiMap: Map<string, string | null> = new Map();
 
+/** Health check history kept outside the tm-ai-client schema. */
+interface AIHealthRecord {
+  connectionId: string;
+  ok: boolean;
+  testedAt: string;
+  message: string;
+  latencyMs: number;
+}
+
+const memoryAIHealth: Map<string, AIHealthRecord> = new Map();
+
+async function getAIHealthMap(): Promise<Map<string, AIHealthRecord>> {
+  const db = await getMongoDb();
+  const map = new Map<string, AIHealthRecord>();
+  if (db) {
+    const docs = await db
+      .collection<AIHealthRecord>('ai_connection_health')
+      .find({}, { projection: { _id: 0 } })
+      .toArray();
+    for (const doc of docs) map.set(doc.connectionId, doc);
+  }
+  for (const [id, record] of memoryAIHealth) map.set(id, record);
+  return map;
+}
+
+async function recordAIHealth(record: AIHealthRecord): Promise<void> {
+  memoryAIHealth.set(record.connectionId, record);
+  const db = await getMongoDb();
+  if (db) {
+    await db
+      .collection<AIHealthRecord>('ai_connection_health')
+      .updateOne({ connectionId: record.connectionId }, { $set: record }, { upsert: true });
+  }
+}
+
 async function getAiArchiveMap(): Promise<Map<string, string | null>> {
   const db = await getMongoDb();
   if (!db) return memoryArchivedAiMap;
@@ -108,7 +143,8 @@ async function getAiArchiveMap(): Promise<Map<string, string | null>> {
 function toPublicView(
   record: StoredAIConnection,
   archivedAt?: string | null,
-  providerNameOverride?: string
+  providerNameOverride?: string,
+  health?: AIHealthRecord | null
 ): AIProviderConnectionView {
   const models: AIProviderModelView[] = (record.models ?? []).map((m) => ({
     modelId: m.modelId,
@@ -128,6 +164,10 @@ function toPublicView(
     enabled: record.enabled !== false && !archivedAt,
     models,
     source: 'mongodb',
+    lastTestOk: health?.ok ?? null,
+    lastTestAt: health?.testedAt ?? null,
+    lastTestMessage: health?.message ?? null,
+    lastTestLatencyMs: health?.latencyMs ?? null,
     archivedAt: archivedAt ?? null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -145,6 +185,7 @@ export async function listAIConnections(options?: {
   const store = await getStore();
   const stored = await store.listConnections();
   const archiveMap = await getAiArchiveMap();
+  const healthMap = await getAIHealthMap();
   const definitions = await listProviderDefinitions({ kind: 'ai', includeArchived: true });
   const nameByKey = new Map(definitions.map((def) => [def.key, def.name]));
   const connections = stored
@@ -152,7 +193,8 @@ export async function listAIConnections(options?: {
       toPublicView(
         rec,
         archiveMap.get(rec.connectionId) ?? null,
-        nameByKey.get(rec.providerKey)
+        nameByKey.get(rec.providerKey),
+        healthMap.get(rec.connectionId) ?? null
       )
     )
     .filter((conn) => includeArchived || !conn.archivedAt);
@@ -274,6 +316,14 @@ export async function deleteAIConnection(
   if (mode === 'hard') {
     await store.removeConnection(connectionId);
     memoryArchivedAiMap.delete(connectionId);
+    memoryAIHealth.delete(connectionId);
+    const db = await getMongoDb();
+    if (db) {
+      await db
+        .collection('ai_connection_health')
+        .deleteOne({ connectionId })
+        .catch(() => undefined);
+    }
     return { ok: true, mode: 'hard' };
   }
 
@@ -414,11 +464,17 @@ async function discoverGoogleModels(
   });
 }
 
-export async function testAIConnection(connectionId: string): Promise<{
+interface AIConnectionTestOutcome {
   ok: boolean;
   message: string;
   discoveredModels: AIProviderModelView[];
-}> {
+  /** Missing connections must not create health rows. */
+  connectionMissing?: boolean;
+}
+
+async function runAIConnectionTest(
+  connectionId: string
+): Promise<AIConnectionTestOutcome> {
   const store = await getStore();
   const all = await store.listConnections();
   const record = all.find((c) => c.connectionId === connectionId);
@@ -427,6 +483,7 @@ export async function testAIConnection(connectionId: string): Promise<{
       ok: false,
       message: `Connection "${connectionId}" not found.`,
       discoveredModels: [],
+      connectionMissing: true,
     };
   }
 
@@ -535,7 +592,7 @@ export async function testAIConnection(connectionId: string): Promise<{
     const listRes = await client.listModels();
     const now = new Date().toISOString();
     const existingById = new Map(record.models.map((m) => [m.modelId, m]));
-    const merged: StoredAIModel[] = listRes.models.slice(0, 30).map((m, idx) => {
+    const merged: StoredAIModel[] = listRes.models.map((m, idx) => {
       const prev = existingById.get(m.id);
       return {
         modelId: m.id,
@@ -568,6 +625,41 @@ export async function testAIConnection(connectionId: string): Promise<{
       discoveredModels: [],
     };
   }
+}
+
+/**
+ * Runs a provider health check, measures round-trip latency and persists the
+ * outcome so the admin list can show health without re-testing every reload.
+ */
+export async function testAIConnection(connectionId: string): Promise<{
+  ok: boolean;
+  message: string;
+  discoveredModels: AIProviderModelView[];
+  latencyMs: number;
+  testedAt: string;
+}> {
+  const startedAt = Date.now();
+  const outcome = await runAIConnectionTest(connectionId);
+  const latencyMs = Math.max(0, Date.now() - startedAt);
+  const testedAt = new Date().toISOString();
+
+  if (!outcome.connectionMissing) {
+    await recordAIHealth({
+      connectionId,
+      ok: outcome.ok,
+      testedAt,
+      message: outcome.message,
+      latencyMs,
+    });
+  }
+
+  return {
+    ok: outcome.ok,
+    message: outcome.message,
+    discoveredModels: outcome.discoveredModels,
+    latencyMs,
+    testedAt,
+  };
 }
 
 // ---------- AI Content Studio Structured Generators ----------

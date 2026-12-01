@@ -7,9 +7,17 @@ import {
   setStaffCookies,
 } from '@/server/auth/hubClient';
 import { isTmHubConfigured } from '@/server/config/env';
+import {
+  consumeRateLimit,
+  getRequestIp,
+  resetRateLimit,
+} from '@/server/security/rateLimit';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[\w.-]{2,60}$/;
+
+const IP_LIMIT = { limit: 30, windowMs: 10 * 60 * 1000 };
+const IDENTIFIER_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 };
 
 const loginSchema = z
   .object({
@@ -25,8 +33,35 @@ const loginSchema = z
 
 export async function POST(request: NextRequest) {
   await ensureServerInit();
+
+  const ipKey = `staff-login:ip:${getRequestIp(request)}`;
+  const ipLimit = consumeRateLimit(ipKey, IP_LIMIT);
+  if (!ipLimit.allowed) {
+    return jsonError(
+      'Too many sign-in attempts from this network. Please try again later.',
+      429
+    );
+  }
+
   const body = await request.json().catch(() => ({}));
   const parsed = loginSchema.safeParse(body);
+  const rawIdentifier =
+    typeof body?.identifier === 'string'
+      ? body.identifier
+      : typeof body?.email === 'string'
+        ? body.email
+        : typeof body?.username === 'string'
+          ? body.username
+          : '';
+  const identifierKey = `staff-login:id:${rawIdentifier.trim().toLowerCase() || 'unknown'}`;
+  const identifierLimit = consumeRateLimit(identifierKey, IDENTIFIER_LIMIT);
+  if (!identifierLimit.allowed) {
+    return jsonError(
+      'Too many sign-in attempts for this account. Please try again later.',
+      429
+    );
+  }
+
   if (
     !parsed.success ||
     (!EMAIL_PATTERN.test(parsed.data.identifier) &&
@@ -47,11 +82,12 @@ export async function POST(request: NextRequest) {
       maxAgeSeconds: result.expiresIn,
     });
 
+    resetRateLimit(identifierKey);
+
     const response = NextResponse.json(
       {
         user: result.user,
         iamMode: isTmHubConfigured() ? 'tm-hub' : 'local-dev',
-        accessToken: result.accessToken,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

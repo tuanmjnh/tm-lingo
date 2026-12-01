@@ -89,6 +89,7 @@ export async function uploadLearningMedia(input: {
 
   const safeFile = sanitizeFilename(input.originalName);
   const relativeKey = `${kind}/${input.locale || 'en'}/${safeFile}`;
+  const assetId = `media-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
   const uploaded = await uploadObjectToActiveStorage({
     relativeKey,
@@ -97,7 +98,7 @@ export async function uploadLearningMedia(input: {
   });
 
   const record: MediaAssetRecord = {
-    id: `media-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: assetId,
     parentAccountId: input.parentAccountId,
     title: input.title.trim() || input.originalName,
     kind,
@@ -106,7 +107,8 @@ export async function uploadLearningMedia(input: {
     sizeBytes: input.fileBuffer.byteLength,
     storageBucket: uploaded.bucket,
     storagePath: uploaded.objectKey,
-    publicUrl: uploaded.publicUrl,
+    // Private buckets have no public base URL: serve the object through the app.
+    publicUrl: uploaded.publicUrl || `/api/v1/media/${assetId}`,
     storageProvider: uploaded.provider,
     storageConnectionId: uploaded.connectionId,
     createdAt: new Date().toISOString(),
@@ -121,32 +123,131 @@ export async function uploadLearningMedia(input: {
   return record;
 }
 
-export async function listLearningMedia(options?: {
-  includeArchived?: boolean;
-}): Promise<{
-  assets: MediaAssetRecord[];
-  bucket: string;
-  provider: string;
-}> {
-  const includeArchived = Boolean(options?.includeArchived);
-  const summary = await getActiveStorageSummary();
+export async function getLearningMediaAsset(
+  assetId: string
+): Promise<MediaAssetRecord | null> {
   const col = await getMongoCollection<MediaAssetRecord>('media_assets');
   if (col) {
-    const filter = includeArchived
-      ? {}
-      : { $or: [{ archivedAt: null }, { archivedAt: { $exists: false } }] };
+    return col.findOne({ id: assetId }, { projection: { _id: 0 } });
+  }
+  return memoryAssets.get(assetId) ?? null;
+}
+
+export type LearningMediaStatus = 'active' | 'archived' | 'all';
+
+export interface ListLearningMediaOptions {
+  includeArchived?: boolean;
+  /** 1-based page. Omit for the legacy "first N" list used by CMS pickers. */
+  page?: number;
+  pageSize?: number;
+  status?: LearningMediaStatus;
+  kind?: 'image' | 'audio' | 'document';
+  q?: string;
+}
+
+export interface LearningMediaListResult {
+  assets: MediaAssetRecord[];
+  total: number;
+  counts: { active: number; archived: number };
+  bucket: string;
+  provider: string;
+}
+
+/** Legacy cap for callers that need the whole library (CMS media pickers). */
+const LEGACY_MEDIA_LIMIT = 120;
+const DEFAULT_PAGE_SIZE = 12;
+const MAX_PAGE_SIZE = 60;
+const MAX_SEARCH_LENGTH = 80;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export async function listLearningMedia(
+  options?: ListLearningMediaOptions
+): Promise<LearningMediaListResult> {
+  const includeArchived = Boolean(options?.includeArchived);
+  const status: LearningMediaStatus =
+    options?.status ?? (includeArchived ? 'all' : 'active');
+  const kind = options?.kind;
+  const q = options?.q?.trim().slice(0, MAX_SEARCH_LENGTH) || '';
+  const summary = await getActiveStorageSummary();
+
+  const matchesQuery = (a: MediaAssetRecord) => {
+    if (kind && a.kind !== kind) return false;
+    if (!q) return true;
+    const needle = q.toLowerCase();
+    return (
+      a.title.toLowerCase().includes(needle) ||
+      a.locale.toLowerCase().includes(needle)
+    );
+  };
+  const matchesStatus = (a: MediaAssetRecord) =>
+    status === 'active' ? !a.archivedAt : status === 'archived' ? Boolean(a.archivedAt) : true;
+
+  const needsPage =
+    typeof options?.page === 'number' || typeof options?.pageSize === 'number';
+  const pageSize = needsPage
+    ? Math.min(Math.max(Math.trunc(options?.pageSize ?? DEFAULT_PAGE_SIZE), 1), MAX_PAGE_SIZE)
+    : LEGACY_MEDIA_LIMIT;
+  const page = needsPage ? Math.max(Math.trunc(options?.page ?? 1), 1) : 1;
+
+  const col = await getMongoCollection<MediaAssetRecord>('media_assets');
+  if (col) {
+    const baseFilter: Record<string, unknown> = {};
+    if (kind) baseFilter.kind = kind;
+    if (q) {
+      const pattern = escapeRegex(q);
+      baseFilter.$or = [
+        { title: { $regex: pattern, $options: 'i' } },
+        { locale: { $regex: pattern, $options: 'i' } },
+      ];
+    }
+    const activeClause = {
+      $or: [{ archivedAt: null }, { archivedAt: { $exists: false } }],
+    };
+    const archivedClause = { archivedAt: { $ne: null } };
+    const statusClause =
+      status === 'active' ? [activeClause] : status === 'archived' ? [archivedClause] : [];
+    const filter =
+      statusClause.length > 0 ? { $and: [baseFilter, ...statusClause] } : baseFilter;
+
+    const [total, activeCount, archivedCount] = await Promise.all([
+      col.countDocuments(filter),
+      col.countDocuments({ $and: [baseFilter, activeClause] }),
+      col.countDocuments({ $and: [baseFilter, archivedClause] }),
+    ]);
     const docs = await col
       .find(filter, { projection: { _id: 0 } })
       .sort({ createdAt: -1 })
-      .limit(120)
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
       .toArray();
-    return { assets: docs, bucket: summary.bucket, provider: summary.provider };
+    return {
+      assets: docs,
+      total: needsPage ? total : docs.length,
+      counts: { active: activeCount, archived: archivedCount },
+      bucket: summary.bucket,
+      provider: summary.provider,
+    };
   }
 
-  const assets = Array.from(memoryAssets.values())
-    .filter((a) => includeArchived || !a.archivedAt)
+  const all = Array.from(memoryAssets.values())
+    .filter(matchesQuery)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return { assets, bucket: summary.bucket, provider: summary.provider };
+  const counts = {
+    active: all.filter((a) => !a.archivedAt).length,
+    archived: all.filter((a) => Boolean(a.archivedAt)).length,
+  };
+  const filtered = all.filter(matchesStatus);
+  const assets = filtered.slice((page - 1) * pageSize, page * pageSize);
+  return {
+    assets,
+    total: needsPage ? filtered.length : assets.length,
+    counts,
+    bucket: summary.bucket,
+    provider: summary.provider,
+  };
 }
 
 export async function deleteLearningMedia(

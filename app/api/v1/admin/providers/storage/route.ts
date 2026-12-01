@@ -11,7 +11,10 @@ import {
 
 const upsertStorageSchema = z.object({
   connectionId: z.string().max(80).optional(),
-  name: z.string().min(1).max(80).optional(),
+  // An empty name is allowed from the client for quick connect; the default
+  // "<Provider> (env)" name is filled in below and a name is still required
+  // for manual connections.
+  name: z.string().trim().max(80).optional(),
   provider: z.string().min(2).max(60),
   values: z.record(z.string(), z.string().max(512)).optional(),
   isDefault: z.boolean().optional(),
@@ -58,19 +61,14 @@ export async function POST(request: NextRequest) {
               400
             );
           }
-          const quickConnectNames: Record<string, string> = {
-            supabase_storage: 'Supabase Storage (env)',
-            cloudinary: 'Cloudinary (env)',
-            backblaze_b2: 'Backblaze B2 (env)',
-            uploadthing: 'UploadThing (env)',
-          };
+          const definition = (
+            await listProviderDefinitions({ kind: 'storage' })
+          ).find((def) => def.key === payload.provider);
           payload = {
             ...payload,
-            name:
-              payload.name || quickConnectNames[payload.provider] || payload.provider,
+            name: payload.name || `${definition?.name ?? payload.provider} (env)`,
             values: quickValues,
           };
-
         }
         if (!payload.name) {
           return jsonError('Connection name is required', 400);

@@ -521,6 +521,11 @@ export interface AIProviderConnectionView {
   enabled: boolean;
   models: AIProviderModelView[];
   source: 'mongodb' | 'env-fallback';
+  /** Result of the most recent connection health check. */
+  lastTestOk?: boolean | null;
+  lastTestAt?: string | null;
+  lastTestMessage?: string | null;
+  lastTestLatencyMs?: number | null;
   archivedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -600,6 +605,7 @@ export interface StorageConnectionView {
   lastTestOk: boolean | null;
   lastTestAt: string | null;
   lastTestMessage?: string | null;
+  lastTestLatencyMs?: number | null;
   source: 'mongodb' | 'env-fallback';
   archivedAt?: string | null;
   createdAt: string;

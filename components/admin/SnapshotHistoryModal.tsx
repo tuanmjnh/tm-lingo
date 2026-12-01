@@ -197,7 +197,7 @@ export function SnapshotHistoryModal({
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleRollback(snap)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-warning bg-warning-soft text-warning text-xs font-semibold disabled:opacity-50 cursor-pointer"
                             >
                               <RotateCcw
                                 className="w-3.5 h-3.5"

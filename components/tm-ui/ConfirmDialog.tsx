@@ -119,10 +119,8 @@ export function ConfirmDialog({
                 type="button"
                 onClick={onConfirm}
                 disabled={busy}
-                className={`px-3 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50 cursor-pointer ${
-                  tone === 'danger'
-                    ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-accent-solid'
+                className={`px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-50 cursor-pointer ${
+                  tone === 'danger' ? 'btn-danger' : 'bg-accent-solid text-white'
                 }`}
               >
                 {confirmLabel}

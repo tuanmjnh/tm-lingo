@@ -22,7 +22,7 @@ import type {
   StoryBook,
 } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
-import type { AdminSection } from '@/components/admin/AdminWorkspace';
+import type { AdminSection } from '@/lib/adminRoutes';
 
 interface AdminDashboardOverviewProps {
   interfaceLocale: string;

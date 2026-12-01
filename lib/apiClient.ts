@@ -44,10 +44,8 @@ import type {
 } from '@/packages/contracts/types';
 import { getParentIdToken } from '@/lib/firebaseAuth';
 
-// Kept strictly in JS memory (never written to localStorage/sessionStorage)
-// so staff admin requests remain authenticated even inside cross-origin iframes where third-party cookies are restricted.
-let inMemoryStaffAccessToken: string | null = null;
-
+// Staff admin auth is HttpOnly-cookie only: access tokens are never exposed to
+// JavaScript, so nothing here reads or stores them.
 async function buildHeaders(
   url: string,
   extra?: HeadersInit,
@@ -58,9 +56,6 @@ async function buildHeaders(
   const isStaffEndpoint = url.startsWith('/api/v1/admin/');
   if (isStaffEndpoint) {
     headers.set('X-Requested-With', 'XMLHttpRequest');
-    if (inMemoryStaffAccessToken) {
-      headers.set('Authorization', `Bearer ${inMemoryStaffAccessToken}`);
-    }
   } else {
     const token = await getParentIdToken(forceRefreshParentToken);
     if (token) {
@@ -92,13 +87,6 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
     const refreshedToken = await getParentIdToken(true);
     if (refreshedToken) {
       res = await sendRequest(true);
-    }
-  }
-
-  if (isStaffEndpoint) {
-    const refreshed = res.headers.get('X-Staff-Refreshed-Token')?.trim();
-    if (refreshed) {
-      inMemoryStaffAccessToken = refreshed;
     }
   }
 
@@ -312,34 +300,23 @@ export const apiClient = {
     const res = await apiFetch<{
       user: AuthUserProfile;
       iamMode: 'tm-hub' | 'local-dev';
-      accessToken?: string;
     }>('/api/v1/admin/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     });
-    inMemoryStaffAccessToken = res.accessToken ?? null;
     return { user: res.user, iamMode: res.iamMode };
   },
 
-  staffLogout: async () => {
-    try {
-      return await apiFetch<{ ok: boolean }>('/api/v1/admin/auth/logout', {
-        method: 'POST',
-      });
-    } finally {
-      inMemoryStaffAccessToken = null;
-    }
-  },
+  staffLogout: () =>
+    apiFetch<{ ok: boolean }>('/api/v1/admin/auth/logout', {
+      method: 'POST',
+    }),
 
   getStaffMe: async () => {
     const res = await apiFetch<{
       user: AuthUserProfile;
       iamMode: 'tm-hub' | 'local-dev';
-      accessToken?: string;
     }>('/api/v1/admin/auth/me');
-    if (res.accessToken) {
-      inMemoryStaffAccessToken = res.accessToken;
-    }
     return { user: res.user, iamMode: res.iamMode };
   },
 
@@ -402,10 +379,30 @@ export const apiClient = {
     }),
 
   // ---------- Staff Media Library (Self-Managed R2/S3/Local) ----------
-  listMedia: (options?: { includeArchived?: boolean }) =>
-    apiFetch<{ assets: MediaAssetRecord[]; bucket: string; provider: string }>(
-      `/api/v1/admin/media${options?.includeArchived ? '?includeArchived=1' : ''}`
-    ),
+  listMedia: (options?: {
+    includeArchived?: boolean;
+    page?: number;
+    pageSize?: number;
+    status?: 'active' | 'archived' | 'all';
+    kind?: 'image' | 'audio' | 'document';
+    q?: string;
+  }) => {
+    const params = new URLSearchParams();
+    if (options?.includeArchived) params.set('includeArchived', '1');
+    if (options?.page) params.set('page', String(options.page));
+    if (options?.pageSize) params.set('pageSize', String(options.pageSize));
+    if (options?.status) params.set('status', options.status);
+    if (options?.kind) params.set('kind', options.kind);
+    if (options?.q) params.set('q', options.q);
+    const query = params.toString();
+    return apiFetch<{
+      assets: MediaAssetRecord[];
+      total?: number;
+      counts?: { active: number; archived: number };
+      bucket: string;
+      provider: string;
+    }>(`/api/v1/admin/media${query ? `?${query}` : ''}`);
+  },
 
   uploadMedia: (payload: { file: File; title: string; locale: string }) => {
     const form = new FormData();
@@ -429,6 +426,17 @@ export const apiClient = {
       `/api/v1/admin/media/${encodeURIComponent(assetId)}/restore`,
       { method: 'POST' }
     ),
+
+  bulkMedia: (action: 'archive' | 'restore' | 'hard', assetIds: string[]) =>
+    apiFetch<{
+      action: 'archive' | 'restore' | 'hard';
+      requested: number;
+      succeeded: string[];
+      failed: string[];
+    }>('/api/v1/admin/media/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ action, assetIds }),
+    }),
 
   // ---------- Staff Notifications Management ----------
   getPushSubscriptions: () =>
@@ -560,6 +568,8 @@ export const apiClient = {
       ok: boolean;
       message: string;
       discoveredModels: AIProviderModelView[];
+      latencyMs: number;
+      testedAt: string;
     }>(`/api/v1/admin/providers/ai/${encodeURIComponent(connectionId)}/test`, {
       method: 'POST',
     }),
@@ -582,12 +592,7 @@ export const apiClient = {
       connections: StorageConnectionView[];
       envFallbackAvailable: boolean;
       envFallbackBucket: string | null;
-      quickConnect: {
-        supabase_storage: boolean;
-        cloudinary: boolean;
-        backblaze_b2: boolean;
-        uploadthing: boolean;
-      };
+      quickConnect: Record<string, boolean>;
       supportedProviders: ProviderDefinitionView[];
     }>(
       `/api/v1/admin/providers/storage${options?.includeArchived ? '?includeArchived=1' : ''}`
@@ -635,6 +640,12 @@ export const apiClient = {
       { method: 'PATCH', body: JSON.stringify(credentials) }
     ),
 
+  setStorageProviderEnabled: (connectionId: string, enabled: boolean) =>
+    apiFetch<{ connection: StorageConnectionView }>(
+      `/api/v1/admin/providers/storage/${encodeURIComponent(connectionId)}`,
+      { method: 'PATCH', body: JSON.stringify({ enabled }) }
+    ),
+
   // ---------- Provider Catalog (custom `provider_definitions`) ----------
   listProviderCatalog: (options?: {
     kind?: 'ai' | 'storage';
@@ -680,7 +691,7 @@ export const apiClient = {
     ),
 
   testStorageProvider: (connectionId: string) =>
-    apiFetch<{ ok: boolean; message: string; testedAt: string }>(
+    apiFetch<{ ok: boolean; message: string; testedAt: string; latencyMs: number }>(
       `/api/v1/admin/providers/storage/${encodeURIComponent(connectionId)}/test`,
       { method: 'POST' }
     ),

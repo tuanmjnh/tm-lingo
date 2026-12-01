@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Bot,
@@ -9,6 +9,7 @@ import {
   Cpu,
   Loader2,
   RefreshCw,
+  Search,
   Server,
   Sparkles,
   Star,
@@ -22,6 +23,9 @@ import { apiClient } from '@/lib/apiClient';
 import { Button } from '@/components/tm-ui/Button';
 import { EmptyState } from '@/components/tm-ui/EmptyState';
 import { Select } from '@/components/tm-ui/Select';
+
+/** Providers like FreeLLMAPI expose hundreds of models — render in pages. */
+const MODEL_PAGE_SIZE = 60;
 
 export interface AiModelSelection {
   connectionId: string;
@@ -79,6 +83,8 @@ export function AiModelSelector({
   );
   const [selectedModelId, setSelectedModelId] = useState(value?.modelId ?? '');
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [modelQuery, setModelQuery] = useState('');
+  const [modelLimit, setModelLimit] = useState(MODEL_PAGE_SIZE);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -130,6 +136,8 @@ export function AiModelSelector({
   const handleConnectionChange = (nextConnectionId: string) => {
     setSelectedConnectionId(nextConnectionId);
     setSelectedModelId('');
+    setModelQuery('');
+    setModelLimit(MODEL_PAGE_SIZE);
     if (!nextConnectionId) {
       onChange?.(null);
       return;
@@ -170,6 +178,19 @@ export function AiModelSelector({
       setTestingId(null);
     }
   };
+
+  const modelNeedle = modelQuery.trim().toLowerCase();
+  const filteredModels = useMemo(() => {
+    const models = selectedConnection?.models ?? [];
+    if (!modelNeedle) return models;
+    return models.filter((model) =>
+      [model.modelId, model.displayName]
+        .filter(Boolean)
+        .some((value) => value.toLowerCase().includes(modelNeedle))
+    );
+  }, [selectedConnection, modelNeedle]);
+  const visibleModels = filteredModels.slice(0, modelLimit);
+  const remainingModels = filteredModels.length - visibleModels.length;
 
   const connectionOptions = [
     ...(allowAuto
@@ -314,7 +335,10 @@ export function AiModelSelector({
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-muted">
                 {isVi ? 'Model khả dụng' : 'Available models'} (
-                {selectedConnection.models.length})
+                {modelNeedle
+                  ? `${filteredModels.length}/${selectedConnection.models.length}`
+                  : selectedConnection.models.length}
+                )
               </span>
               {selectedModelId && (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
@@ -325,6 +349,26 @@ export function AiModelSelector({
               )}
             </div>
 
+            {selectedConnection.models.length > 8 && (
+              <div className="relative">
+                <Search
+                  className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={modelQuery}
+                  onChange={(e) => {
+                    setModelQuery(e.target.value);
+                    setModelLimit(MODEL_PAGE_SIZE);
+                  }}
+                  placeholder={isVi ? 'Tìm model…' : 'Search models…'}
+                  aria-label={isVi ? 'Tìm model' : 'Search models'}
+                  className="field field-sm field-icon w-full"
+                />
+              </div>
+            )}
+
             {selectedConnection.models.length === 0 ? (
               <div className="rounded-lg border border-dashed border-hairline surface-muted p-4 text-center space-y-2">
                 <AlertCircle className="w-4 h-4 text-subtle mx-auto" aria-hidden="true" />
@@ -334,9 +378,24 @@ export function AiModelSelector({
                     : 'No models yet. Click “Test & load models” to fetch the list from the provider.'}
                 </p>
               </div>
+            ) : filteredModels.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-hairline surface-muted p-4 text-center">
+                <p className="text-xs text-muted">
+                  {isVi ? 'Không tìm thấy model phù hợp.' : 'No matching models.'}
+                </p>
+              </div>
             ) : (
-              <div className="divide-y divide-hairline rounded-lg border border-hairline overflow-hidden">
-                {selectedConnection.models.map((model) => {
+              <div
+                className="divide-y divide-hairline rounded-lg border border-hairline max-h-80 overflow-y-auto"
+                onScroll={(event) => {
+                  if (remainingModels <= 0) return;
+                  const el = event.currentTarget;
+                  if (el.scrollHeight - el.scrollTop - el.clientHeight <= 48) {
+                    setModelLimit((prev) => prev + MODEL_PAGE_SIZE);
+                  }
+                }}
+              >
+                {visibleModels.map((model) => {
                   const isSelected = model.modelId === selectedModelId;
                   return (
                     <button
@@ -346,7 +405,7 @@ export function AiModelSelector({
                       className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-accent-soft text-strong'
-                          : 'surface-muted hover:bg-surface text-muted'
+                          : 'surface-muted hover:bg-surface-strong hover:text-strong text-muted'
                       }`}
                     >
                       <span className="min-w-0 space-y-0.5">
@@ -377,6 +436,14 @@ export function AiModelSelector({
                   );
                 })}
               </div>
+            )}
+
+            {remainingModels > 0 && (
+              <p className="text-center text-[11px] text-subtle">
+                {isVi
+                  ? `Cuộn để tải thêm · còn ${remainingModels} model`
+                  : `Scroll to load more · ${remainingModels} left`}
+              </p>
             )}
           </div>
         </div>

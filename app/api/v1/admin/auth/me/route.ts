@@ -9,12 +9,11 @@ export async function GET(request: NextRequest) {
     request,
     {},
     undefined,
-    async ({ staff, accessToken }) => {
+    async ({ staff }) => {
       return NextResponse.json(
         {
           user: staff,
           iamMode: isTmHubConfigured() ? 'tm-hub' : 'local-dev',
-          accessToken,
         },
         {
           headers: {

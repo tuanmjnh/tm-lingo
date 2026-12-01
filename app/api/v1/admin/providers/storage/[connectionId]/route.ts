@@ -10,6 +10,7 @@ import {
   deleteStorageConnection,
   getStorageConnection,
   rotateStorageCredentials,
+  setStorageConnectionEnabled,
 } from '@/server/providers/storageManager';
 
 type RouteContext = { params: Promise<{ connectionId: string }> };
@@ -40,7 +41,36 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     'tm-lingo.providers.manage',
     async ({ staff }) => {
       const { connectionId } = await context.params;
-      const body = await request.json().catch(() => ({}));
+      const body: Record<string, unknown> = await request
+        .json()
+        .catch(() => ({}));
+
+      if (typeof body.enabled === 'boolean') {
+        try {
+          const connection = await setStorageConnectionEnabled(
+            connectionId,
+            body.enabled
+          );
+          if (!connection) {
+            return jsonError('Storage connection not found', 404);
+          }
+          await recordStaffAudit({
+            action: 'provider.storage.toggle',
+            modelName: 'storage_connections',
+            docId: connectionId,
+            actorName: staff.displayName || staff.email || 'Admin',
+            actorEmail: staff.email || undefined,
+            summary: `${body.enabled ? 'Enabled' : 'Paused'} storage connection "${connection.name}"`,
+          });
+          return NextResponse.json({ connection });
+        } catch (err) {
+          return jsonError(
+            err instanceof Error ? err.message : 'Failed to update the connection',
+            400
+          );
+        }
+      }
+
       const parsed = rotateSchema.safeParse(body);
       if (!parsed.success) {
         return jsonError('Both access keys are required to rotate credentials', 400);

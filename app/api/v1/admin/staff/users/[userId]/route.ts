@@ -4,7 +4,10 @@ import {
   jsonError,
   withStaffCapability,
 } from '@/server/auth/guards';
-import { updateStaffUserRole } from '@/server/auth/hubClient';
+import {
+  recordStaffAudit,
+  updateStaffUserRole,
+} from '@/server/auth/hubClient';
 
 const updateRoleSchema = z.object({
   role: z.enum(['parent', 'teacher', 'admin']),
@@ -25,6 +28,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         return jsonError('Invalid role value', 400);
       }
       if (userId === staff.id && parsed.data.role !== 'admin') {
+        await recordStaffAudit({
+          action: 'staff.role.update_blocked',
+          modelName: 'user_roles',
+          docId: userId,
+          actorName: staff.displayName || staff.email || 'Admin',
+          actorEmail: staff.email || undefined,
+          summary: `Blocked attempt to remove the admin role from own account ${staff.email || staff.id}`,
+        });
         return jsonError(
           'Cannot remove admin role from your own active account.',
           400

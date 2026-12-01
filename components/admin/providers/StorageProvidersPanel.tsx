@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   Archive,
   CheckCircle2,
   FolderPlus,
   HardDrive,
   KeyRound,
+  Loader2,
   Pencil,
   Plus,
+  Power,
   RefreshCw,
   RotateCcw,
   Search,
@@ -23,6 +26,7 @@ import type {
   StorageConnectionView,
 } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
+import { formatRelativeTime } from '@/lib/formatRelativeTime';
 import { ActionMenu } from '@/components/tm-ui/ActionMenu';
 import { ConfirmDialog } from '@/components/tm-ui/ConfirmDialog';
 import { EmptyState } from '@/components/tm-ui/EmptyState';
@@ -54,23 +58,15 @@ export function StorageProvidersPanel({
   const [connections, setConnections] = useState<StorageConnectionView[]>([]);
   const [definitions, setDefinitions] = useState<ProviderDefinitionView[]>([]);
   const [envFallback, setEnvFallback] = useState(false);
-  const [quickConnect, setQuickConnect] = useState<{
-    supabase_storage: boolean;
-    cloudinary: boolean;
-    backblaze_b2: boolean;
-    uploadthing: boolean;
-  }>({
-    supabase_storage: false,
-    cloudinary: false,
-    backblaze_b2: false,
-    uploadthing: false,
-  });
+  const [quickConnect, setQuickConnect] = useState<Record<string, boolean>>({});
+  const [quickBusy, setQuickBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<'active' | 'archived'>('active');
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [testingAll, setTestingAll] = useState(false);
 
   const [editor, setEditor] = useState<StorageEditor>(null);
   const [name, setName] = useState('');
@@ -130,23 +126,31 @@ export function StorageProvidersPanel({
   }, [load]);
 
   const selectedDefinition = definitions.find((def) => def.key === providerKey);
-  const customDefinitions = definitions.filter((def) => !def.builtIn && !def.archivedAt);
 
-  const handleQuickConnect = async (provider: string) => {
-    setSaving(true);
+  const handleQuickConnect = async (
+    provider: string,
+    existing?: StorageConnectionView
+  ) => {
+    setQuickBusy(provider);
     setError(null);
     setNotice(null);
     try {
       const res = await apiClient.saveStorageProvider({
-        name: '',
+        connectionId: existing?.connectionId,
+        name: existing?.name || undefined,
         provider,
         values: {},
+        enabled: existing?.enabled,
         quick: true,
       });
       setNotice(
-        isVi
-          ? `Đã kết nối nhanh "${res.connection.name}".`
-          : `Quick-connected "${res.connection.name}".`
+        existing
+          ? isVi
+            ? `Đã đồng bộ khóa mới từ biến môi trường vào "${res.connection.name}".`
+            : `Synced new keys from environment into "${res.connection.name}".`
+          : isVi
+            ? `Đã kết nối nhanh "${res.connection.name}".`
+            : `Quick-connected "${res.connection.name}".`
       );
       await load();
     } catch (err) {
@@ -154,18 +158,23 @@ export function StorageProvidersPanel({
         err instanceof Error ? err.message : 'Quick connect failed'
       );
     } finally {
-      setSaving(false);
+      setQuickBusy(null);
     }
   };
 
-  const openCreate = () => {
-    const first = definitions.find((def) => def.key === 'cloudflare_r2') ?? definitions[0];
-    setProviderKey(first?.key ?? 'cloudflare_r2');
-    setValues(defaultsFor(first));
-    setName('');
+  const openCreateFor = (key?: string) => {
+    const definition =
+      definitions.find((def) => def.key === key) ??
+      definitions.find((def) => def.key === 'cloudflare_r2') ??
+      definitions[0];
+    setProviderKey(definition?.key ?? 'cloudflare_r2');
+    setValues(defaultsFor(definition));
+    // Pre-fill the connection name from the catalog so it is never left blank.
+    setName(definition?.name ?? '');
     setEditorError(null);
     setEditor({ mode: 'create' });
   };
+
 
   const openEdit = (conn: StorageConnectionView) => {
     const definition = definitions.find((def) => def.key === conn.provider);
@@ -200,7 +209,12 @@ export function StorageProvidersPanel({
     setNotice(null);
     try {
       if (editor.mode === 'rotate') {
-        await apiClient.rotateStorageProviderKeys(editor.conn.connectionId, rotateKeys);
+        await apiClient.rotateStorageProviderKeys(editor.conn.connectionId, {
+          accessKeyId: rotateKeys.accessKeyId,
+          secretAccessKey: rotateSingleSecret
+            ? rotateKeys.accessKeyId
+            : rotateKeys.secretAccessKey,
+        });
         setNotice(
           isVi
             ? 'Đã thay cặp khóa truy cập. Hãy kiểm tra kết nối.'
@@ -269,6 +283,49 @@ export function StorageProvidersPanel({
       await apiClient.setDefaultStorageProvider(connectionId);
       setNotice(isVi ? 'Đã đặt làm kho lưu trữ mặc định.' : 'Set as default storage.');
     });
+
+  const activeConnections = connections.filter((c) => !c.archivedAt);
+  const healthyCount = activeConnections.filter((c) => c.lastTestOk === true).length;
+  const failingCount = activeConnections.filter((c) => c.lastTestOk === false).length;
+  const untestedCount = activeConnections.length - healthyCount - failingCount;
+  const recordedObjects = activeConnections.reduce(
+    (total, conn) => total + (conn.objectCount ?? 0),
+    0
+  );
+
+  const handleTestAll = async () => {
+    const targets = activeConnections.filter((conn) => conn.enabled);
+    if (targets.length === 0 || testingAll) return;
+    setTestingAll(true);
+    setError(null);
+    setNotice(null);
+    let succeeded = 0;
+    let failed = 0;
+    for (const target of targets) {
+      try {
+        const result = await apiClient.testStorageProvider(target.connectionId);
+        if (result.ok) succeeded += 1;
+        else failed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    await load();
+    if (failed > 0) {
+      setError(
+        isVi
+          ? `Đã kiểm tra ${targets.length} kho: ${succeeded} hoạt động, ${failed} lỗi.`
+          : `Checked ${targets.length} storage connection(s): ${succeeded} healthy, ${failed} failing.`
+      );
+    } else {
+      setNotice(
+        isVi
+          ? `Tất cả ${succeeded} kho lưu trữ đều hoạt động bình thường.`
+          : `All ${succeeded} storage connection(s) are healthy.`
+      );
+    }
+    setTestingAll(false);
+  };
 
   const handleArchive = (connectionId: string) =>
     runConnectionAction(connectionId, async () => {
@@ -375,7 +432,20 @@ export function StorageProvidersPanel({
     }
   };
 
-  const activeConnections = connections.filter((c) => !c.archivedAt);
+  const handleToggleEnabled = (conn: StorageConnectionView) =>
+    runConnectionAction(conn.connectionId, async () => {
+      await apiClient.setStorageProviderEnabled(conn.connectionId, !conn.enabled);
+      setNotice(
+        conn.enabled
+          ? isVi
+            ? `Đã tạm dừng "${conn.name}".`
+            : `Paused "${conn.name}".`
+          : isVi
+            ? `Đã bật lại "${conn.name}".`
+            : `Re-enabled "${conn.name}".`
+      );
+    });
+
   const archivedConnections = connections.filter((c) => Boolean(c.archivedAt));
   const scoped = view === 'active' ? activeConnections : archivedConnections;
   const query = search.trim().toLowerCase();
@@ -386,6 +456,12 @@ export function StorageProvidersPanel({
           .some((value) => value.toLowerCase().includes(query))
       )
     : scoped;
+
+  // Some providers (UploadThing) hold a single token instead of an access-key pair.
+  const rotateSingleSecret =
+    editor?.mode === 'rotate' &&
+    definitions.find((def) => def.key === editor.conn.provider)?.adapter ===
+      'uploadthing';
 
   const editorTitle = !editor
     ? ''
@@ -406,7 +482,7 @@ export function StorageProvidersPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search
-            className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2"
+            className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -415,7 +491,7 @@ export function StorageProvidersPanel({
             onChange={(e) => setSearch(e.target.value)}
             placeholder={isVi ? 'Tìm tên, bucket, provider…' : 'Search name, bucket…'}
             aria-label={isVi ? 'Tìm kho lưu trữ' : 'Search storage'}
-            className="field field-sm pl-9 w-full"
+            className="field field-sm field-icon w-full"
           />
         </div>
 
@@ -463,58 +539,6 @@ export function StorageProvidersPanel({
             <FolderPlus className="w-4 h-4" aria-hidden="true" />
             <span>{isVi ? 'Provider tùy biến' : 'Custom provider'}</span>
           </button>
-          {quickConnect.supabase_storage && (
-            <button
-              type="button"
-              onClick={() => void handleQuickConnect('supabase_storage')}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isVi ? 'Kết nối nhanh Supabase' : 'Quick connect Supabase'}</span>
-            </button>
-          )}
-          {quickConnect.cloudinary && (
-            <button
-              type="button"
-              onClick={() => void handleQuickConnect('cloudinary')}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isVi ? 'Kết nối nhanh Cloudinary' : 'Quick connect Cloudinary'}</span>
-            </button>
-          )}
-          {quickConnect.backblaze_b2 && (
-            <button
-              type="button"
-              onClick={() => void handleQuickConnect('backblaze_b2')}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isVi ? 'Kết nối nhanh Backblaze B2' : 'Quick connect Backblaze B2'}</span>
-            </button>
-          )}
-          {quickConnect.uploadthing && (
-            <button
-              type="button"
-              onClick={() => void handleQuickConnect('uploadthing')}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-hairline text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isVi ? 'Kết nối nhanh UploadThing' : 'Quick connect UploadThing'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent-solid text-white text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>{isVi ? 'Thêm kho lưu trữ' : 'Add storage'}</span>
-          </button>
         </div>
       </div>
 
@@ -534,8 +558,199 @@ export function StorageProvidersPanel({
         </p>
       </div>
 
+      {!loading && definitions.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-semibold text-strong">
+              {isVi ? 'Nhà cung cấp lưu trữ hỗ trợ' : 'Supported storage providers'}
+              <span className="ml-1.5 text-xs font-normal text-muted tabular-nums">
+                ({definitions.length})
+              </span>
+            </p>
+            <p className="text-[11px] text-muted">
+              {isVi
+                ? 'Kết nối nhanh dùng khóa cấu hình sẵn trong biến môi trường.'
+                : 'Quick connect uses keys configured in environment variables.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {definitions.map((definition) => {
+              const existing =
+                activeConnections.find(
+                  (conn) => conn.provider === definition.key && conn.enabled
+                ) ??
+                activeConnections.find((conn) => conn.provider === definition.key);
+              const envReady = Boolean(quickConnect[definition.key]);
+              const isQuickBusy = quickBusy === definition.key;
+              return (
+                <div
+                  key={definition.key}
+                  className="rounded-xl border border-hairline glass-strong p-3.5 flex flex-col gap-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-semibold text-strong text-sm flex items-center gap-1.5 min-w-0">
+                        <HardDrive
+                          className="w-3.5 h-3.5 text-accent shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{definition.name}</span>
+                      </p>
+                      <p className="font-mono text-[11px] text-muted truncate">
+                        {definition.key} · {definition.adapter}
+                      </p>
+                    </div>
+                    {existing ? (
+                      existing.enabled ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success shrink-0">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          {isVi ? 'Đã kết nối' : 'Connected'}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-subtle shrink-0">
+                          {isVi ? 'Đang tắt' : 'Paused'}
+                        </span>
+                      )
+                    ) : !definition.builtIn ? (
+                      <span className="text-[11px] font-semibold text-muted shrink-0">
+                        {isVi ? 'Tùy biến' : 'Custom'}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {definition.description && (
+                    <p className="text-[11px] text-muted leading-relaxed line-clamp-2">
+                      {definition.description}
+                    </p>
+                  )}
+
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {envReady ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleQuickConnect(definition.key, existing)}
+                        disabled={isQuickBusy}
+                        title={
+                          existing
+                            ? isVi
+                              ? 'Ghi đè khóa của kết nối hiện có bằng biến môi trường'
+                              : 'Overwrite the existing connection keys with the environment values'
+                            : undefined
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-accent-solid text-white text-[11px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+                        {isQuickBusy
+                          ? isVi
+                            ? 'Đang lưu...'
+                            : 'Saving...'
+                          : existing
+                            ? isVi
+                              ? 'Cập nhật từ env'
+                              : 'Sync from env'
+                            : isVi
+                              ? 'Kết nối nhanh'
+                              : 'Quick connect'}
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-subtle">
+                        {isVi ? 'Chưa đủ biến môi trường' : 'Env not configured'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openCreateFor(definition.key)}
+                      className="px-2.5 py-1.5 rounded-lg border border-hairline text-[11px] font-semibold text-strong hover:bg-surface cursor-pointer"
+                    >
+                      {isVi ? 'Cấu hình thủ công' : 'Configure manually'}
+                    </button>
+                    {!definition.builtIn && (
+                      <ActionMenu
+                        label={isVi ? 'Thao tác provider' : 'Provider actions'}
+                        items={[
+                          {
+                            key: 'delete',
+                            label: isVi ? 'Xóa provider' : 'Delete provider',
+                            icon: <Trash2 className="w-3.5 h-3.5" />,
+                            tone: 'danger',
+                            disabled: !canHardDelete,
+                            onSelect: () => setConfirmCustomDelete(definition),
+                          },
+                        ]}
+                      />
+                    )}
+                    {definition.docsUrl && (
+                      <a
+                        href={definition.docsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-auto text-[11px] font-semibold text-muted hover:text-strong"
+                      >
+                        {isVi ? 'Tài liệu' : 'Docs'}
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {notice && <p className="notice notice-success">{notice}</p>}
       {error && <p className="notice notice-warning">{error}</p>}
+
+      {activeConnections.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline surface-muted px-3.5 py-2.5 text-xs">
+          <p className="flex flex-wrap items-center gap-2 text-muted">
+            <Activity className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+            <span className="font-semibold text-strong">
+              {isVi ? 'Sức khoẻ kho lưu trữ' : 'Storage health'}
+            </span>
+            <span className="tabular-nums">
+              {isVi
+                ? `${healthyCount}/${activeConnections.length} hoạt động`
+                : `${healthyCount}/${activeConnections.length} healthy`}
+            </span>
+            {failingCount > 0 && (
+              <span className="text-warning tabular-nums">
+                · {failingCount} {isVi ? 'lỗi' : 'failing'}
+              </span>
+            )}
+            {untestedCount > 0 && (
+              <span className="text-subtle tabular-nums">
+                · {untestedCount} {isVi ? 'chưa kiểm tra' : 'untested'}
+              </span>
+            )}
+            <span className="text-subtle tabular-nums">
+              ·{' '}
+              {isVi
+                ? `${recordedObjects} tệp đang ghi nhận`
+                : `${recordedObjects} recorded object(s)`}
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleTestAll()}
+            disabled={testingAll || !activeConnections.some((conn) => conn.enabled)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline text-xs font-semibold text-strong hover:bg-surface disabled:opacity-50 cursor-pointer"
+          >
+            {testingAll ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            {testingAll
+              ? isVi
+                ? 'Đang kiểm tra…'
+                : 'Testing…'
+              : isVi
+                ? 'Kiểm tra tất cả'
+                : 'Test all'}
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <p className="text-sm text-muted">
@@ -560,8 +775,8 @@ export function StorageProvidersPanel({
           description={
             view === 'active' && !query
               ? isVi
-                ? 'Thêm R2, S3, Supabase Storage hoặc một provider tùy biến trong catalog.'
-                : 'Add R2, S3, Supabase Storage or a custom catalog provider.'
+                ? 'Chọn một provider ở danh sách phía trên để kết nối nhanh hoặc cấu hình thủ công.'
+                : 'Pick a provider above to quick-connect or configure manually.'
               : undefined
           }
         />
@@ -587,6 +802,11 @@ export function StorageProvidersPanel({
                       {conn.isDefault && !isArchived && (
                         <span className="text-xs font-semibold text-accent">
                           · {isVi ? 'Mặc định' : 'Default'}
+                        </span>
+                      )}
+                      {!isArchived && !conn.enabled && (
+                        <span className="text-[11px] font-semibold text-subtle">
+                          · {isVi ? 'Tạm dừng' : 'Paused'}
                         </span>
                       )}
                       {isArchived && (
@@ -640,8 +860,21 @@ export function StorageProvidersPanel({
                         key: 'default',
                         label: isVi ? 'Đặt làm mặc định' : 'Set as default',
                         icon: <Star className="w-3.5 h-3.5" />,
-                        hidden: isArchived || conn.isDefault,
+                        hidden: isArchived || conn.isDefault || !conn.enabled,
                         onSelect: () => void handleSetDefault(conn.connectionId),
+                      },
+                      {
+                        key: 'toggle',
+                        label: conn.enabled
+                          ? isVi
+                            ? 'Tạm dừng'
+                            : 'Pause'
+                          : isVi
+                            ? 'Bật lại'
+                            : 'Re-enable',
+                        icon: <Power className="w-3.5 h-3.5" />,
+                        hidden: isArchived,
+                        onSelect: () => handleToggleEnabled(conn),
                       },
                       {
                         key: 'restore',
@@ -691,50 +924,23 @@ export function StorageProvidersPanel({
                     <span className="text-muted truncate">
                       {conn.lastTestMessage || (conn.lastTestOk ? 'OK' : 'Failed')}
                     </span>
+                    <span className="text-subtle tabular-nums shrink-0">
+                      ·{' '}
+                      {typeof conn.lastTestLatencyMs === 'number'
+                        ? `${conn.lastTestLatencyMs} ms · `
+                        : ''}
+                      {conn.lastTestAt
+                        ? formatRelativeTime(
+                            conn.lastTestAt,
+                            isVi ? 'vi' : 'en'
+                          )
+                        : ''}
+                    </span>
                   </div>
                 )}
               </div>
             );
           })}
-        </div>
-      )}
-
-      {customDefinitions.length > 0 && (
-        <div className="rounded-2xl border border-hairline glass-strong p-4 space-y-2">
-          <p className="text-xs font-semibold text-strong">
-            {isVi ? 'Provider tùy biến trong catalog' : 'Custom catalog providers'}
-          </p>
-          {customDefinitions.map((definition) => (
-            <div
-              key={definition.key}
-              className="flex items-center justify-between gap-2 rounded-lg border border-hairline px-3 py-2 text-xs"
-            >
-              <div className="min-w-0">
-                <p className="text-strong truncate">
-                  {definition.name}{' '}
-                  <span className="font-mono text-muted">
-                    ({definition.key} · {definition.adapter})
-                  </span>
-                </p>
-                {definition.docsUrl && (
-                  <p className="text-[11px] text-muted truncate">{definition.docsUrl}</p>
-                )}
-              </div>
-              <ActionMenu
-                label={isVi ? 'Thao tác provider' : 'Provider actions'}
-                items={[
-                  {
-                    key: 'delete',
-                    label: isVi ? 'Xóa provider' : 'Delete provider',
-                    icon: <Trash2 className="w-3.5 h-3.5" />,
-                    tone: 'danger',
-                    disabled: !canHardDelete,
-                    onSelect: () => setConfirmCustomDelete(definition),
-                  },
-                ]}
-              />
-            </div>
-          ))}
         </div>
       )}
 
@@ -772,7 +978,8 @@ export function StorageProvidersPanel({
                 saving ||
                 (editor?.mode === 'rotate' &&
                   (!rotateKeys.accessKeyId.trim() ||
-                    !rotateKeys.secretAccessKey.trim())) ||
+                    (!rotateSingleSecret &&
+                      !rotateKeys.secretAccessKey.trim()))) ||
                 (editor?.mode !== 'rotate' && !name.trim())
               }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-solid text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
@@ -812,10 +1019,10 @@ export function StorageProvidersPanel({
                 </p>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-semibold text-strong">
-                    Access Key ID
+                    {rotateSingleSecret ? 'UploadThing Token' : 'Access Key ID'}
                   </span>
                   <PasswordInput
-                    aria-label="Access Key ID"
+                    aria-label={rotateSingleSecret ? 'UploadThing Token' : 'Access Key ID'}
                     value={rotateKeys.accessKeyId}
                     onChange={(e) =>
                       setRotateKeys((prev) => ({
@@ -829,25 +1036,27 @@ export function StorageProvidersPanel({
                     hideLabel={isVi ? 'Ẩn khóa' : 'Hide key'}
                   />
                 </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-strong">
-                    Secret Access Key
-                  </span>
-                  <PasswordInput
-                    aria-label="Secret Access Key"
-                    value={rotateKeys.secretAccessKey}
-                    onChange={(e) =>
-                      setRotateKeys((prev) => ({
-                        ...prev,
-                        secretAccessKey: e.target.value,
-                      }))
-                    }
-                    autoComplete="new-password"
-                    inputSize="lg"
-                    showLabel={isVi ? 'Hiện khóa' : 'Show key'}
-                    hideLabel={isVi ? 'Ẩn khóa' : 'Hide key'}
-                  />
-                </label>
+                {!rotateSingleSecret && (
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold text-strong">
+                      Secret Access Key
+                    </span>
+                    <PasswordInput
+                      aria-label="Secret Access Key"
+                      value={rotateKeys.secretAccessKey}
+                      onChange={(e) =>
+                        setRotateKeys((prev) => ({
+                          ...prev,
+                          secretAccessKey: e.target.value,
+                        }))
+                      }
+                      autoComplete="new-password"
+                      inputSize="lg"
+                      showLabel={isVi ? 'Hiện khóa' : 'Show key'}
+                      hideLabel={isVi ? 'Ẩn khóa' : 'Hide key'}
+                    />
+                  </label>
+                )}
               </div>
             ) : (
               <>
@@ -872,9 +1081,18 @@ export function StorageProvidersPanel({
                     value={providerKey}
                     disabled={editor.mode === 'edit'}
                     onChange={(next) => {
+                      const previousName =
+                        definitions.find((def) => def.key === providerKey)?.name ?? '';
+                      const nextDefinition = definitions.find(
+                        (def) => def.key === next
+                      );
                       setProviderKey(next);
-                      setValues(
-                        defaultsFor(definitions.find((def) => def.key === next))
+                      setValues(defaultsFor(nextDefinition));
+                      // Keep a hand-typed name; otherwise track the new provider.
+                      setName((current) =>
+                        !current.trim() || current === previousName
+                          ? (nextDefinition?.name ?? '')
+                          : current
                       );
                     }}
                   >

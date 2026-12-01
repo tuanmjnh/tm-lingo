@@ -29,6 +29,8 @@ import { ASSET_REGISTRY } from '@/lib/assetRegistry';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { speakText, stopSpeaking } from '@/lib/audio/speechPlayer';
 import { Select } from '@/components/tm-ui/Select';
+import { AutosaveIndicator } from '@/components/tm-ui/AutosaveIndicator';
+import { useCmsAutosave } from '@/hooks/useCmsAutosave';
 
 const BUILTIN_ASSET_KEYS = Object.keys(ASSET_REGISTRY);
 
@@ -89,6 +91,22 @@ export function PackageEditorModal({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragConceptIdx, setDragConceptIdx] = useState<number | null>(null);
+
+  // Autosave keeps the server copy in step with the draft without touching the
+  // form state, so an in-flight save can never overwrite what is being typed.
+  const autosave = useCmsAutosave({
+    value: {
+      titles,
+      summaries,
+      ageBand: selectedAgeBands.length > 0 ? selectedAgeBands : ['3-5'],
+      learningLevel,
+      concepts,
+    },
+    save: async (draft) => {
+      const res = await apiClient.updateCmsPackage(pkg.id, draft);
+      onSaved(res.package);
+    },
+  });
 
   const updateConceptLoc = (
     idx: number,
@@ -224,6 +242,7 @@ export function PackageEditorModal({
         concepts,
       });
       onSaved(res.package);
+      autosave.markClean();
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save package');
@@ -248,6 +267,12 @@ export function PackageEditorModal({
             </h2>
           </div>
           <div className="flex items-center gap-2">
+            <AutosaveIndicator
+              status={autosave.status}
+              lastSavedAt={autosave.lastSavedAt}
+              error={autosave.error}
+              isVi={isVi}
+            />
             <Select size="sm"
               value={editLocale}
               onChange={(value) => setEditLocale(value)}
@@ -434,7 +459,7 @@ export function PackageEditorModal({
                       <button
                         type="button"
                         onClick={() => handleDuplicateConcept(idx)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-sky-700 cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-strong cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{isVi ? 'Nhân bản' : 'Duplicate'}</span>
@@ -730,6 +755,22 @@ export function StoryEditorModal({
   const [notice, setNotice] = useState<string | null>(null);
   const [dragSegIdx, setDragSegIdx] = useState<number | null>(null);
 
+  // Same debounced autosave as the package editor: the draft is only read, never
+  // replaced by the save response, so typing is never overwritten.
+  const autosave = useCmsAutosave({
+    value: {
+      titles,
+      summaries,
+      ageBands: selectedAgeBands.length > 0 ? selectedAgeBands : ['3-5'],
+      coverAssetRef,
+      segments,
+    },
+    save: async (draft) => {
+      const res = await apiClient.updateCmsStory(story.id, draft);
+      onSaved(res.story);
+    },
+  });
+
   const handleAddSegment = () => {
     const order = segments.length + 1;
     setSegments((prev) => [
@@ -852,6 +893,7 @@ export function StoryEditorModal({
         segments,
       });
       onSaved(res.story);
+      autosave.markClean();
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save story');
@@ -876,6 +918,12 @@ export function StoryEditorModal({
             </h2>
           </div>
           <div className="flex items-center gap-2">
+            <AutosaveIndicator
+              status={autosave.status}
+              lastSavedAt={autosave.lastSavedAt}
+              error={autosave.error}
+              isVi={isVi}
+            />
             <Select size="sm"
               value={editLocale}
               onChange={(value) => setEditLocale(value)}
@@ -1053,7 +1101,7 @@ export function StoryEditorModal({
                       <button
                         type="button"
                         onClick={() => handleDuplicateSegment(idx)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-sky-700 cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-strong cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{isVi ? 'Nhân bản' : 'Duplicate'}</span>

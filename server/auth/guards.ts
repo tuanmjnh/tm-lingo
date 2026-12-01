@@ -135,7 +135,8 @@ export async function withStaffCapability<TContext = unknown>(
     accessToken: session.accessToken,
   });
 
-  // If access token was silently refreshed via TM-Hub, update HttpOnly cookies and notify in-memory client
+  // If the access token was silently refreshed via TM-Hub, only rotate the
+  // HttpOnly cookies. The token itself never reaches client JavaScript.
   if (session.refreshedTokens) {
     setStaffCookies(
       response,
@@ -146,10 +147,6 @@ export async function withStaffCapability<TContext = unknown>(
         maxAgeSeconds: session.refreshedTokens.expiresIn,
       },
       request
-    );
-    response.headers.set(
-      'X-Staff-Refreshed-Token',
-      session.refreshedTokens.accessToken
     );
   }
 

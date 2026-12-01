@@ -11,9 +11,27 @@ import {
 
 export async function GET(request: NextRequest) {
   return withStaffCapability(request, {}, 'tm-lingo.content.read', async () => {
-    const includeArchived =
-      request.nextUrl.searchParams.get('includeArchived') === '1';
-    const result = await listLearningMedia({ includeArchived });
+    const params = request.nextUrl.searchParams;
+    const includeArchived = params.get('includeArchived') === '1';
+    const pageParam = Number.parseInt(params.get('page') ?? '', 10);
+    const pageSizeParam = Number.parseInt(params.get('pageSize') ?? '', 10);
+    const statusParam = params.get('status');
+    const kindParam = params.get('kind');
+    const result = await listLearningMedia({
+      includeArchived,
+      page: Number.isFinite(pageParam) && pageParam > 0 ? pageParam : undefined,
+      pageSize:
+        Number.isFinite(pageSizeParam) && pageSizeParam > 0 ? pageSizeParam : undefined,
+      status:
+        statusParam === 'active' || statusParam === 'archived' || statusParam === 'all'
+          ? statusParam
+          : undefined,
+      kind:
+        kindParam === 'image' || kindParam === 'audio' || kindParam === 'document'
+          ? kindParam
+          : undefined,
+      q: params.get('q') ?? undefined,
+    });
     return NextResponse.json(result);
   });
 }

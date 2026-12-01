@@ -104,6 +104,9 @@ async function ensureIndexes(db: Db): Promise<void> {
       .collection('ai_connections')
       .createIndex({ ownerId: 1, connectionId: 1 }, { unique: true }),
     db
+      .collection('ai_connection_health')
+      .createIndex({ connectionId: 1 }, { unique: true }),
+    db
       .collection('storage_connections')
       .createIndex({ connectionId: 1 }, { unique: true }),
     db.collection('media_assets').createIndex({ id: 1 }, { unique: true }),

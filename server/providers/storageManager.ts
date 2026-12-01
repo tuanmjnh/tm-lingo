@@ -31,6 +31,7 @@ interface StoredStorageConnectionDoc {
   lastTestOk: boolean | null;
   lastTestAt: string | null;
   lastTestMessage?: string | null;
+  lastTestLatencyMs?: number | null;
   archivedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -64,6 +65,7 @@ function toPublicStorageView(
     lastTestOk: doc.lastTestOk,
     lastTestAt: doc.lastTestAt,
     lastTestMessage: doc.lastTestMessage ?? null,
+    lastTestLatencyMs: doc.lastTestLatencyMs ?? null,
     source: 'mongodb',
     archivedAt: doc.archivedAt ?? null,
     createdAt: doc.createdAt,
@@ -125,18 +127,21 @@ async function countConnectionObjects(doc: StoredStorageConnectionDoc): Promise<
   });
 }
 
+/** Providers whose quick-connect credentials can be read from environment variables. */
+const QUICK_CONNECT_PROVIDERS = [
+  'supabase_storage',
+  'cloudinary',
+  'backblaze_b2',
+  'uploadthing',
+] as const;
+
 export async function listStorageConnections(options?: {
   includeArchived?: boolean;
 }): Promise<{
   connections: StorageConnectionView[];
   envFallbackAvailable: boolean;
   envFallbackBucket: string | null;
-  quickConnect: {
-    supabase_storage: boolean;
-    cloudinary: boolean;
-    backblaze_b2: boolean;
-    uploadthing: boolean;
-  };
+  quickConnect: Record<string, boolean>;
 }> {
   const includeArchived = Boolean(options?.includeArchived);
   const docs = (await listStoredDocs()).filter(
@@ -152,22 +157,13 @@ export async function listStorageConnections(options?: {
     connections,
     envFallbackAvailable: Boolean(envFallback),
     envFallbackBucket: envFallback?.bucket ?? null,
-    quickConnect: {
-      supabase_storage: Boolean(
-        env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-      ),
-      cloudinary: Boolean(
-        env.CLOUDINARY_CLOUD_NAME?.trim() &&
-          env.CLOUDINARY_API_KEY?.trim() &&
-          env.CLOUDINARY_API_SECRET?.trim()
-      ),
-      backblaze_b2: Boolean(
-        env.B2_BUCKET_NAME?.trim() &&
-          env.B2_KEY_ID?.trim() &&
-          env.B2_APPLICATION_KEY?.trim()
-      ),
-      uploadthing: Boolean(env.UPLOADTHING_TOKEN?.trim()),
-    },
+    // Same source of truth as POST quick connect, so a shown button always works.
+    quickConnect: Object.fromEntries(
+      QUICK_CONNECT_PROVIDERS.map((provider) => [
+        provider,
+        getQuickConnectValues(provider) !== null,
+      ])
+    ),
   };
 }
 
@@ -270,7 +266,7 @@ export async function upsertStorageConnection(input: {
     settings: pickPublicSettings(definition.fields, values),
     credentialsCipher,
     isDefault: shouldBeDefault,
-    enabled: input.enabled ?? true,
+    enabled: input.enabled ?? existing?.enabled ?? true,
     lastTestOk: existing?.lastTestOk ?? null,
     lastTestAt: existing?.lastTestAt ?? null,
     lastTestMessage: existing?.lastTestMessage ?? null,
@@ -343,6 +339,41 @@ export async function rotateStorageCredentials(
           updatedAt: now,
         },
       }
+    );
+  }
+  return toPublicStorageView(updated, await countConnectionObjects(updated));
+}
+
+/** Pause or re-enable a connection without archiving it. */
+export async function setStorageConnectionEnabled(
+  connectionId: string,
+  enabled: boolean
+): Promise<StorageConnectionView | null> {
+  const existing = (await listStoredDocs()).find(
+    (d) => d.connectionId === connectionId
+  );
+  if (!existing) return null;
+  if (existing.archivedAt) {
+    throw new Error('Restore the connection before enabling it.');
+  }
+
+  // Pausing must not leave a "default" flag that uploads ignore.
+  const isDefault = enabled ? existing.isDefault : false;
+  const now = new Date().toISOString();
+  const updated: StoredStorageConnectionDoc = {
+    ...existing,
+    isDefault,
+    enabled,
+    updatedAt: now,
+  };
+  memoryConnections.set(connectionId, updated);
+  const col = await getMongoCollection<StoredStorageConnectionDoc>(
+    'storage_connections'
+  );
+  if (col) {
+    await col.updateOne(
+      { connectionId },
+      { $set: { isDefault, enabled, updatedAt: now } }
     );
   }
   return toPublicStorageView(updated, await countConnectionObjects(updated));
@@ -538,6 +569,7 @@ export async function testStorageConnection(connectionId: string): Promise<{
   ok: boolean;
   message: string;
   testedAt: string;
+  latencyMs: number;
 }> {
   const docs = await listStoredDocs();
   const doc = docs.find((d) => d.connectionId === connectionId);
@@ -547,11 +579,13 @@ export async function testStorageConnection(connectionId: string): Promise<{
       ok: false,
       message: `Storage connection "${connectionId}" not found.`,
       testedAt: now,
+      latencyMs: 0,
     };
   }
 
   let ok = false;
   let message = '';
+  const startedAt = Date.now();
 
   try {
     const credentials = await openStorageCredentials(doc);
@@ -565,9 +599,11 @@ export async function testStorageConnection(connectionId: string): Promise<{
       err instanceof Error ? err.message : 'Unable to reach storage bucket';
   }
 
+  const latencyMs = Math.max(0, Date.now() - startedAt);
   doc.lastTestOk = ok;
   doc.lastTestAt = now;
   doc.lastTestMessage = message;
+  doc.lastTestLatencyMs = latencyMs;
   doc.updatedAt = now;
   memoryConnections.set(connectionId, doc);
 
@@ -582,13 +618,14 @@ export async function testStorageConnection(connectionId: string): Promise<{
           lastTestOk: ok,
           lastTestAt: now,
           lastTestMessage: message,
+          lastTestLatencyMs: latencyMs,
           updatedAt: now,
         },
       }
     );
   }
 
-  return { ok, message, testedAt: now };
+  return { ok, message, testedAt: now, latencyMs };
 }
 
 export function getQuickConnectValues(provider: string): Record<string, string> | null {
@@ -627,13 +664,12 @@ export function getQuickConnectValues(provider: string): Record<string, string> 
     if (!bucket || !accessKeyId || !secretAccessKey) return null;
     const endpoint =
       env.B2_ENDPOINT?.trim() || `https://s3.${region}.backblazeb2.com`;
-    const publicBaseUrl =
-      env.B2_PUBLIC_URL?.trim() || `${endpoint}/${encodeURIComponent(bucket)}`;
     return {
       endpoint,
       region,
       bucket,
-      publicBaseUrl,
+      // Only set for a public bucket; empty keeps media behind the app proxy.
+      publicBaseUrl: env.B2_PUBLIC_URL?.trim() || '',
       pathPrefix: 'media',
       accessKeyId,
       secretAccessKey,
@@ -738,6 +774,51 @@ export async function uploadObjectToActiveStorage(input: {
     publicUrl: `/uploads/${safePath}`,
     provider: 'local-public',
   };
+}
+
+/** Reads one object back for app-proxied media (private buckets). */
+export async function readStoredObject(input: {
+  storageConnectionId?: string;
+  storageBucket: string;
+  storagePath: string;
+  storageProvider?: string;
+}): Promise<{ body: Buffer; contentType?: string } | null> {
+  if (input.storageProvider === 'local-public' || input.storageBucket === 'local-public') {
+    const cleanRel = input.storagePath.replace(/^uploads\//, '').replace(/\.\./g, '');
+    const body = await fs
+      .readFile(path.resolve(process.cwd(), 'public', 'uploads', cleanRel))
+      .catch(() => null);
+    return body ? { body } : null;
+  }
+
+  const docs = await listStoredDocs();
+  const doc =
+    (input.storageConnectionId
+      ? docs.find((d) => d.connectionId === input.storageConnectionId)
+      : docs.find((d) => d.bucket === input.storageBucket)) ?? null;
+  if (doc) {
+    const adapter = resolveStorageAdapter(doc.adapter);
+    if (!adapter.read) return null;
+    const credentials = await openStorageCredentials(doc);
+    return adapter.read(contextForDoc(doc, credentials), input.storagePath);
+  }
+
+  const envCfg = getEnvFallbackConfig();
+  const adapter = resolveStorageAdapter('s3');
+  if (envCfg && adapter.read) {
+    return adapter.read(
+      {
+        endpoint: envCfg.endpoint,
+        region: envCfg.region,
+        bucket: envCfg.bucket,
+        publicBaseUrl: envCfg.publicBaseUrl,
+        pathPrefix: 'media',
+        credentials: envCfg.credentials,
+      },
+      input.storagePath
+    );
+  }
+  return null;
 }
 
 export async function deleteObjectFromStorage(input: {

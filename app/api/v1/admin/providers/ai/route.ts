@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { jsonError, withStaffCapability } from '@/server/auth/guards';
 import { recordStaffAudit } from '@/server/auth/hubClient';
 import { listProviderDefinitions } from '@/server/providers/providerCatalog';
+import { assertSafeExternalUrl } from '@/server/security/urlGuard';
 import {
   listAIConnections,
   upsertAIConnection,
@@ -54,6 +55,18 @@ export async function POST(request: NextRequest) {
       const parsed = upsertAISchema.safeParse(body);
       if (!parsed.success) {
         return jsonError('Invalid AI provider configuration', 400);
+      }
+
+      const nextBaseUrl = parsed.data.baseUrl?.trim();
+      if (nextBaseUrl) {
+        try {
+          await assertSafeExternalUrl(nextBaseUrl);
+        } catch {
+          return jsonError(
+            'Base URL must be a public HTTP(S) endpoint. Loopback, private-network and cloud metadata addresses are not allowed.',
+            400
+          );
+        }
       }
 
       try {

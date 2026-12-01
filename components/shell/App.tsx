@@ -1462,7 +1462,6 @@ export function App({ initialTab = 'home' }: AppProps) {
               activeLearningLocale={
                 activeLearner?.preferences.learningLocale ?? 'en'
               }
-              initialSection="overview"
               languages={languages}
               ageGroups={ageGroups}
               mediaAssets={mediaAssets}
