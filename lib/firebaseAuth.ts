@@ -1,9 +1,11 @@
 'use client';
 
 import {
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendEmailVerification,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -13,6 +15,7 @@ import {
 } from 'firebase/auth';
 import {
   auth,
+  ensureFirebaseClientReady,
   googleProvider,
   isFirebaseConfigured,
 } from '@/lib/firebase';
@@ -39,7 +42,10 @@ export async function getParentIdToken(forceRefresh = false): Promise<string | n
 }
 
 export async function signInParentWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(requireAuth(), googleProvider);
+  await ensureFirebaseClientReady();
+  const authInstance = requireAuth();
+  await setPersistence(authInstance, browserLocalPersistence);
+  const result = await signInWithPopup(authInstance, googleProvider);
   return result.user;
 }
 
@@ -47,6 +53,7 @@ export async function signInParentWithEmail(
   email: string,
   password: string
 ): Promise<User> {
+  await ensureFirebaseClientReady();
   const result = await signInWithEmailAndPassword(
     requireAuth(),
     email.trim(),
@@ -60,6 +67,7 @@ export async function signUpParentWithEmail(
   password: string,
   displayName?: string
 ): Promise<User> {
+  await ensureFirebaseClientReady();
   const result = await createUserWithEmailAndPassword(
     requireAuth(),
     email.trim(),
@@ -99,20 +107,44 @@ export async function signOutParent(): Promise<void> {
 export function subscribeParentAuth(
   callback: (user: User | null) => void
 ): () => void {
-  if (!auth) {
-    callback(null);
-    return () => undefined;
+  if (auth) {
+    try {
+      return onAuthStateChanged(
+        auth,
+        callback,
+        () => {
+          callback(null);
+        }
+      );
+    } catch {
+      callback(null);
+      return () => undefined;
+    }
   }
-  try {
-    return onAuthStateChanged(
-      auth,
-      callback,
-      () => {
-        callback(null);
-      }
-    );
-  } catch {
-    callback(null);
-    return () => undefined;
-  }
+
+  let cancelled = false;
+  let innerUnsub: (() => void) | null = null;
+  void ensureFirebaseClientReady().then((ready) => {
+    if (cancelled) return;
+    if (!ready || !auth) {
+      callback(null);
+      return;
+    }
+    try {
+      innerUnsub = onAuthStateChanged(
+        auth,
+        callback,
+        () => {
+          callback(null);
+        }
+      );
+    } catch {
+      callback(null);
+    }
+  });
+
+  return () => {
+    cancelled = true;
+    innerUnsub?.();
+  };
 }

@@ -71,26 +71,117 @@ const firebaseConfig = {
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 let auth: Auth | null = null;
+let runtimeVapidKey = (
+  process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
+  process.env.VITE_FIREBASE_VAPID_KEY ||
+  ''
+).trim();
+let runtimeInitPromise: Promise<boolean> | null = null;
 
-if (isFirebaseConfigured) {
-  app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+function initFirebaseInstances(cfg: {
+  apiKey: string;
+  authDomain?: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+  measurementId?: string;
+  databaseId?: string;
+  vapidKey?: string;
+}): boolean {
+  if (!cfg.apiKey || !cfg.projectId) return false;
+  if (app && auth && db) return true;
+
+  const options = {
+    apiKey: cfg.apiKey,
+    authDomain: cfg.authDomain || `${cfg.projectId}.firebaseapp.com`,
+    projectId: cfg.projectId,
+    storageBucket: cfg.storageBucket || `${cfg.projectId}.firebasestorage.app`,
+    messagingSenderId: cfg.messagingSenderId || '',
+    appId: cfg.appId || '',
+    ...(cfg.measurementId ? { measurementId: cfg.measurementId } : {}),
+  };
+
+  app = getApps().length > 0 ? getApp() : initializeApp(options);
+  const dbId = (cfg.databaseId || '').trim();
   db =
-    firestoreDatabaseId && firestoreDatabaseId !== '(default)'
-      ? getFirestore(app, firestoreDatabaseId)
+    dbId && dbId !== '(default)'
+      ? getFirestore(app, dbId)
       : getFirestore(app);
   auth = getAuth(app);
+  if (cfg.vapidKey?.trim()) {
+    runtimeVapidKey = cfg.vapidKey.trim();
+  }
+  return true;
+}
+
+if (isFirebaseConfigured) {
+  initFirebaseInstances({
+    apiKey,
+    authDomain: firebaseConfig.authDomain,
+    projectId,
+    storageBucket: firebaseConfig.storageBucket,
+    messagingSenderId,
+    appId,
+    measurementId,
+    databaseId: firestoreDatabaseId,
+    vapidKey: runtimeVapidKey,
+  });
+}
+
+export async function ensureFirebaseClientReady(): Promise<boolean> {
+  if (app && auth && db) return true;
+  if (typeof window === 'undefined') return false;
+  if (runtimeInitPromise) return runtimeInitPromise;
+
+  runtimeInitPromise = (async () => {
+    try {
+      const res = await fetch('/api/v1/auth/firebase-config', {
+        cache: 'no-store',
+      });
+      if (!res.ok) return false;
+      const data = (await res.json()) as {
+        configured?: boolean;
+        apiKey?: string;
+        authDomain?: string;
+        projectId?: string;
+        storageBucket?: string;
+        messagingSenderId?: string;
+        appId?: string;
+        measurementId?: string;
+        databaseId?: string;
+        vapidKey?: string;
+      };
+      if (!data.configured || !data.apiKey || !data.projectId) {
+        return false;
+      }
+      return initFirebaseInstances({
+        apiKey: data.apiKey,
+        authDomain: data.authDomain,
+        projectId: data.projectId,
+        storageBucket: data.storageBucket,
+        messagingSenderId: data.messagingSenderId,
+        appId: data.appId,
+        measurementId: data.measurementId,
+        databaseId: data.databaseId,
+        vapidKey: data.vapidKey,
+      });
+    } catch {
+      return false;
+    }
+  })();
+
+  return runtimeInitPromise;
 }
 
 export { app, auth, db };
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export async function requestFcmWebPushToken(): Promise<string | null> {
+  await ensureFirebaseClientReady();
   if (!app) return null;
-  const vapidKey = (
-    process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
-    process.env.VITE_FIREBASE_VAPID_KEY ||
-    ''
-  ).trim();
+  const vapidKey = runtimeVapidKey;
   if (!vapidKey) return null;
   const supported = await isMessagingSupported().catch(() => false);
   if (!supported) return null;
