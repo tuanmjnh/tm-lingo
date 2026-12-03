@@ -13,7 +13,8 @@ coverage/
 firebase-applet-config.json
 .DS_Store
 *.log
-# Local uses pnpm (pnpm-lock.yaml tracked); AI Studio uses bun/npm (ignored).
+# Lockfiles ignored across local (pnpm) and AI Studio (bun/npm).
+pnpm-lock.yaml
 bun.lock
 bun.lockb
 package-lock.json
