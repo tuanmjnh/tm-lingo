@@ -1,15 +1,17 @@
 // TM-Lingo Service Worker: Offline Cache API Strategy + Web Push Notifications
-const CACHE_SHELL = 'tm-lingo-shell-v2';
+const CACHE_SHELL = 'tm-lingo-shell-v3';
 const CACHE_LESSON = 'tm-lingo-lesson-assets-v2';
 const CACHE_STORY = 'tm-lingo-story-assets-v2';
 const CACHE_RUNTIME = 'tm-lingo-runtime-media-v2';
+const CACHE_PIPER_WASM = 'tm-lingo-piper-wasm-v1';
 
 const ACTIVE_CACHES = new Set([
   CACHE_SHELL,
   CACHE_LESSON,
   CACHE_STORY,
   CACHE_RUNTIME,
-  'tm-lingo-tts-audio-v1',
+  CACHE_PIPER_WASM,
+  'tm-lingo-tts-audio-v2',
 ]);
 
 const SHELL_PRECACHE_URLS = [
@@ -23,6 +25,7 @@ const SHELL_PRECACHE_URLS = [
 
 const NEVER_CACHE_PREFIXES = [
   '/_next/',
+  '/admin',
   '/api/v1/auth/',
   '/api/v1/admin/',
   '/api/v1/notifications/',
@@ -59,6 +62,26 @@ function isSameOrigin(urlObj) {
 
 function isCacheableApiPath(pathname) {
   return CACHEABLE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function isPiperRuntimeAsset(urlObj) {
+  const host = urlObj.hostname.toLowerCase();
+  const path = urlObj.pathname.toLowerCase();
+  if (
+    host === 'cdn.jsdelivr.net' &&
+    path.includes('piper-wasm') &&
+    (path.endsWith('.wasm') || path.endsWith('.data'))
+  ) {
+    return true;
+  }
+  if (
+    host === 'cdnjs.cloudflare.com' &&
+    path.includes('onnxruntime-web') &&
+    (path.endsWith('.wasm') || path.endsWith('.mjs') || path.endsWith('.js'))
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function isMediaOrStaticAsset(request, urlObj) {
@@ -338,7 +361,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Storybook / Lesson Images, Audio & Media Assets: Cache-first (never cache HTML or JS)
+  // 3. Piper WASM & ONNX Runtime binaries: Cache-first in dedicated bucket so offline TTS truly works offline
+  if (isPiperRuntimeAsset(urlObj)) {
+    event.respondWith(
+      caches.open(CACHE_PIPER_WASM).then(async (cache) => {
+        const cached = await cache.match(request.url);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response && response.ok) {
+          cache.put(request.url, response.clone()).catch(() => undefined);
+        }
+        return response;
+      })
+    );
+    return;
+  }
+
+  // 4. Storybook / Lesson Images, Audio & Media Assets: Cache-first (never cache HTML or JS)
   if (isMediaOrStaticAsset(request, urlObj)) {
     event.respondWith(
       caches.match(request).then((cached) => {

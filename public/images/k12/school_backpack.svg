@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dbeafe"/>
+      <stop offset="100%" stop-color="#e0e7ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  
+    <path d="M158 84V62C158 48 174 38 200 38C226 38 242 48 242 62V84" stroke="#1d4ed8" stroke-width="10" stroke-linecap="round"/>
+    <rect x="94" y="138" width="24" height="72" rx="12" fill="#2563eb"/>
+    <rect x="282" y="138" width="24" height="72" rx="12" fill="#2563eb"/>
+    <rect x="114" y="76" width="172" height="176" rx="44" fill="#3b82f6" stroke="#1d4ed8" stroke-width="6"/>
+    <path d="M118 134C152 152 248 152 282 134" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round"/>
+    <rect x="142" y="164" width="116" height="66" rx="18" fill="#93c5fd" stroke="#1d4ed8" stroke-width="5"/>
+    <line x1="162" y1="184" x2="238" y2="184" stroke="#1d4ed8" stroke-width="5" stroke-linecap="round"/>
+    <rect x="190" y="176" width="20" height="18" rx="5" fill="#fbbf24" stroke="#b45309" stroke-width="3"/>
+  
+</svg>

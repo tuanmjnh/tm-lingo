@@ -11,10 +11,10 @@
     "dev:local": "next dev --hostname 127.0.0.1 --port 5001",
     "build": "next build",
     "start": "next start",
-    "pages:build": "opennextjs-cloudflare build",
-    "preview": "opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare deploy",
-    "cf-build": "opennextjs-cloudflare build",
+    "pages:build": "npx --yes -p @opennextjs/cloudflare@^1.20.19 -p wrangler@^4 opennextjs-cloudflare build",
+    "preview": "npx --yes -p @opennextjs/cloudflare@^1.20.19 -p wrangler@^4 opennextjs-cloudflare preview",
+    "deploy": "npx --yes -p @opennextjs/cloudflare@^1.20.19 -p wrangler@^4 opennextjs-cloudflare deploy",
+    "cf-build": "npx --yes -p @opennextjs/cloudflare@^1.20.19 -p wrangler@^4 opennextjs-cloudflare build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:boundary": "node scripts/check-client-boundary.mjs",
@@ -25,7 +25,6 @@
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^3.6.1",
     "@mintplex-labs/piper-tts-web": "^1.0.5",
-    "@opennextjs/cloudflare": "^1.20.19",
     "@tailwindcss/postcss": "^4.3.5",
     "@tuanmjnh/tm-ai-client": "^0.4.2",
     "@tuanmjnh/tm-hub-client": "^1.2.2",
@@ -51,7 +50,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "eslint-config-next": "16.4.6",
-    "wrangler": "^4.169.0"
-  }
+    "eslint-config-next": "16.4.6"
+  },
+  "workspaces": ["."]
 }

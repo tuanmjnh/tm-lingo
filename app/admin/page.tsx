@@ -1,5 +1,5 @@
-import { SpaClientShell } from '@/components/shell/SpaClientShell';
+import { AdminClientShell } from '@/components/shell/AdminClientShell';
 
 export default function AdminPage() {
-  return <SpaClientShell initialTab="admin" />;
+  return <AdminClientShell />;
 }

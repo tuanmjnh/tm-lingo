@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ecfdf5"/>
+      <stop offset="100%" stop-color="#e0f2fe"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  
+    <rect x="74" y="54" width="252" height="196" rx="20" fill="#ffffff" stroke="#0d9488" stroke-width="6"/>
+    <rect x="74" y="54" width="252" height="46" rx="16" fill="#14b8a6"/>
+    <circle cx="122" cy="54" r="10" fill="#0f766e"/><circle cx="278" cy="54" r="10" fill="#0f766e"/>
+    <g fill="#ccfbf1" stroke="#5eead4" stroke-width="2">
+      <rect x="96" y="118" width="44" height="32" rx="8"/><rect x="150" y="118" width="44" height="32" rx="8"/><rect x="204" y="118" width="44" height="32" rx="8"/>
+      <rect x="96" y="160" width="44" height="32" rx="8"/><rect x="150" y="160" width="44" height="32" rx="8"/>
+      <rect x="96" y="202" width="44" height="30" rx="8"/>
+    </g>
+    <circle cx="274" cy="196" r="46" fill="#fef3c7" stroke="#d97706" stroke-width="6"/>
+    <line x1="274" y1="196" x2="274" y2="170" stroke="#92400e" stroke-width="6" stroke-linecap="round"/>
+    <line x1="274" y1="196" x2="296" y2="206" stroke="#d97706" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="274" cy="196" r="5" fill="#92400e"/>
+  
+</svg>

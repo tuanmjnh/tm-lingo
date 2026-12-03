@@ -138,7 +138,21 @@
 
   html,
   body {
-    overflow-x: clip;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  #tm-app-scroll,
+  .tm-scroll-pane {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html[data-overlay-open='true'] #tm-app-scroll {
+    overflow: hidden !important;
+    touch-action: none !important;
+    pointer-events: none !important;
   }
 
   body {
@@ -186,6 +200,23 @@
       -apple-system, sans-serif;
     text-wrap: balance;
     letter-spacing: -0.015em;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea,
+  [role='button'],
+  [role='tab'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (max-width: 1023px), (pointer: coarse) {
+    body {
+      background-attachment: scroll;
+    }
   }
 
   button:focus-visible,
@@ -483,7 +514,8 @@ select.field {
   color: var(--notice-success-fg);
 }
 
-.divide-hairline > :not([hidden]) ~ :not([hidden]) {
+.divide-hairline > :not([hidden]) ~ :not([hidden]),
+.divide-hairline > :not(:last-child) {
   border-color: var(--hairline);
 }
 
@@ -843,6 +875,12 @@ html.dark .surface-selected {
   @page {
     size: A4;
     margin: 14mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
   }
 
   body.tm-printing-digest {

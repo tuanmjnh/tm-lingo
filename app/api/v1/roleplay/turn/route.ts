@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { generateRoleplayTurnWithAI } from '../../../../../server/providers/aiManager';
-import { consumeRateLimit, getRequestIp } from '../../../../../server/security/rateLimit';
+import { generateRoleplayTurnWithAI } from '@/server/providers/aiManager';
+import { consumeRateLimit, getRequestIp } from '@/server/security/rateLimit';
 import {
   getRoleplayScenarioById,
   isAgeBandEligibleForRoleplay,
   listRoleplayScenariosForAgeBand,
-} from '../../../../../server/services/roleplayService';
+} from '@/server/services/roleplayService';
 
 const roleplayTurnSchema = z.object({
   scenarioId: z.string().trim().min(2).max(40),

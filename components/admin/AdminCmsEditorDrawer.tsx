@@ -402,7 +402,7 @@ export function PackageEditorModal({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? 'Chỉnh sửa gói bài học' : 'Edit learning package'}
@@ -413,7 +413,7 @@ export function PackageEditorModal({
         }
       }}
     >
-      <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-hairline flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs font-mono text-muted">{pkg.id}</p>
@@ -646,7 +646,7 @@ export function PackageEditorModal({
                   onDragEnd={() => setDragConceptIdx(null)}
                   className={`rounded-xl border p-4 space-y-3 transition-colors ${
                     dragConceptIdx === idx
-                      ? 'border-accent bg-accent-soft/40'
+                      ? 'border-accent bg-accent-soft'
                       : 'border-hairline surface-muted'
                   }`}
                 >
@@ -818,7 +818,7 @@ export function PackageEditorModal({
                         />
                       </label>
 
-                      <div className="pt-2 border-t border-hairline/70 flex flex-wrap items-center gap-2">
+                      <div className="pt-2 border-t border-hairline flex flex-wrap items-center gap-2">
                         <input
                           type="text"
                           value={loc.audioUrl ?? ''}
@@ -1345,7 +1345,7 @@ export function StoryEditorModal({
         }
       }}
     >
-      <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-hairline flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs font-mono text-muted">{story.id}</p>
@@ -1593,7 +1593,7 @@ export function StoryEditorModal({
                   onDragEnd={() => setDragSegIdx(null)}
                   className={`rounded-xl border p-4 space-y-3 transition-colors ${
                     dragSegIdx === idx
-                      ? 'border-accent bg-accent-soft/40'
+                      ? 'border-accent bg-accent-soft'
                       : 'border-hairline surface-muted'
                   }`}
                 >
@@ -1738,7 +1738,7 @@ export function StoryEditorModal({
                         />
                       </label>
 
-                      <div className="pt-2 border-t border-hairline/70 flex flex-wrap items-center gap-2">
+                      <div className="pt-2 border-t border-hairline flex flex-wrap items-center gap-2">
                         <input
                           type="text"
                           value={audioUrl}
@@ -2059,7 +2059,7 @@ export function DraftPreviewModal({
                 <p className="text-base text-strong">{secondaryText}</p>
               )}
               {showBilingual && explanationText && (
-                <p className="text-sm text-accent bg-accent-soft/70 rounded-xl px-3.5 py-2 inline-block">
+                <p className="text-sm text-accent bg-accent-soft rounded-xl px-3.5 py-2 inline-block">
                   {explanationText}
                 </p>
               )}

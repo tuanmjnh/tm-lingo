@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
+import { acquireOverlayScrollLock } from '@/lib/overlayScrollLock';
 
 type SlideOverWidth = 'sm' | 'md' | 'lg';
 
@@ -25,8 +26,8 @@ const WIDTH_CLASS: Record<SlideOverWidth, string> = {
 };
 
 /**
- * Portal-based slideover: Esc + backdrop close, body scroll lock, focusable
- * dialog semantics. Reusable for any admin create/edit surface.
+ * Portal-based slideover: Esc + backdrop close, ref-counted shell scroll lock,
+ * focusable dialog semantics. Reusable for any admin create/edit surface.
  */
 export function SlideOver({
   open,
@@ -41,22 +42,23 @@ export function SlideOver({
   const [mounted, setMounted] = useState(false);
   const titleId = useId();
   const descriptionId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!open) return;
+    const releaseScrollLock = acquireOverlayScrollLock();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
     };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
+      releaseScrollLock();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!mounted) return null;
 
@@ -64,7 +66,7 @@ export function SlideOver({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-[60] flex justify-end"
+          className="fixed inset-0 z-[70] flex justify-end overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
@@ -76,7 +78,7 @@ export function SlideOver({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 scrim backdrop-blur-[2px]"
+            className="fixed inset-0 scrim backdrop-blur-[2px] touch-none"
           />
 
           <motion.aside
@@ -84,9 +86,9 @@ export function SlideOver({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className={`relative z-10 w-full ${WIDTH_CLASS[width]} h-full glass border-l border-hairline shadow-overlay flex flex-col`}
+            className={`relative z-10 w-full ${WIDTH_CLASS[width]} h-full max-h-full glass-strong border-l border-hairline shadow-overlay flex flex-col overflow-hidden`}
           >
-            <div className="px-6 py-5 border-b border-hairline flex items-start justify-between gap-3">
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-hairline flex items-start justify-between gap-3 shrink-0">
               <div className="space-y-1 min-w-0">
                 <h2 id={titleId} className="font-display text-lg font-bold text-strong">
                   {title}
@@ -101,16 +103,18 @@ export function SlideOver({
                 type="button"
                 onClick={onClose}
                 aria-label={closeLabel}
-                className="p-2 rounded-lg text-subtle hover:bg-surface-strong hover:text-strong transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-subtle hover:bg-surface-strong hover:text-strong transition-colors cursor-pointer shrink-0"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-6">{children}</div>
+            <div className="tm-scroll-pane flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-5 sm:px-6 py-5 sm:py-6">
+              {children}
+            </div>
 
             {footer && (
-              <div className="px-6 py-4 border-t border-hairline surface-muted flex flex-wrap items-center justify-end gap-2">
+              <div className="shrink-0 px-5 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-hairline surface-muted flex flex-wrap items-center justify-end gap-2">
                 {footer}
               </div>
             )}

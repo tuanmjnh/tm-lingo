@@ -42,6 +42,7 @@ import {
 } from '@/lib/learnerRewards';
 import { LearningDigestPanel } from '@/components/tm-ui/LearningDigestPanel';
 import { Select } from '@/components/tm-ui/Select';
+import { ConfirmDialog } from '@/components/tm-ui/ConfirmDialog';
 
 interface ParentPanelProps {
   authUser: AuthUserProfile | null;
@@ -77,9 +78,11 @@ interface ParentPanelProps {
       ageYears?: number;
       ageBand?: string;
       gradeLevel?: number | null;
+      avatarTone?: LearnerProfile['avatarTone'];
       applyAgeDefaults?: boolean;
     }
   ) => Promise<void>;
+  onDeleteLearner: (learnerId: string) => Promise<void>;
   onUpdatePreferences: (patch: Partial<LearnerPreferences>) => Promise<void>;
   onFamilyDataChanged: () => Promise<void>;
   onOpenWordReview?: () => void;
@@ -91,6 +94,18 @@ const AVATAR_STYLES: Record<LearnerProfile['avatarTone'], string> = {
   emerald: 'bg-emerald-100 text-emerald-800',
   rose: 'bg-rose-100 text-rose-800',
 };
+
+const AVATAR_TONE_META: Array<{
+  tone: LearnerProfile['avatarTone'];
+  swatchClass: string;
+  labelVi: string;
+  labelEn: string;
+}> = [
+  { tone: 'sky', swatchClass: 'bg-sky-500', labelVi: 'Xanh trời', labelEn: 'Sky' },
+  { tone: 'amber', swatchClass: 'bg-amber-500', labelVi: 'Vàng nắng', labelEn: 'Amber' },
+  { tone: 'emerald', swatchClass: 'bg-emerald-500', labelVi: 'Xanh lá', labelEn: 'Emerald' },
+  { tone: 'rose', swatchClass: 'bg-rose-500', labelVi: 'Hồng dâu', labelEn: 'Rose' },
+];
 
 export function ParentPanel({
   authUser,
@@ -110,6 +125,7 @@ export function ParentPanel({
   onSelectLearner,
   onCreateLearner,
   onUpdateLearnerProfile,
+  onDeleteLearner,
   onUpdatePreferences,
   onFamilyDataChanged,
   onOpenWordReview,
@@ -125,6 +141,9 @@ export function ParentPanel({
   const [savedNotice, setSavedNotice] = useState(false);
 
   // Active learner K-12 profile edit controls
+  const [editNickname, setEditNickname] = useState(activeLearner.nickname);
+  const [editAvatarTone, setEditAvatarTone] =
+    useState<LearnerProfile['avatarTone']>(activeLearner.avatarTone);
   const [editAgeYears, setEditAgeYears] = useState(activeLearner.ageYears);
   const [editGradeLevel, setEditGradeLevel] = useState<number>(
     activeLearner.gradeLevel ?? (activeLearner.ageYears <= 5 ? 0 : Math.min(12, Math.max(1, activeLearner.ageYears - 5)))
@@ -132,6 +151,11 @@ export function ParentPanel({
   const [editAgeBand, setEditAgeBand] = useState(activeLearner.ageBand);
   const [applyAgeDefaults, setApplyAgeDefaults] = useState(true);
   const [profileSaved, setProfileSaved] = useState(false);
+
+  // Delete child confirmation state
+  const [learnerToDelete, setLearnerToDelete] = useState<LearnerProfile | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Parental Gate toggle (synced with localStorage & Firestore parent account)
   const [gateEnabled, setGateEnabled] = useState(false);
@@ -144,6 +168,8 @@ export function ParentPanel({
   }, []);
 
   useEffect(() => {
+    setEditNickname(activeLearner.nickname);
+    setEditAvatarTone(activeLearner.avatarTone);
     setEditAgeYears(activeLearner.ageYears);
     setEditGradeLevel(
       activeLearner.gradeLevel ??
@@ -154,6 +180,8 @@ export function ParentPanel({
     setEditAgeBand(activeLearner.ageBand);
   }, [
     activeLearner.id,
+    activeLearner.nickname,
+    activeLearner.avatarTone,
     activeLearner.ageYears,
     activeLearner.gradeLevel,
     activeLearner.ageBand,
@@ -411,9 +439,13 @@ export function ParentPanel({
 
   const handleSaveActiveAgeProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedName = editNickname.trim();
+    if (!cleanedName) return;
     setSaving(true);
     try {
       await onUpdateLearnerProfile(activeLearner.id, {
+        nickname: cleanedName,
+        avatarTone: editAvatarTone,
         ageYears: editAgeYears,
         gradeLevel: editGradeLevel,
         ageBand: editAgeBand,
@@ -423,6 +455,26 @@ export function ParentPanel({
       setTimeout(() => setProfileSaved(false), 2000);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteLearner = async () => {
+    if (!learnerToDelete) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await onDeleteLearner(learnerToDelete.id);
+      setLearnerToDelete(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : isVi
+            ? 'Không thể xóa hồ sơ bé lúc này.'
+            : 'Unable to delete this child profile.'
+      );
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -467,66 +519,142 @@ export function ParentPanel({
               </button>
             </div>
 
+            {deleteError && (
+              <div className="rounded-xl border notice notice-danger px-3.5 py-2.5 text-xs font-medium">
+                {deleteError}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {learners.map((profile) => {
                 const isActive = profile.id === activeLearner.id;
                 return (
-                  <button
+                  <div
                     key={profile.id}
-                    type="button"
-                    onClick={() => onSelectLearner(profile.id)}
-                    className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                    className={`flex items-center gap-2 p-2.5 rounded-xl border transition-colors ${
                       isActive
                         ? 'border-accent bg-accent-soft'
                         : 'border-hairline glass hover:border-hairline-strong'
                     }`}
                   >
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${AVATAR_STYLES[profile.avatarTone]}`}
+                    <button
+                      type="button"
+                      onClick={() => onSelectLearner(profile.id)}
+                      className="flex items-center gap-3 p-1 min-w-0 flex-1 text-left cursor-pointer"
                     >
-                      <User className="w-5 h-5" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-strong truncate">
-                        {profile.nickname}
-                      </p>
-                      <p className="text-xs text-subtle tabular-nums">
-                        {profile.ageYears} {isVi ? 'tuổi' : 'y'} ·{' '}
-                        {getGradeLabel(profile.gradeLevel)} ·{' '}
-                        {profile.preferences.learningLocale.toUpperCase()} /{' '}
-                        {profile.preferences.explanationLocale.toUpperCase()}
-                      </p>
-                    </div>
-                    {isActive && (
-                      <Check
-                        className="w-4 h-4 text-accent shrink-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${AVATAR_STYLES[profile.avatarTone]}`}
+                      >
+                        <User className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-strong truncate">
+                          {profile.nickname}
+                        </p>
+                        <p className="text-xs text-subtle tabular-nums truncate">
+                          {profile.ageYears} {isVi ? 'tuổi' : 'y'} ·{' '}
+                          {getGradeLabel(profile.gradeLevel)} ·{' '}
+                          {profile.preferences.learningLocale.toUpperCase()} /{' '}
+                          {profile.preferences.explanationLocale.toUpperCase()}
+                        </p>
+                      </div>
+                      {isActive && (
+                        <Check
+                          className="w-4 h-4 text-accent shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setLearnerToDelete(profile);
+                      }}
+                      aria-label={
+                        isVi
+                          ? `Xóa hồ sơ ${profile.nickname}`
+                          : `Delete ${profile.nickname}'s profile`
+                      }
+                      title={isVi ? 'Xóa hồ sơ bé' : 'Delete profile'}
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-subtle hover:text-danger hover:bg-danger-soft transition-colors shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
 
-            {/* Active Learner K-12 Age & Grade Configuration */}
+            {/* Active Learner Profile, Color & K-12 Age/Grade Configuration */}
             <form
               onSubmit={handleSaveActiveAgeProfile}
-              className="rounded-xl border border-hairline surface-muted p-4 space-y-3"
+              className="rounded-xl border border-hairline surface-muted p-4 space-y-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-strong">
                   <GraduationCap className="w-4 h-4 text-accent" aria-hidden="true" />
                   <span>
                     {isVi
-                      ? `Độ tuổi & cấp học của ${activeLearner.nickname} (Mầm non – Lớp 12)`
-                      : `${activeLearner.nickname}'s Age & Grade (Pre-K – Grade 12)`}
+                      ? `Chỉnh sửa hồ sơ ${activeLearner.nickname} (Tên, màu sắc & cấp học)`
+                      : `Edit ${activeLearner.nickname}'s Profile (Name, Color & Grade)`}
                   </span>
                 </div>
                 {profileSaved && (
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  <span className="text-xs font-semibold text-success">
                     {messages.parent.savedNotice}
                   </span>
                 )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-muted">
+                    {messages.parent.nicknameLabel}
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={32}
+                    value={editNickname}
+                    onChange={(e) => setEditNickname(e.target.value)}
+                    placeholder={isVi ? 'Tên của bé' : 'Child nickname'}
+                    className="w-full field field-sm"
+                  />
+                </label>
+
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-muted block">
+                    {isVi ? 'Màu sắc đại diện của bé' : 'Profile color'}
+                  </span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {AVATAR_TONE_META.map((item) => {
+                      const selected = editAvatarTone === item.tone;
+                      return (
+                        <button
+                          key={item.tone}
+                          type="button"
+                          onClick={() => setEditAvatarTone(item.tone)}
+                          aria-pressed={selected}
+                          title={isVi ? item.labelVi : item.labelEn}
+                          className={`flex items-center justify-center gap-1.5 h-9 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                            selected
+                              ? 'border-accent bg-accent-soft text-strong'
+                              : 'border-hairline glass text-muted hover:text-strong'
+                          }`}
+                        >
+                          <span
+                            className={`w-3.5 h-3.5 rounded-full shrink-0 ${item.swatchClass}`}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate hidden sm:inline">
+                            {isVi ? item.labelVi.split(' ')[0] : item.labelEn}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -604,13 +732,35 @@ export function ParentPanel({
                 </label>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || !editNickname.trim()}
                   className="px-3.5 py-2 rounded-xl bg-invert text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {isVi ? 'Cập nhật hồ sơ' : 'Save profile'}
                 </button>
               </div>
             </form>
+
+            <ConfirmDialog
+              open={Boolean(learnerToDelete)}
+              onCancel={() => {
+                if (!deleteBusy) setLearnerToDelete(null);
+              }}
+              onConfirm={handleConfirmDeleteLearner}
+              busy={deleteBusy}
+              tone="danger"
+              title={
+                isVi
+                  ? `Xóa hồ sơ của ${learnerToDelete?.nickname ?? 'bé'}?`
+                  : `Delete ${learnerToDelete?.nickname ?? 'child'}'s profile?`
+              }
+              description={
+                isVi
+                  ? `Hồ sơ "${learnerToDelete?.nickname ?? ''}" cùng tiến độ học, vị trí đọc truyện và bộ nhãn dán của bé sẽ bị xóa vĩnh viễn và không thể khôi phục.${learners.length <= 1 ? ' Đây là hồ sơ cuối cùng, sau khi xóa bạn có thể tạo lại hồ sơ mới.' : ''}`
+                  : `The profile "${learnerToDelete?.nickname ?? ''}" along with learning progress, story bookmarks, and stickers will be permanently removed.${learners.length <= 1 ? ' This is the last profile; you can create a new one afterward.' : ''}`
+              }
+              confirmLabel={isVi ? 'Xác nhận xóa bé' : 'Confirm delete'}
+              cancelLabel={isVi ? 'Giữ lại' : 'Cancel'}
+            />
 
             {showCreateForm && (
               <form

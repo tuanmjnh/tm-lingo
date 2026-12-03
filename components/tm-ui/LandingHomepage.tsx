@@ -199,7 +199,7 @@ export function LandingHomepage({
 
       {/* 3. Core Capabilities — Editorial Split + Showcase Visual */}
       <section id="method" className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start scroll-mt-24">
-        <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-24">
+        <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-6">
           <div className="space-y-2">
             <p className="text-xs font-semibold text-accent">
               {isVi ? 'Phương pháp & Trải nghiệm' : 'Method & Experience'}

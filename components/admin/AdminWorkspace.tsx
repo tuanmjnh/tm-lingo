@@ -378,7 +378,7 @@ export function AdminWorkspace({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
       {/* Desktop Sticky Sidebar (248px) & Mobile Horizontal Strip */}
-      <aside className="lg:sticky lg:top-20 rounded-2xl border border-hairline glass-strong p-3.5 space-y-3.5">
+      <aside className="lg:sticky lg:top-4 rounded-2xl border border-hairline glass-strong p-3.5 space-y-3.5">
         <div className="pb-3 border-b border-hairline">
           <button
             type="button"
@@ -395,11 +395,11 @@ export function AdminWorkspace({
           </button>
         </div>
 
-        {/* Mobile horizontal tabs */}
+        {/* Mobile & tablet horizontal tabs */}
         <nav
           role="tablist"
           aria-label={isVi ? 'Phân hệ quản trị' : 'Administration modules'}
-          className="flex lg:hidden gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          className="flex lg:hidden gap-1.5 overflow-x-auto no-scrollbar scroll-smooth -mx-1 px-1 pb-0.5"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -411,7 +411,7 @@ export function AdminWorkspace({
                 role="tab"
                 aria-selected={active}
                 onClick={() => navigateSection(tab.key)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
                     ? 'surface-selected text-strong'
                     : 'text-muted border border-transparent hover:bg-surface hover:text-strong'

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  <circle cx="52" cy="48" r="24" fill="#ffffff" opacity="0.35"/>
+  <circle cx="352" cy="54" r="18" fill="#ffffff" opacity="0.3"/>
+  
+    <g transform="translate(106 72)">
+      <ellipse cx="44" cy="112" rx="30" ry="52" fill="#FBD5B0" stroke="#D99B66" stroke-width="3.5" transform="rotate(-8 44 112)"/>
+      <circle cx="24" cy="52" r="12" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <circle cx="43" cy="48" r="9.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <circle cx="59" cy="54" r="8.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <circle cx="71" cy="64" r="7.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+    </g>
+    <g transform="translate(212 72)">
+      <ellipse cx="44" cy="112" rx="30" ry="52" fill="#FBD5B0" stroke="#D99B66" stroke-width="3.5" transform="rotate(8 44 112)"/>
+      <circle cx="64" cy="52" r="12" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <circle cx="45" cy="48" r="9.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <circle cx="29" cy="54" r="8.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <circle cx="17" cy="64" r="7.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+    </g>
+  
+</svg>

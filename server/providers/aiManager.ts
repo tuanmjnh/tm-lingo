@@ -2,7 +2,6 @@ import { GoogleGenAI, Type } from '@google/genai';
 import {
   createAIClient,
   createMongoAIConfigStore,
-  openSecret,
   providerDisplayName,
   providerInfo,
   sealSecret,
@@ -25,7 +24,11 @@ import {
   getAgeGroupById,
 } from '../data/ageGroupRepository';
 import { getMongoDb } from '../db/mongo';
-import { listProviderDefinitions } from './providerCatalog';
+import { openStoredSecret, sealStoredSecret } from '../security/secretBox';
+import {
+  getProviderDefinition,
+  listProviderDefinitions,
+} from './providerCatalog';
 
 const OWNER_ID = 'tm-lingo-system';
 
@@ -223,6 +226,7 @@ export async function upsertAIConnection(input: {
   const store = await getStore();
   const existingList = await store.listConnections();
   const info = providerInfo(input.providerKey);
+  const catalogDef = await getProviderDefinition('ai', input.providerKey);
   const connectionId =
     input.connectionId?.trim() ||
     `${input.providerKey}-${Date.now().toString(36)}`;
@@ -240,6 +244,7 @@ export async function upsertAIConnection(input: {
     input.baseUrl?.trim() ||
     existing?.baseUrl ||
     info?.defaultBaseUrl ||
+    catalogDef?.defaultValues?.baseUrl ||
     '';
 
   const defaultModels: StoredAIModel[] =
@@ -399,7 +404,25 @@ export async function updateAIConnectionModels(
 
 async function openConnectionKey(record: StoredAIConnection): Promise<string> {
   if (!record.apiKeyCipher) return '';
-  return openSecret(getMasterEncryptionKey(), record.apiKeyCipher);
+  const { plain, usedFallbackKey } = await openStoredSecret(record.apiKeyCipher);
+  if (usedFallbackKey && plain) {
+    try {
+      const freshCipher = await sealStoredSecret(plain);
+      const store = await getStore();
+      await store.upsertConnection({
+        connectionId: record.connectionId,
+        providerKey: record.providerKey,
+        baseUrl: record.baseUrl,
+        apiKeyCipher: freshCipher,
+        apiKeyEnv: record.apiKeyEnv,
+        enabled: record.enabled,
+        models: record.models,
+      });
+    } catch {
+      // Non-fatal: decryption succeeded; next write will re-seal
+    }
+  }
+  return plain;
 }
 
 function isGoogleProvider(providerKey: string): boolean {
@@ -504,13 +527,11 @@ async function runAIConnectionTest(
   let apiKey = '';
   try {
     apiKey = await openConnectionKey(record);
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       message:
-        err instanceof Error
-          ? `Cannot decrypt stored key (check AI_CONFIG_SECRET): ${err.message}`
-          : 'Cannot decrypt stored key.',
+        'Không thể giải mã API key đã lưu (được mã hóa bằng AI_CONFIG_SECRET cũ). Hãy bấm "Đổi khóa" để nhập lại API key cho kết nối này.',
       discoveredModels: [],
     };
   }
@@ -592,15 +613,27 @@ async function runAIConnectionTest(
 
   // Standard OpenAI-compatible or Anthropic provider check via @tuanmjnh/tm-ai-client
   try {
+    const knownInfo = providerInfo(record.providerKey);
+    const catalogDef = knownInfo
+      ? null
+      : await getProviderDefinition('ai', record.providerKey);
+    const allowKeyless = Boolean(
+      knownInfo?.keyless ||
+        catalogDef?.fields.find((f) => f.key === 'apiKey')?.required === false
+    );
     const client = createAIClient({
       endpoint: {
-        provider: record.providerKey,
-        baseUrl: record.baseUrl,
+        provider: knownInfo ? record.providerKey : 'custom_openai',
+        baseUrl:
+          record.baseUrl ||
+          knownInfo?.defaultBaseUrl ||
+          catalogDef?.defaultValues?.baseUrl ||
+          '',
         apiKey: apiKey || undefined,
         mode: 'app',
       },
       timeoutMs: 12000,
-      allowKeyless: Boolean(providerInfo(record.providerKey)?.keyless),
+      allowKeyless,
     });
 
     const listRes = await client.listModels();
@@ -780,16 +813,28 @@ async function runTextJsonCompletion(input: {
       };
     }
 
+    const knownInfo = providerInfo(chosen.providerKey);
+    const catalogDef = knownInfo
+      ? null
+      : await getProviderDefinition('ai', chosen.providerKey);
+    const allowKeyless = Boolean(
+      knownInfo?.keyless ||
+        catalogDef?.fields.find((f) => f.key === 'apiKey')?.required === false
+    );
     const client = createAIClient({
       endpoint: {
-        provider: chosen.providerKey,
-        baseUrl: chosen.baseUrl,
+        provider: knownInfo ? chosen.providerKey : 'custom_openai',
+        baseUrl:
+          chosen.baseUrl ||
+          knownInfo?.defaultBaseUrl ||
+          catalogDef?.defaultValues?.baseUrl ||
+          '',
         apiKey: apiKey || undefined,
         mode: 'app',
         model: chosenModel,
       },
       timeoutMs: 30000,
-      allowKeyless: Boolean(providerInfo(chosen.providerKey)?.keyless),
+      allowKeyless,
     });
 
     const result = await client.chat({

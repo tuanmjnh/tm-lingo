@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { jsonError } from '@/server/auth/guards';
+import { consumeRateLimit, getRequestIp } from '@/server/security/rateLimit';
 import { importStoryFromSource } from '@/server/services/storySourceService';
 
 const importSchema = z.object({
@@ -9,6 +10,27 @@ const importSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const ip = getRequestIp(request);
+  const rl = consumeRateLimit(`story-import:${ip}`, {
+    limit: 15,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: 'Bạn tải truyện quá nhanh. Vui lòng đợi một chút rồi thử lại nhé.',
+        retryAfterSeconds: rl.retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'Retry-After': String(rl.retryAfterSeconds),
+        },
+      }
+    );
+  }
+
   const body = await request.json().catch(() => ({}));
   const parsed = importSchema.safeParse(body);
   if (!parsed.success) {
@@ -20,7 +42,10 @@ export async function POST(request: NextRequest) {
       sourceId: parsed.data.sourceId,
       externalId: parsed.data.externalId,
     });
-    return NextResponse.json(result, { status: result.alreadyExisted ? 200 : 201 });
+    return NextResponse.json(result, {
+      status: result.alreadyExisted ? 200 : 201,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Không thể tải truyện lúc này.';

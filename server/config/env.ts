@@ -304,20 +304,20 @@ export const env: ServerEnv = {
   },
 };
 
-/**
- * Returns a valid 32-byte Uint8Array AES-256-GCM key for encrypting AI & Storage credentials.
- * Derived from AUTH_JWT_SECRET, AI_CONFIG_SECRET, or SESSION_SECRET.
- */
-export function getMasterEncryptionKey(): Uint8Array {
-  const seed =
-    env.AUTH_JWT_SECRET.trim() ||
-    env.AI_CONFIG_SECRET.trim() ||
-    env.SESSION_SECRET.trim() ||
-    EPHEMERAL_SESSION_FALLBACK;
-
-  if (env.AI_CONFIG_SECRET.trim()) {
+function decodeRaw32ByteKey(raw: string): Uint8Array | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+    return new Uint8Array(Buffer.from(trimmed, 'hex'));
+  }
+  if (
+    /^[A-Za-z0-9+/_-]+={0,2}$/.test(trimmed) &&
+    trimmed.length >= 43 &&
+    trimmed.length <= 44
+  ) {
     try {
-      const decoded = Buffer.from(env.AI_CONFIG_SECRET.trim(), 'base64');
+      const normalized = trimmed.replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = Buffer.from(normalized, 'base64');
       if (decoded.byteLength === 32) {
         return new Uint8Array(decoded);
       }
@@ -325,10 +325,87 @@ export function getMasterEncryptionKey(): Uint8Array {
       // fall through
     }
   }
+  return null;
+}
 
-  return new Uint8Array(
-    crypto.createHash('sha256').update(`tm-lingo-config:${seed}`).digest()
-  );
+function sha256Bytes(value: string): Uint8Array {
+  return new Uint8Array(crypto.createHash('sha256').update(value).digest());
+}
+
+/**
+ * Returns a valid 32-byte Uint8Array AES-256-GCM key for encrypting AI & Storage credentials.
+ * Prioritizes AI_CONFIG_SECRET (supporting 64-char hex, 32-byte base64, or passphrase),
+ * then falls back to AUTH_JWT_SECRET, SESSION_SECRET, or an ephemeral fallback.
+ */
+export function getMasterEncryptionKey(): Uint8Array {
+  const aiSecret = env.AI_CONFIG_SECRET.trim();
+  if (aiSecret) {
+    const rawKey = decodeRaw32ByteKey(aiSecret);
+    if (rawKey) return rawKey;
+    return sha256Bytes(`tm-lingo-config:${aiSecret}`);
+  }
+
+  const seed =
+    env.AUTH_JWT_SECRET.trim() ||
+    env.SESSION_SECRET.trim() ||
+    EPHEMERAL_SESSION_FALLBACK;
+
+  return sha256Bytes(`tm-lingo-config:${seed}`);
+}
+
+/**
+ * Returns deduplicated 32-byte candidate decryption keys in priority order so
+ * credentials encrypted under earlier secret precedence or format conventions
+ * still decrypt cleanly and can be re-encrypted under the primary key.
+ */
+export function getCandidateMasterEncryptionKeys(): Uint8Array[] {
+  const candidates: Uint8Array[] = [];
+  const seen = new Set<string>();
+  const push = (key: Uint8Array | null) => {
+    if (!key || key.byteLength !== 32) return;
+    const fingerprint = Buffer.from(key).toString('hex');
+    if (seen.has(fingerprint)) return;
+    seen.add(fingerprint);
+    candidates.push(key);
+  };
+
+  push(getMasterEncryptionKey());
+
+  const aiSecret = env.AI_CONFIG_SECRET.trim();
+  if (aiSecret) {
+    push(decodeRaw32ByteKey(aiSecret));
+    const utf8 = Buffer.from(aiSecret, 'utf8');
+    if (utf8.byteLength === 32) {
+      push(new Uint8Array(utf8));
+    }
+    push(sha256Bytes(`tm-lingo-config:${aiSecret}`));
+    push(sha256Bytes(aiSecret));
+  }
+
+  const jwtSecret = env.AUTH_JWT_SECRET.trim();
+  if (jwtSecret) {
+    push(decodeRaw32ByteKey(jwtSecret));
+    push(sha256Bytes(`tm-lingo-config:${jwtSecret}`));
+    push(sha256Bytes(jwtSecret));
+  }
+
+  const sessionSecret = env.SESSION_SECRET.trim();
+  if (sessionSecret) {
+    push(decodeRaw32ByteKey(sessionSecret));
+    push(sha256Bytes(`tm-lingo-config:${sessionSecret}`));
+    push(sha256Bytes(sessionSecret));
+  }
+
+  const hubSecret = env.HUB_APP_SECRET.trim();
+  if (hubSecret) {
+    push(decodeRaw32ByteKey(hubSecret));
+    push(sha256Bytes(`tm-lingo-config:${hubSecret}`));
+    push(sha256Bytes(hubSecret));
+  }
+
+  push(sha256Bytes(`tm-lingo-config:${EPHEMERAL_SESSION_FALLBACK}`));
+
+  return candidates;
 }
 
 export function isTmHubConfigured(): boolean {

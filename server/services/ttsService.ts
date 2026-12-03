@@ -579,7 +579,7 @@ export async function synthesizeSpeech(
         createdAt: Date.now(),
       };
     } catch (err) {
-      console.warn('[TTS] Gemini synthesis failed, falling back:', err);
+      console.warn('[TTS] Azure synthesis failed, falling back:', err);
       return null;
     }
   };

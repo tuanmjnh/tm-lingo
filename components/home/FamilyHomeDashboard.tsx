@@ -623,9 +623,9 @@ export function FamilyHomeDashboard({
       {/* Top 4-Column Family KPI Strip — Clean Single Surface, Hairline Dividers, Tabular Numerals */}
       <section
         aria-label={isVi ? 'Chỉ số học tập tổng hợp' : 'Family learning metrics'}
-        className="surface-card rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-hairline/80 dark:divide-hairline"
+        className="surface-card rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
       >
-        <div className="p-5 space-y-1.5">
+        <div className="p-5 space-y-1.5 border-b border-hairline sm:border-r lg:border-b-0">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Bài học & truyện đã hoàn thành' : 'Completed lessons & stories'}
           </p>
@@ -639,7 +639,7 @@ export function FamilyHomeDashboard({
           </p>
         </div>
 
-        <div className="p-5 space-y-1.5">
+        <div className="p-5 space-y-1.5 border-b border-hairline lg:border-b-0 lg:border-r">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Chuỗi ngày học liên tiếp' : 'Active learning streak'}
           </p>
@@ -655,7 +655,7 @@ export function FamilyHomeDashboard({
           </p>
         </div>
 
-        <div className="p-5 space-y-1.5">
+        <div className="p-5 space-y-1.5 border-b border-hairline sm:border-b-0 sm:border-r">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Danh hiệu & Huy hiệu gia đình' : 'Titles & earned badges'}
           </p>
@@ -684,8 +684,8 @@ export function FamilyHomeDashboard({
                 {messages.parent.minutesUnit}
               </span>
             </span>
-            <span className="text-subtle ">|</span>
-            <span className="text-lg font-semibold text-indigo-600 dark:text-indigo-400">
+            <span className="text-subtle">|</span>
+            <span className="text-lg font-semibold text-accent">
               {activeSnapshot?.storyUsed ?? 0}/{activeSnapshot?.storyLimit ?? 15}
               <span className="text-xs font-medium text-subtle ml-0.5">
                 {messages.parent.minutesUnit}
@@ -1614,7 +1614,7 @@ export function FamilyHomeDashboard({
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-hairline/80">
+                      <tbody className="divide-y divide-hairline">
                         {activeSnapshot.records.slice(0, 8).map((rec, idx) => {
                           const pct = Math.min(
                             100,

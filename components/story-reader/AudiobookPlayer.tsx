@@ -38,6 +38,7 @@ import { playPageTurn } from '@/lib/audio/soundEffects';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { VoiceAccentControls } from '@/components/tm-ui/VoiceAccentControls';
 import type { OfflineCacheRecord } from '@/lib/swPrecache';
+import { acquireOverlayScrollLock } from '@/lib/overlayScrollLock';
 import { Select } from '@/components/tm-ui/Select';
 
 interface AudiobookPlayerProps {
@@ -223,14 +224,13 @@ export function AudiobookPlayer({
   // Close mobile sheet on Escape & lock background scroll while open
   useEffect(() => {
     if (mobileSheet === 'none') return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = acquireOverlayScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileSheet('none');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [mobileSheet]);
@@ -627,7 +627,7 @@ export function AudiobookPlayer({
               }
             }}
             aria-label={isVi ? 'Tua thời gian sách nói' : 'Seek audiobook playback'}
-            className="w-full accent-sky-600 cursor-pointer h-2"
+            className="w-full accent-[var(--accent-600)] cursor-pointer h-2"
           />
         </div>
       )}
@@ -686,14 +686,14 @@ export function AudiobookPlayer({
               key={mins}
               type="button"
               onClick={() => setSleepMinutes(mins)}
-              className={`min-h-[36px] py-1.5 px-1 rounded-xl text-xs font-semibold tabular-nums cursor-pointer transition-colors ${
+              className={`min-h-[40px] py-1.5 px-1 rounded-xl text-xs font-semibold tabular-nums cursor-pointer transition-colors ${
                 sleepMinutes === mins
                   ? bedtimeMode
                     ? 'bg-amber-600 text-white'
-                    : 'bg-invert '
+                    : 'bg-invert'
                   : bedtimeMode
                     ? 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-                    : 'surface-muted-strong text-muted $1'
+                    : 'surface-muted-strong text-muted hover:text-strong'
               }`}
             >
               {mins === 0 ? (isVi ? 'Tắt' : 'Off') : `${mins}${isVi ? 'p' : 'm'}`}
@@ -712,7 +712,7 @@ export function AudiobookPlayer({
           type="checkbox"
           checked={autoNextChapter}
           onChange={(e) => setAutoNextChapter(e.target.checked)}
-          className="w-4 h-4 accent-sky-600 shrink-0"
+          className="w-4 h-4 accent-[var(--accent-600)] shrink-0"
         />
       </label>
 
@@ -1112,7 +1112,7 @@ export function AudiobookPlayer({
       </section>
 
       {/* Desktop Sticky Right Control Deck: Full Play Console + Voice/Sleep & Chapters Tabs (Zero Scroll Control!) */}
-      <aside className="hidden lg:flex lg:flex-col lg:col-span-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] space-y-4">
+      <aside className="hidden lg:flex lg:flex-col lg:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] space-y-4">
         {/* Top Deck: Audiobook Transport Console */}
         <section className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 shrink-0 ${cardSurface}`}>
           <div className="min-w-0">
@@ -1308,14 +1308,14 @@ export function AudiobookPlayer({
                     key={rate}
                     type="button"
                     onClick={() => setPlaybackRate(rate)}
-                    className={`py-1.5 rounded-lg text-xs font-bold tabular-nums cursor-pointer transition-colors ${
+                    className={`min-h-[36px] py-1.5 rounded-lg text-xs font-bold tabular-nums cursor-pointer transition-colors ${
                       active
                         ? bedtimeMode
                           ? 'bg-amber-600 text-white'
-                          : 'bg-invert '
+                          : 'bg-invert'
                         : bedtimeMode
                           ? 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-                          : 'surface-muted-strong text-muted $1'
+                          : 'surface-muted-strong text-muted hover:text-strong'
                     }`}
                   >
                     {rate}x
@@ -1387,7 +1387,7 @@ export function AudiobookPlayer({
         <div
           role="region"
           aria-label={isVi ? 'Thanh điều khiển sách nói' : 'Audiobook player bar'}
-          className={`lg:hidden fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-0 z-20 border-t shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur-md md:pb-[env(safe-area-inset-bottom)] ${
+          className={`lg:hidden fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 border-t shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur-md ${
             bedtimeMode
               ? 'border-stone-700/90 bg-[#26221F]/96 text-[#F5EFE6]'
               : 'border-hairline surface-base text-strong'

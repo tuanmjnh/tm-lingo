@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="100%" stop-color="#e0f2fe"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  
+    <circle cx="200" cy="70" r="34" fill="#f59e0b"/>
+    <g stroke="#fbbf24" stroke-width="5" stroke-linecap="round">
+      <line x1="200" y1="22" x2="200" y2="10"/><line x1="152" y1="70" x2="140" y2="70"/><line x1="248" y1="70" x2="260" y2="70"/>
+      <line x1="166" y1="36" x2="156" y2="26"/><line x1="234" y1="36" x2="244" y2="26"/>
+    </g>
+    <rect x="44" y="218" width="312" height="54" rx="18" fill="#0ea5e9" stroke="#0369a1" stroke-width="5"/>
+    <path d="M68 242C96 232 124 252 152 242C180 232 208 252 236 242C264 232 292 252 320 242" stroke="#bae6fd" stroke-width="5" stroke-linecap="round"/>
+    <g stroke="#0284c7" stroke-width="6" stroke-linecap="round">
+      <path d="M126 204C116 184 136 164 126 144"/><polygon points="126,130 116,148 136,148" fill="#0284c7"/>
+      <path d="M200 204C190 184 210 164 200 144"/><polygon points="200,130 190,148 210,148" fill="#0284c7"/>
+      <path d="M274 204C264 184 284 164 274 144"/><polygon points="274,130 264,148 284,148" fill="#0284c7"/>
+    </g>
+  
+</svg>

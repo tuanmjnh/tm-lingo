@@ -6,6 +6,7 @@ import type { VoiceProfile } from '@/packages/contracts/types';
 import { speakText, stopSpeaking } from '@/lib/audio/speechPlayer';
 import {
   downloadPiperVoice,
+  isPiperOfflineSupported,
   isPiperVoiceStored,
   removePiperVoice,
   resolvePiperVoiceId,
@@ -52,12 +53,25 @@ export function VoiceAccentControls({
     'idle'
   );
   const piperVoiceId = resolvePiperVoiceId(locale, selectedAccent, selectedVoiceId);
+  const [piperSupported, setPiperSupported] = useState<boolean | null>(null);
   const [piperDownloaded, setPiperDownloaded] = useState(false);
   const [piperDownloading, setPiperDownloading] = useState(false);
   const [piperProgress, setPiperProgress] = useState(0);
+  const [piperError, setPiperError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    void isPiperOfflineSupported().then((ok) => {
+      if (active) setPiperSupported(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setPiperError(null);
     if (!piperVoiceId) {
       setPiperDownloaded(false);
       return;
@@ -74,11 +88,18 @@ export function VoiceAccentControls({
     if (!piperVoiceId || piperDownloading) return;
     setPiperDownloading(true);
     setPiperProgress(0);
+    setPiperError(null);
     try {
       await downloadPiperVoice(piperVoiceId, (pct) => setPiperProgress(pct));
       setPiperDownloaded(true);
-    } catch {
-      // ignore download error
+    } catch (err) {
+      setPiperError(
+        err instanceof Error
+          ? err.message
+          : isVi
+            ? 'Không thể tải gói giọng offline. Vui lòng thử lại.'
+            : 'Unable to download offline voice pack. Please try again.'
+      );
     } finally {
       setPiperDownloading(false);
     }
@@ -86,6 +107,7 @@ export function VoiceAccentControls({
 
   const handleRemoveOfflineVoice = async () => {
     if (!piperVoiceId || piperDownloading) return;
+    setPiperError(null);
     await removePiperVoice(piperVoiceId);
     setPiperDownloaded(false);
   };
@@ -255,68 +277,78 @@ export function VoiceAccentControls({
 
       {/* Offline Neural Voice Pack (Piper WASM) */}
       {piperVoiceId && (
-        <div
-          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
-            bedtimeMode
-              ? 'border-stone-800 bg-stone-900/70 text-stone-300'
-              : 'border-hairline surface-muted text-muted'
-          }`}
-        >
-          <div className="min-w-0 flex items-center gap-2">
-            {piperDownloaded ? (
-              <CheckCircle2
-                className="w-3.5 h-3.5 text-emerald-500 shrink-0"
-                aria-hidden="true"
-              />
-            ) : (
-              <Download
-                className="w-3.5 h-3.5 text-accent shrink-0"
-                aria-hidden="true"
-              />
-            )}
-            <span className="truncate font-medium">
-              {piperDownloaded
-                ? isVi
-                  ? 'Giọng Offline (Piper WASM) đã sẵn sàng'
-                  : 'Offline Voice (Piper WASM) ready'
-                : piperDownloading
-                  ? isVi
-                    ? `Đang tải giọng Offline... ${piperProgress}%`
-                    : `Downloading offline voice... ${piperProgress}%`
-                  : isVi
-                    ? 'Tải giọng Offline (Piper WASM)'
-                    : 'Download Offline Voice (Piper)'}
-            </span>
-          </div>
-          {piperDownloaded ? (
-            <button
-              type="button"
-              onClick={() => void handleRemoveOfflineVoice()}
-              title={isVi ? 'Xóa gói giọng offline' : 'Remove offline voice'}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-muted hover:text-rose-500 transition-colors cursor-pointer shrink-0"
-            >
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={piperDownloading}
-              onClick={() => void handleDownloadOfflineVoice()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-hairline bg-white/80 dark:bg-slate-800/80 text-[11px] font-semibold text-accent hover:border-accent disabled:opacity-60 transition-colors cursor-pointer shrink-0"
-            >
-              {piperDownloading ? (
-                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+        <div className="space-y-1.5">
+          <div
+            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+              bedtimeMode
+                ? 'border-stone-800 bg-stone-900/70 text-stone-300'
+                : 'border-hairline surface-muted text-muted'
+            }`}
+          >
+            <div className="min-w-0 flex items-center gap-2">
+              {piperDownloaded ? (
+                <CheckCircle2
+                  className="w-3.5 h-3.5 text-success shrink-0"
+                  aria-hidden="true"
+                />
               ) : (
-                <Download className="w-3 h-3" aria-hidden="true" />
+                <Download
+                  className="w-3.5 h-3.5 text-accent shrink-0"
+                  aria-hidden="true"
+                />
               )}
-              <span>
-                {piperDownloading
-                  ? `${piperProgress}%`
-                  : isVi
-                    ? 'Tải về'
-                    : 'Download'}
+              <span className="truncate font-medium">
+                {piperSupported === false
+                  ? isVi
+                    ? 'Trình duyệt này chưa hỗ trợ lưu Piper WASM offline'
+                    : 'Offline Piper WASM storage is unsupported on this browser'
+                  : piperDownloaded
+                    ? isVi
+                      ? 'Giọng Offline (Piper WASM) đã sẵn sàng'
+                      : 'Offline Voice (Piper WASM) ready'
+                    : piperDownloading
+                      ? isVi
+                        ? `Đang tải giọng Offline... ${piperProgress}%`
+                        : `Downloading offline voice... ${piperProgress}%`
+                      : isVi
+                        ? 'Tải giọng Offline (Piper WASM)'
+                        : 'Download Offline Voice (Piper)'}
               </span>
-            </button>
+            </div>
+            {piperSupported !== false &&
+              (piperDownloaded ? (
+                <button
+                  type="button"
+                  onClick={() => void handleRemoveOfflineVoice()}
+                  title={isVi ? 'Xóa gói giọng offline' : 'Remove offline voice'}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-muted hover:text-danger transition-colors cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={piperDownloading}
+                  onClick={() => void handleDownloadOfflineVoice()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-hairline surface-base text-[11px] font-semibold text-accent hover:border-accent disabled:opacity-60 transition-colors cursor-pointer shrink-0"
+                >
+                  {piperDownloading ? (
+                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span>
+                    {piperDownloading
+                      ? `${piperProgress}%`
+                      : isVi
+                        ? 'Tải về'
+                        : 'Download'}
+                  </span>
+                </button>
+              ))}
+          </div>
+          {piperError && (
+            <p className="text-[11px] text-danger px-1">{piperError}</p>
           )}
         </div>
       )}

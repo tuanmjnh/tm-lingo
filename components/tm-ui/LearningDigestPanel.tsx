@@ -185,8 +185,8 @@ function PrintableDigestContent({
       </div>
 
       {/* KPI Grid */}
-      <div className={`grid grid-cols-2 sm:grid-cols-4 border rounded-xl divide-x divide-y sm:divide-y-0 ${borderTone} ${panelBg} tm-print-avoid-break`}>
-        <div className="p-3 space-y-0.5">
+      <div className={`grid grid-cols-2 sm:grid-cols-4 border rounded-xl overflow-hidden ${borderTone} ${panelBg} tm-print-avoid-break`}>
+        <div className={`p-3 space-y-0.5 border-b border-r sm:border-b-0 ${borderTone}`}>
           <p className={`text-[10px] font-medium ${mutedTone}`}>{labels.activeDays}</p>
           <p className="text-base font-bold tabular-nums">
             {summary.activeDaysCount}/{rangeDays}
@@ -195,7 +195,7 @@ function PrintableDigestContent({
             {summary.consistencyPct}%
           </p>
         </div>
-        <div className="p-3 space-y-0.5">
+        <div className={`p-3 space-y-0.5 border-b sm:border-b-0 sm:border-r ${borderTone}`}>
           <p className={`text-[10px] font-medium ${mutedTone}`}>{labels.lessonsStories}</p>
           <p className="text-base font-bold tabular-nums">
             {summary.lessonsCount + summary.storiesCount}
@@ -205,7 +205,7 @@ function PrintableDigestContent({
             {isVi ? 'truyện' : 'st'}
           </p>
         </div>
-        <div className="p-3 space-y-0.5">
+        <div className={`p-3 space-y-0.5 border-r ${borderTone}`}>
           <p className={`text-[10px] font-medium ${mutedTone}`}>{labels.wordPractices}</p>
           <p className="text-base font-bold tabular-nums">{summary.wordsCount}</p>
           <p className={`text-[10px] tabular-nums ${mutedTone}`}>
@@ -347,24 +347,26 @@ function PrintableDigestContent({
           {progressRecords.length === 0 ? (
             <p className={mutedTone}>{labels.noRecentLessons}</p>
           ) : (
-            <table className="w-full text-left border-collapse tabular-nums">
-              <tbody>
-                {progressRecords.slice(0, 8).map((rec) => (
-                  <tr
-                    key={`${rec.lessonId}-${rec.learningLocale}-${rec.mode}`}
-                    className={`border-b last:border-b-0 ${borderTone}`}
-                  >
-                    <td className="py-1.5 pr-2 font-medium truncate max-w-[140px]">
-                      {rec.lessonId}
-                    </td>
-                    <td className={`py-1.5 pr-2 ${mutedTone}`}>{rec.mode}</td>
-                    <td className="py-1.5 text-right whitespace-nowrap">
-                      {rec.completedActivityIds.length}/{rec.totalActivities}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto -mx-1 px-1">
+              <table className="w-full text-left border-collapse tabular-nums">
+                <tbody>
+                  {progressRecords.slice(0, 8).map((rec) => (
+                    <tr
+                      key={`${rec.lessonId}-${rec.learningLocale}-${rec.mode}`}
+                      className={`border-b last:border-b-0 ${borderTone}`}
+                    >
+                      <td className="py-1.5 pr-2 font-medium truncate max-w-[140px]">
+                        {rec.lessonId}
+                      </td>
+                      <td className={`py-1.5 pr-2 ${mutedTone}`}>{rec.mode}</td>
+                      <td className="py-1.5 text-right whitespace-nowrap">
+                        {rec.completedActivityIds.length}/{rec.totalActivities}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
@@ -373,21 +375,23 @@ function PrintableDigestContent({
           {trickyWords.length === 0 ? (
             <p className={mutedTone}>{labels.noPriorityWords}</p>
           ) : (
-            <table className="w-full text-left border-collapse tabular-nums">
-              <tbody>
-                {trickyWords.slice(0, 8).map((w) => (
-                  <tr key={w.key} className={`border-b last:border-b-0 ${borderTone}`}>
-                    <td className="py-1.5 pr-2 font-semibold">{w.term}</td>
-                    <td className={`py-1.5 pr-2 truncate max-w-[130px] ${mutedTone}`}>
-                      {isVi ? (w.meaningVi || w.meaningEn || '—') : (w.meaningEn || w.meaningVi || '—')}
-                    </td>
-                    <td className={`py-1.5 text-right whitespace-nowrap ${mutedTone}`}>
-                      ×{w.replays}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto -mx-1 px-1">
+              <table className="w-full text-left border-collapse tabular-nums">
+                <tbody>
+                  {trickyWords.slice(0, 8).map((w) => (
+                    <tr key={w.key} className={`border-b last:border-b-0 ${borderTone}`}>
+                      <td className="py-1.5 pr-2 font-semibold">{w.term}</td>
+                      <td className={`py-1.5 pr-2 truncate max-w-[130px] ${mutedTone}`}>
+                        {isVi ? (w.meaningVi || w.meaningEn || '—') : (w.meaningEn || w.meaningVi || '—')}
+                      </td>
+                      <td className={`py-1.5 text-right whitespace-nowrap ${mutedTone}`}>
+                        ×{w.replays}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>
@@ -739,8 +743,8 @@ export function LearningDigestPanel({
       </div>
 
       {/* 4-Column Flat KPI Grid with Hairline Dividers */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-hairline surface-muted divide-y sm:divide-y-0 sm:divide-x divide-hairline">
-        <div className="p-3 space-y-0.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-hairline surface-muted overflow-hidden">
+        <div className="p-3 space-y-0.5 border-b border-r border-hairline sm:border-b-0">
           <p className="text-[11px] text-subtle">{labels.activeDays}</p>
           <p className="text-lg font-bold text-strong tabular-nums">
             {summary.activeDaysCount}
@@ -760,7 +764,7 @@ export function LearningDigestPanel({
           </p>
         </div>
 
-        <div className="p-3 space-y-0.5">
+        <div className="p-3 space-y-0.5 border-b border-hairline sm:border-b-0 sm:border-r">
           <p className="text-[11px] text-subtle">{labels.lessonsStories}</p>
           <p className="text-lg font-bold text-strong tabular-nums">
             {summary.lessonsCount + summary.storiesCount}
@@ -774,7 +778,7 @@ export function LearningDigestPanel({
           </p>
         </div>
 
-        <div className="p-3 space-y-0.5">
+        <div className="p-3 space-y-0.5 border-r border-hairline">
           <p className="text-[11px] text-subtle">{labels.wordPractices}</p>
           <p className="text-lg font-bold text-strong tabular-nums">
             {summary.wordsCount}
@@ -911,7 +915,7 @@ export function LearningDigestPanel({
                     aria-label={`${formatDateViEn(day.dateKey, isVi)}: ${day.lessons} ${labels.metricLessons}, ${day.stories} ${labels.metricStories}, ${day.words} ${labels.metricWords}`}
                     className={`group flex flex-col items-center justify-end h-full min-w-0 cursor-pointer rounded-md transition-colors ${
                       rangeDays === 7 ? 'px-1 py-1' : 'py-0.5'
-                    } ${isSelected ? 'bg-accent-soft/60' : 'hover:bg-surface'}`}
+                    } ${isSelected ? 'bg-accent-soft' : 'hover:bg-surface'}`}
                   >
                     <div className="w-full flex-1 flex items-end justify-center">
                       <div

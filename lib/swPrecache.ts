@@ -7,7 +7,10 @@ import type {
   StoryBook,
   VoiceProfile,
 } from '@/packages/contracts/types';
-import { resolveVisualAsset } from '@/lib/assetRegistry';
+import {
+  getPackageCoverAssetRef,
+  resolveVisualAsset,
+} from '@/lib/assetRegistry';
 import { apiClient } from '@/lib/apiClient';
 import {
   cacheContent,
@@ -23,7 +26,7 @@ export const CACHE_SHELL = 'tm-lingo-shell-v2';
 export const CACHE_LESSON = 'tm-lingo-lesson-assets-v2';
 export const CACHE_STORY = 'tm-lingo-story-assets-v2';
 export const CACHE_RUNTIME = 'tm-lingo-runtime-media-v2';
-export const CACHE_TTS = 'tm-lingo-tts-audio-v1';
+export const CACHE_TTS = 'tm-lingo-tts-audio-v2';
 
 const OFFLINE_PACKS_STORAGE_KEY = 'tm_lingo_offline_packs_v1';
 const OPAQUE_RESPONSE_ESTIMATE_BYTES = 48 * 1024;
@@ -295,19 +298,7 @@ function addResolvedAssetRef(set: Set<string>, assetRef?: string | null): void {
 }
 
 function getPackageCoverRef(pkgId: string, topicId?: string): string {
-  if (pkgId === 'lp-farm-a1' || topicId?.includes('farm')) {
-    return 'img-story-sunny-farm';
-  }
-  if (pkgId === 'lp-fruits-a1' || topicId?.includes('fruit')) {
-    return 'img-story-fruit-market';
-  }
-  if (pkgId.includes('primary') || pkgId.includes('6-8')) {
-    return 'img-story-sunny-farm';
-  }
-  if (pkgId.includes('science') || pkgId.includes('9-11')) {
-    return 'img-story-fruit-market';
-  }
-  return 'img-apple';
+  return getPackageCoverAssetRef(pkgId, topicId);
 }
 
 function collectLessonAssetUrls(

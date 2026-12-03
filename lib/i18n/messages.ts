@@ -119,6 +119,27 @@ export interface UiMessages {
     dictationSentenceMode: string;
     dictationExact: string;
     dictationAlmost: string;
+    wordSearchTitle: string;
+    wordSearchDesc: string;
+    wordSearchPrompt: string;
+    wordSearchFound: string;
+    wordSearchHint: string;
+    wordSearchOverTitle: string;
+    wordSearchOverBody: string;
+    trueFalseTitle: string;
+    trueFalseDesc: string;
+    trueFalsePrompt: string;
+    trueFalseYes: string;
+    trueFalseNo: string;
+    trueFalseRight: string;
+    trueFalseOverTitle: string;
+    trueFalseOverBody: string;
+    clozeTitle: string;
+    clozeDesc: string;
+    clozePrompt: string;
+    clozeCorrect: string;
+    clozeOverTitle: string;
+    clozeOverBody: string;
     needMoreWords: string;
     greatRound: string;
   };
@@ -306,6 +327,20 @@ export interface UiMessages {
     savingLessonOffline: string;
     lessonOfflineSaved: string;
     refreshStats: string;
+    downloadAllAction: string;
+    downloadAllLessonsAction: string;
+    downloadAllStoriesAction: string;
+    allDownloadedLabel: string;
+    stopDownloadAction: string;
+    batchDownloadingTitle: string;
+    batchCompletedNotice: string;
+    batchStoppedNotice: string;
+    batchPartialErrorNotice: string;
+    searchPlaceholder: string;
+    showingItemsLabel: string;
+    scrollMoreHint: string;
+    loadMoreAction: string;
+    noSearchMatches: string;
   };
   footer: {
     adminPortal: string;
@@ -438,6 +473,27 @@ const VI_MESSAGES: UiMessages = {
     dictationSentenceMode: 'Chép cả câu',
     dictationExact: 'Chuẩn 100%! Chính tả rất tốt.',
     dictationAlmost: 'Gần đúng rồi — xem đối chiếu từng từ bên dưới nhé.',
+    wordSearchTitle: 'Ô chữ săn từ',
+    wordSearchDesc: 'Tìm các từ vựng ẩn theo hàng ngang, cột dọc hoặc đường chéo trên bảng chữ cái.',
+    wordSearchPrompt: 'Chạm chữ cái đầu và chữ cái cuối để khoanh tròn từ vựng ẩn',
+    wordSearchFound: 'Đã tìm thấy',
+    wordSearchHint: 'Gợi ý',
+    wordSearchOverTitle: 'Xuất sắc! Đã tìm hết ô chữ!',
+    wordSearchOverBody: 'Mắt tinh và nhớ mặt chữ rất tốt. Chơi vòng mới với bảng chữ khác nhé!',
+    trueFalseTitle: 'Đúng hay Sai siêu tốc',
+    trueFalseDesc: 'Nhìn hình và nghe phát âm rồi chốt nhanh xem từ có khớp với hình không.',
+    trueFalsePrompt: 'Hình minh họa và từ bên dưới có khớp nhau không?',
+    trueFalseYes: 'Khớp đúng',
+    trueFalseNo: 'Không khớp',
+    trueFalseRight: 'Chuẩn xác! Phản xạ rất nhanh.',
+    trueFalseOverTitle: 'Hoàn thành lượt phản xạ!',
+    trueFalseOverBody: 'Bé nhận diện hình và từ ngày càng nhanh hơn. Thử lại để nối chuỗi combo dài hơn nhé!',
+    clozeTitle: 'Điền từ theo ngữ cảnh',
+    clozeDesc: 'Đọc và nghe câu ví dụ có chỗ trống rồi chọn từ vựng phù hợp nhất.',
+    clozePrompt: 'Nghe câu mẫu và chọn từ phù hợp để điền vào chỗ trống',
+    clozeCorrect: 'Đúng ngữ cảnh rồi! Câu hoàn chỉnh rất tự nhiên.',
+    clozeOverTitle: 'Xong lượt điền từ ngữ cảnh!',
+    clozeOverBody: 'Hiểu từ trong cả câu giúp nhớ lâu gấp nhiều lần. Thử vòng tiếp theo nhé!',
     needMoreWords: 'Bài học cần ít nhất 2 từ vựng để chơi trò này.',
     greatRound: 'Tuyệt vời! Bé đã hoàn thành trò chơi.',
   },
@@ -642,6 +698,20 @@ const VI_MESSAGES: UiMessages = {
     savingLessonOffline: 'Đang lưu',
     lessonOfflineSaved: 'Đã lưu ngoại tuyến',
     refreshStats: 'Làm mới',
+    downloadAllAction: 'Tải toàn bộ',
+    downloadAllLessonsAction: 'Tải toàn bộ bài học',
+    downloadAllStoriesAction: 'Tải toàn bộ truyện',
+    allDownloadedLabel: 'Đã tải đủ toàn bộ',
+    stopDownloadAction: 'Dừng tải',
+    batchDownloadingTitle: 'Đang tải hàng loạt',
+    batchCompletedNotice: 'Đã tải xong toàn bộ gói ngoại tuyến.',
+    batchStoppedNotice: 'Đã dừng tải hàng loạt — các gói đã xong vẫn được lưu an toàn.',
+    batchPartialErrorNotice: 'Một số gói chưa thể tải lúc này. Bạn có thể bấm Tải toàn bộ lại khi mạng ổn định.',
+    searchPlaceholder: 'Tìm nhanh bài học hoặc truyện...',
+    showingItemsLabel: 'Đang hiển thị',
+    scrollMoreHint: 'Cuộn xuống để tải thêm',
+    loadMoreAction: 'Xem thêm',
+    noSearchMatches: 'Không tìm thấy gói phù hợp với từ khóa.',
   },
   footer: {
     adminPortal: 'Cổng quản trị',
@@ -774,6 +844,27 @@ const EN_MESSAGES: UiMessages = {
     dictationSentenceMode: 'Sentence dictation',
     dictationExact: '100% accurate! Great listening and spelling.',
     dictationAlmost: 'Almost there — compare your words below.',
+    wordSearchTitle: 'Word Search Grid',
+    wordSearchDesc: 'Hunt hidden vocabulary words horizontally, vertically, or diagonally on the letter grid.',
+    wordSearchPrompt: 'Tap the first letter and last letter to highlight each hidden word',
+    wordSearchFound: 'Found',
+    wordSearchHint: 'Hint',
+    wordSearchOverTitle: 'All words found!',
+    wordSearchOverBody: 'Sharp eyes and strong spelling. Try a fresh randomized grid!',
+    trueFalseTitle: 'Rapid True or False',
+    trueFalseDesc: 'Look at the picture, hear the word, and decide fast whether they match.',
+    trueFalsePrompt: 'Do the picture and the word below match?',
+    trueFalseYes: 'Match',
+    trueFalseNo: 'Mismatch',
+    trueFalseRight: 'Spot on! Fast recognition.',
+    trueFalseOverTitle: 'Reflex round complete!',
+    trueFalseOverBody: 'Your picture-word speed is getting sharper. Play again for a longer streak!',
+    clozeTitle: 'Context Fill-in-the-Blank',
+    clozeDesc: 'Read and listen to an example sentence with a blank and pick the right word.',
+    clozePrompt: 'Listen to the sentence and choose the word that fits the blank',
+    clozeCorrect: 'Great context match! Natural and accurate.',
+    clozeOverTitle: 'Context round complete!',
+    clozeOverBody: 'Learning words inside real sentences makes them stick. Try another round!',
     needMoreWords: 'This lesson needs at least 2 words to play.',
     greatRound: 'Wonderful! You finished the game.',
   },
@@ -978,6 +1069,20 @@ const EN_MESSAGES: UiMessages = {
     savingLessonOffline: 'Saving',
     lessonOfflineSaved: 'Saved offline',
     refreshStats: 'Refresh',
+    downloadAllAction: 'Download all',
+    downloadAllLessonsAction: 'Download all lessons',
+    downloadAllStoriesAction: 'Download all stories',
+    allDownloadedLabel: 'All packs downloaded',
+    stopDownloadAction: 'Stop',
+    batchDownloadingTitle: 'Downloading all packs',
+    batchCompletedNotice: 'All offline packs have been downloaded.',
+    batchStoppedNotice: 'Batch download stopped — completed packs remain saved.',
+    batchPartialErrorNotice: 'Some packs could not be downloaded right now. Try Download all again once your connection is stable.',
+    searchPlaceholder: 'Filter lessons or stories...',
+    showingItemsLabel: 'Showing',
+    scrollMoreHint: 'Scroll down for more',
+    loadMoreAction: 'Load more',
+    noSearchMatches: 'No packs match your search.',
   },
   footer: {
     adminPortal: 'Admin Portal',

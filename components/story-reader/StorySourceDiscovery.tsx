@@ -336,7 +336,7 @@ export function StorySourceDiscovery({
                 ? 'btn-accent'
                 : bedtimeMode
                   ? 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-                  : 'surface-muted-strong text-muted $1'
+                  : 'surface-muted-strong text-muted hover:text-strong'
             }`}
           >
             {isVi ? 'Tất cả danh mục' : 'All categories'}
@@ -353,7 +353,7 @@ export function StorySourceDiscovery({
                   ? 'btn-accent'
                   : bedtimeMode
                     ? 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-                    : 'surface-muted-strong text-muted $1'
+                    : 'surface-muted-strong text-muted hover:text-strong'
               }`}
             >
               {isVi ? cat.labelVi : cat.labelEn}

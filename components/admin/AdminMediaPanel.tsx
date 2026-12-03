@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import {
   AlertCircle,
   ExternalLink,
@@ -867,13 +868,14 @@ export function AdminMediaPanel({
                 />
               </label>
               {asset.kind === 'image' ? (
-                <div className="aspect-[16/10] rounded-lg overflow-hidden surface-muted border border-hairline">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- storage URLs are remote/provider-specific */}
-                  <img
+                <div className="relative aspect-[16/10] rounded-lg overflow-hidden surface-muted border border-hairline">
+                  <Image
                     src={asset.publicUrl}
                     alt={asset.title}
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className="object-cover"
                   />
                 </div>
               ) : asset.kind === 'audio' ? (

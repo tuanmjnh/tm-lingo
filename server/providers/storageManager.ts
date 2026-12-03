@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { openSecret, sealSecret } from '@tuanmjnh/tm-ai-client';
+import { sealSecret } from '@tuanmjnh/tm-ai-client';
 import type {
   MediaAssetRecord,
   ProviderDefinitionView,
@@ -8,6 +8,7 @@ import type {
 } from '../../packages/contracts/types';
 import { env, getMasterEncryptionKey } from '../config/env';
 import { getMongoCollection } from '../db/mongo';
+import { openStoredSecret, sealStoredSecret } from '../security/secretBox';
 import { getProviderDefinition, pickPublicSettings } from './providerCatalog';
 import {
   resolveStorageAdapter,
@@ -540,7 +541,31 @@ async function openStorageCredentials(
   if (!doc.credentialsCipher) {
     throw new Error('Storage connection has no saved access keys.');
   }
-  const plain = await openSecret(getMasterEncryptionKey(), doc.credentialsCipher);
+  const { plain, usedFallbackKey } = await openStoredSecret(
+    doc.credentialsCipher
+  );
+  if (usedFallbackKey && plain) {
+    try {
+      const freshCipher = await sealStoredSecret(plain);
+      const now = new Date().toISOString();
+      const mem = memoryConnections.get(doc.connectionId);
+      if (mem) {
+        mem.credentialsCipher = freshCipher;
+        mem.updatedAt = now;
+      }
+      const col = await getMongoCollection<StoredStorageConnectionDoc>(
+        'storage_connections'
+      );
+      if (col) {
+        await col.updateOne(
+          { connectionId: doc.connectionId },
+          { $set: { credentialsCipher: freshCipher, updatedAt: now } }
+        );
+      }
+    } catch {
+      // Non-fatal: decryption succeeded
+    }
+  }
   const parsed = JSON.parse(plain) as Partial<StorageCredentials>;
   if (!parsed.accessKeyId || !parsed.secretAccessKey) {
     throw new Error('Stored storage credentials are incomplete.');
@@ -595,8 +620,11 @@ export async function testStorageConnection(connectionId: string): Promise<{
     message = `Bucket "${doc.bucket}" is reachable and ready.`;
   } catch (err) {
     ok = false;
-    message =
+    const raw =
       err instanceof Error ? err.message : 'Unable to reach storage bucket';
+    message = /cannot decrypt/i.test(raw)
+      ? 'Không thể giải mã khóa lưu trữ đã lưu (được mã hóa bằng AI_CONFIG_SECRET cũ). Hãy bấm "Đổi khóa" để nhập lại khóa truy cập.'
+      : raw;
   }
 
   const latencyMs = Math.max(0, Date.now() - startedAt);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ensureServerInit, jsonError } from '@/server/auth/guards';
 import { notificationService } from '@/server/modules/notifications';
+import { consumeRateLimit, getRequestIp } from '@/server/security/rateLimit';
 
 const notificationCategoryEnum = z.enum([
   'reminder',
@@ -10,9 +11,25 @@ const notificationCategoryEnum = z.enum([
   'announcement',
 ]);
 
+const httpsPushEndpointSchema = z
+  .string()
+  .url()
+  .max(2048)
+  .refine(
+    (value) => {
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Push subscription endpoint must use HTTPS.' }
+  );
+
 const pushSubscribeSchema = z.object({
   subscription: z.object({
-    endpoint: z.string().url().max(2048),
+    endpoint: httpsPushEndpointSchema,
     expirationTime: z.number().nullable().optional(),
     keys: z.object({
       p256dh: z.string().min(1).max(256),
@@ -29,6 +46,27 @@ const pushSubscribeSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const ip = getRequestIp(request);
+  const rl = consumeRateLimit(`push-subscribe:${ip}`, {
+    limit: 20,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: 'Too many subscription attempts. Please try again later.',
+        retryAfterSeconds: rl.retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'Retry-After': String(rl.retryAfterSeconds),
+        },
+      }
+    );
+  }
+
   await ensureServerInit();
   const body = await request.json().catch(() => ({}));
   const parsed = pushSubscribeSchema.safeParse(body);
@@ -36,5 +74,11 @@ export async function POST(request: NextRequest) {
     return jsonError('Invalid push subscription payload', 400);
   }
   const created = await notificationService.subscribe(parsed.data);
-  return NextResponse.json({ subscription: created }, { status: 201 });
+  return NextResponse.json(
+    { subscription: created },
+    {
+      status: 201,
+      headers: { 'Cache-Control': 'private, no-store' },
+    }
+  );
 }

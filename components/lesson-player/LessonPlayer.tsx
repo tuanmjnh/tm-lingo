@@ -59,6 +59,7 @@ import {
   cacheContent,
   enqueueOfflineMutation,
   getCachedContent,
+  shouldQueueOfflineError,
 } from '@/lib/offlineQueue';
 import {
   downloadLessonOfflinePack,
@@ -399,13 +400,15 @@ export function LessonPlayer({
       }
       setCheckpointSavedAt(new Date().toLocaleTimeString());
       onProgressUpdated();
-    } catch {
-      await enqueueOfflineMutation({
-        kind: 'lesson_progress',
-        lessonId: lesson.lessonId,
-        payload,
-      });
-      setCheckpointSavedAt(isVi ? 'Đã lưu tạm offline' : 'Saved offline');
+    } catch (err) {
+      if (shouldQueueOfflineError(err)) {
+        await enqueueOfflineMutation({
+          kind: 'lesson_progress',
+          lessonId: lesson.lessonId,
+          payload,
+        });
+        setCheckpointSavedAt(isVi ? 'Đã lưu tạm offline' : 'Saved offline');
+      }
     }
   };
 
@@ -1106,7 +1109,7 @@ export function LessonPlayer({
                     } ${
                       active
                         ? 'btn-accent'
-                        : 'surface-muted-strong text-muted $1'
+                        : 'surface-muted-strong text-muted hover:text-strong'
                     }`}
                   >
                     {modeLabels[m]}

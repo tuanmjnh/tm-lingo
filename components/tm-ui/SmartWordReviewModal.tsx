@@ -586,7 +586,7 @@ export function SmartWordReviewModal({
             stopSpeaking();
             onClose();
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 scrim backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 scrim backdrop-blur-xs overflow-y-auto"
         >
           <motion.div
             initial={
@@ -606,7 +606,7 @@ export function SmartWordReviewModal({
             }
             transition={{ duration: reducedMotion ? 0.08 : 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative my-auto w-full max-w-xl rounded-3xl border border-hairline glass-strong shadow-overlay overflow-hidden flex flex-col max-h-[90vh]"
+            className="relative my-auto w-full max-w-xl rounded-3xl border border-hairline glass-strong shadow-overlay overflow-hidden flex flex-col max-h-[90dvh]"
           >
             {/* Header */}
             <div className="px-5 py-4 border-b border-hairline flex items-center justify-between gap-3 shrink-0">
@@ -1058,7 +1058,7 @@ export function SmartWordReviewModal({
                   {editorOpen && (
                     <form
                       onSubmit={handleSaveWordForm}
-                      className="rounded-2xl border border-accent bg-accent-soft/20 p-4 space-y-3"
+                      className="rounded-2xl border border-accent bg-accent-soft p-4 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-xs font-semibold text-strong">

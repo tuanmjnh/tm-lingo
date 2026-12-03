@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
@@ -13,9 +14,11 @@ import {
   Moon,
   Palette,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
+  UserPlus,
   Volume2,
   VolumeX,
   X,
@@ -43,6 +46,7 @@ import {
   type OfflineStorageReport,
 } from '@/lib/swPrecache';
 import { getUiMessages } from '@/lib/i18n/messages';
+import { acquireOverlayScrollLock } from '@/lib/overlayScrollLock';
 import { Button } from '@/components/tm-ui/Button';
 
 interface SettingsSlideoverProps {
@@ -78,11 +82,15 @@ export function SettingsSlideover({
 }: SettingsSlideoverProps) {
   const isVi = interfaceLocale === 'vi';
   const offlineMessages = getUiMessages(interfaceLocale).offline;
+  const [mounted, setMounted] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
-  const [storageReport, setStorageReport] = useState<OfflineStorageReport | null>(
-    null
-  );
+  const [storageReport, setStorageReport] =
+    useState<OfflineStorageReport | null>(null);
   const [clearingRuntime, setClearingRuntime] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -101,14 +109,23 @@ export function SettingsSlideover({
     };
   }, [open]);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Lock background #tm-app-scroll and listen for Escape while slideover is open
   useEffect(() => {
     if (!open) return;
+    const releaseScrollLock = acquireOverlayScrollLock();
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      releaseScrollLock();
+    };
+  }, [open]);
 
   const availableLocales =
     uiLocales.length > 0
@@ -128,6 +145,10 @@ export function SettingsSlideover({
     { key: 'system', label: isVi ? 'Hệ thống' : 'System', icon: Monitor },
   ];
 
+  const activeAccentPreset = ACCENT_PRESETS.find(
+    (p) => p.id === appearance.accentColor
+  );
+
   const handleToggleSfx = () => {
     const next = !sfxMuted;
     setSfxMuted(next);
@@ -135,23 +156,54 @@ export function SettingsSlideover({
     if (!next) playSuccessChime();
   };
 
-  return (
+  const storagePercent =
+    storageReport?.percentUsed !== null &&
+    storageReport?.percentUsed !== undefined
+      ? Math.max(
+          storageReport.totalCachedBytes > 0 ? 3 : 0,
+          Math.min(100, storageReport.percentUsed)
+        )
+      : storageReport && storageReport.totalCachedBytes > 0
+        ? Math.min(
+            100,
+            Math.max(
+              5,
+              Math.round(
+                (storageReport.totalCachedBytes / (50 * 1024 * 1024)) * 100
+              )
+            )
+          )
+        : 0;
+
+  const userInitial = (
+    parentUser?.displayName ||
+    parentUser?.email ||
+    'U'
+  )
+    .trim()
+    .charAt(0)
+    .toUpperCase();
+
+  if (!mounted || typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-[70] flex justify-end overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label={isVi ? 'Cài đặt giao diện & ứng dụng' : 'App Settings'}
         >
-          {/* Backdrop */}
+          {/* Scrim Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 scrim backdrop-blur-[2px]"
+            className="fixed inset-0 scrim backdrop-blur-[2px] touch-none"
+            aria-hidden="true"
           />
 
           {/* Slideover Drawer */}
@@ -160,35 +212,45 @@ export function SettingsSlideover({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-sm h-full glass border-l border-hairline shadow-overlay flex flex-col"
+            className="relative z-10 w-full max-w-md h-full max-h-full glass-strong border-l border-hairline shadow-overlay flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="px-6 py-5 border-b border-hairline flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Settings className="w-5 h-5 text-accent" aria-hidden="true" />
-                <h2 className="font-display text-lg font-bold text-strong">
-                  {isVi ? 'Cài đặt ứng dụng' : 'App Settings'}
-                </h2>
+            <div className="px-5 py-4 border-b border-hairline flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-accent-soft text-accent shrink-0">
+                  <Settings className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-display text-sm sm:text-base font-semibold text-strong truncate">
+                    {isVi ? 'Cài đặt ứng dụng' : 'App Settings'}
+                  </h2>
+                  <p className="text-[11px] text-subtle truncate">
+                    {isVi
+                      ? 'Giao diện, ngôn ngữ, âm thanh & bộ nhớ'
+                      : 'Appearance, language, audio & storage'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label={isVi ? 'Đóng cài đặt' : 'Close settings'}
-                className="p-2 rounded-lg text-subtle hover:bg-surface-strong hover:text-strong transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-subtle hover:bg-surface-strong hover:text-strong transition-colors shrink-0 cursor-pointer"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-6 space-y-7">
-              {/* 1. Theme Mode (Light / Dark / System) */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-strong">
-                    {isVi ? 'Chế độ giao diện' : 'Appearance'}
+            {/* Independently Scrollable Body */}
+            <div className="tm-scroll-pane flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-5 pt-4 pb-6 space-y-4">
+              {/* 1. Appearance (Light / Dark / System) */}
+              <section className="rounded-2xl border border-hairline surface-muted p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-strong inline-flex items-center gap-2">
+                    <Sun className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+                    <span>{isVi ? 'Chế độ giao diện' : 'Appearance'}</span>
                   </span>
-                  <span className="text-xs text-subtle">
+                  <span className="text-[11px] text-subtle">
                     {appearance.themeMode === 'dark'
                       ? isVi
                         ? 'Nền tối dịu mắt'
@@ -204,7 +266,7 @@ export function SettingsSlideover({
                 </div>
 
                 <div
-                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl surface-muted-strong border border-hairline"
+                  className="grid grid-cols-3 gap-1 p-1 rounded-xl surface-muted-strong border border-hairline"
                   role="radiogroup"
                   aria-label={isVi ? 'Chọn chế độ sáng tối' : 'Choose color theme'}
                 >
@@ -217,13 +279,16 @@ export function SettingsSlideover({
                         role="radio"
                         aria-checked={active}
                         onClick={() => onChangeThemeMode(key)}
-                        className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'glass text-strong shadow-soft'
-                            : 'text-muted hover:text-strong'
+                            ? 'glass-strong border-hairline text-strong shadow-soft'
+                            : 'border-transparent text-muted hover:text-strong'
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <Icon
+                          className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-accent' : ''}`}
+                          aria-hidden="true"
+                        />
                         <span>{label}</span>
                       </button>
                     );
@@ -232,24 +297,44 @@ export function SettingsSlideover({
               </section>
 
               {/* 2. App Accent Color */}
-              <section className="space-y-3 pt-1 border-t border-hairline">
-                <div className="pt-4 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-strong inline-flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-accent" aria-hidden="true" />
-                    <span>{isVi ? 'Màu sắc ứng dụng' : 'App Accent Color'}</span>
+              <section className="rounded-2xl border border-hairline surface-muted p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-strong inline-flex items-center gap-2">
+                    <Palette className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+                    <span>{isVi ? 'Màu sắc chủ đạo' : 'Accent Color'}</span>
                   </span>
-                  <span className="text-xs text-subtle">
-                    {isVi
-                      ? ACCENT_PRESETS.find((p) => p.id === appearance.accentColor)
-                          ?.labelVi
-                      : ACCENT_PRESETS.find((p) => p.id === appearance.accentColor)
-                          ?.labelEn}
-                  </span>
+                  {activeAccentPreset && (
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-accent-soft text-accent text-[11px] font-medium">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: activeAccentPreset.swatchHex }}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isVi
+                          ? activeAccentPreset.labelVi
+                          : activeAccentPreset.labelEn}
+                      </span>
+                    </span>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-5 gap-2.5">
+                <div className="grid grid-cols-5 gap-2">
                   {ACCENT_PRESETS.map((preset) => {
                     const selected = appearance.accentColor === preset.id;
+                    const shortLabelMap: Record<
+                      AppAccentColor,
+                      { vi: string; en: string }
+                    > = {
+                      sky: { vi: 'Xanh', en: 'Sky' },
+                      emerald: { vi: 'Ngọc', en: 'Emerald' },
+                      indigo: { vi: 'Chàm', en: 'Indigo' },
+                      amber: { vi: 'Vàng', en: 'Amber' },
+                      rose: { vi: 'Hồng', en: 'Rose' },
+                    };
+                    const shortLabel = isVi
+                      ? shortLabelMap[preset.id].vi
+                      : shortLabelMap[preset.id].en;
                     return (
                       <button
                         key={preset.id}
@@ -258,10 +343,10 @@ export function SettingsSlideover({
                         aria-label={isVi ? preset.labelVi : preset.labelEn}
                         aria-pressed={selected}
                         title={isVi ? preset.labelVi : preset.labelEn}
-                        className={`group flex flex-col items-center gap-1.5 py-2 rounded-xl border transition-colors cursor-pointer ${
+                        className={`group flex flex-col items-center gap-1.5 py-2 px-1 rounded-xl border transition-colors cursor-pointer ${
                           selected
-                            ? 'border-strong surface-muted'
-                            : 'border-hairline hover:border-hairline-strong'
+                            ? 'surface-selected bg-accent-soft text-strong'
+                            : 'border-hairline glass text-muted hover:border-hairline-strong hover:text-strong'
                         }`}
                       >
                         <span
@@ -269,8 +354,14 @@ export function SettingsSlideover({
                           style={{ backgroundColor: preset.swatchHex }}
                         >
                           {selected && (
-                            <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                            <Check
+                              className="w-3.5 h-3.5 stroke-[2.5]"
+                              aria-hidden="true"
+                            />
                           )}
+                        </span>
+                        <span className="text-[10px] font-medium truncate max-w-full leading-none">
+                          {shortLabel}
                         </span>
                       </button>
                     );
@@ -279,15 +370,20 @@ export function SettingsSlideover({
               </section>
 
               {/* 3. Interface Language */}
-              <section className="space-y-3 pt-1 border-t border-hairline">
-                <div className="pt-4 flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-accent" aria-hidden="true" />
-                  <span className="text-sm font-semibold text-strong">
-                    {isVi ? 'Ngôn ngữ giao diện' : 'Interface Language'}
+              <section className="rounded-2xl border border-hairline surface-muted p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-strong inline-flex items-center gap-2">
+                    <Globe className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+                    <span>
+                      {isVi ? 'Ngôn ngữ giao diện' : 'Interface Language'}
+                    </span>
+                  </span>
+                  <span className="text-[11px] uppercase text-subtle font-medium">
+                    {interfaceLocale}
                   </span>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="rounded-xl border border-hairline glass overflow-hidden divide-y divide-hairline">
                   {availableLocales.map((loc) => {
                     const selected = interfaceLocale === loc.locale;
                     return (
@@ -296,15 +392,40 @@ export function SettingsSlideover({
                         type="button"
                         onClick={() => onChangeInterfaceLocale(loc.locale)}
                         aria-pressed={selected}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-sm font-medium transition-colors cursor-pointer ${
+                        className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                           selected
-                            ? 'border-accent bg-accent-soft font-semibold'
-                            : 'border-hairline glass text-muted hover:bg-surface'
+                            ? 'bg-accent-soft text-strong'
+                            : 'text-muted hover:bg-surface hover:text-strong'
                         }`}
                       >
-                        <span>{loc.nativeName}</span>
-                        <span className="text-xs uppercase opacity-75">
-                          {loc.locale}
+                        <div className="min-w-0">
+                          <p
+                            className={`text-xs truncate ${
+                              selected ? 'font-semibold text-strong' : 'font-medium'
+                            }`}
+                          >
+                            {loc.nativeName}
+                          </p>
+                          <p className="text-[11px] text-subtle truncate">
+                            {loc.displayName}
+                          </p>
+                        </div>
+                        <span className="inline-flex items-center gap-2 shrink-0">
+                          <span className="text-[10px] uppercase tracking-wide text-subtle font-medium">
+                            {loc.locale}
+                          </span>
+                          <span
+                            className={`w-5 h-5 rounded-full inline-flex items-center justify-center border transition-colors ${
+                              selected
+                                ? 'bg-accent-solid border-accent text-white'
+                                : 'border-hairline-strong'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {selected && (
+                              <Check className="w-3 h-3 stroke-[2.5]" />
+                            )}
+                          </span>
                         </span>
                       </button>
                     );
@@ -312,90 +433,141 @@ export function SettingsSlideover({
                 </div>
               </section>
 
-              {/* 4. Audio & Accessibility */}
-              <section className="space-y-3 pt-1 border-t border-hairline">
-                <div className="pt-4 text-sm font-semibold text-strong">
-                  {isVi ? 'Âm thanh & Trải nghiệm' : 'Audio & Comfort'}
+              {/* 4. Audio & Comfort */}
+              <section className="rounded-2xl border border-hairline surface-muted p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal
+                    className="w-3.5 h-3.5 text-accent"
+                    aria-hidden="true"
+                  />
+                  <span className="text-xs font-semibold text-strong">
+                    {isVi ? 'Âm thanh & Trải nghiệm' : 'Audio & Comfort'}
+                  </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleToggleSfx}
-                  aria-pressed={!sfxMuted}
-                  className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border border-hairline hover:bg-surface transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5 text-sm text-muted">
-                    {sfxMuted ? (
-                      <VolumeX className="w-4 h-4 text-subtle" aria-hidden="true" />
-                    ) : (
-                      <Volume2 className="w-4 h-4 text-accent" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isVi ? 'Âm thanh tương tác' : 'Interactive sound effects'}
-                    </span>
-                  </span>
-                  <span
-                    className={`text-xs font-semibold ${
-                      sfxMuted
-                        ? 'text-subtle'
-                        : 'text-emerald-600 dark:text-emerald-400'
-                    }`}
+                <div className="rounded-xl border border-hairline glass overflow-hidden divide-y divide-hairline">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!sfxMuted}
+                    onClick={handleToggleSfx}
+                    className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-surface transition-colors cursor-pointer"
                   >
-                    {sfxMuted ? (isVi ? 'Đang tắt' : 'Off') : isVi ? 'Đang bật' : 'On'}
-                  </span>
-                </button>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                          sfxMuted
+                            ? 'surface-muted-strong text-subtle'
+                            : 'bg-accent-soft text-accent'
+                        }`}
+                      >
+                        {sfxMuted ? (
+                          <VolumeX className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Volume2 className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-strong truncate">
+                          {isVi
+                            ? 'Âm thanh tương tác'
+                            : 'Interactive sound effects'}
+                        </p>
+                        <p className="text-[11px] text-subtle truncate">
+                          {isVi
+                            ? 'Chuông khen thưởng khi hoàn thành bài'
+                            : 'Reward chimes during lessons'}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        !sfxMuted ? 'bg-accent-solid' : 'track-inactive'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-soft transition-transform ${
+                          !sfxMuted ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                        }`}
+                      />
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChangeReducedMotion(!appearance.reducedMotion)
-                  }
-                  aria-pressed={appearance.reducedMotion}
-                  className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border border-hairline hover:bg-surface transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5 text-sm text-muted">
-                    <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
-                    <span>
-                      {isVi ? 'Giảm hiệu ứng chuyển động' : 'Reduce motion'}
-                    </span>
-                  </span>
-                  <span
-                    className={`text-xs font-semibold ${
-                      appearance.reducedMotion
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-subtle'
-                    }`}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={appearance.reducedMotion}
+                    onClick={() =>
+                      onChangeReducedMotion(!appearance.reducedMotion)
+                    }
+                    className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-surface transition-colors cursor-pointer"
                   >
-                    {appearance.reducedMotion
-                      ? isVi
-                        ? 'Đang bật'
-                        : 'On'
-                      : isVi
-                        ? 'Tắt'
-                        : 'Off'}
-                  </span>
-                </button>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                          appearance.reducedMotion
+                            ? 'bg-accent-soft text-accent'
+                            : 'surface-muted-strong text-subtle'
+                        }`}
+                      >
+                        <Sparkles className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-strong truncate">
+                          {isVi ? 'Giảm hiệu ứng chuyển động' : 'Reduce motion'}
+                        </p>
+                        <p className="text-[11px] text-subtle truncate">
+                          {isVi
+                            ? 'Hạn chế hiệu ứng động để dịu mắt hơn'
+                            : 'Minimize animations for visual comfort'}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        appearance.reducedMotion
+                          ? 'bg-accent-solid'
+                          : 'track-inactive'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-soft transition-transform ${
+                          appearance.reducedMotion
+                            ? 'translate-x-[18px]'
+                            : 'translate-x-[3px]'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                </div>
               </section>
 
               {/* 5. Offline Packs & Cache Storage Quota */}
-              <section className="space-y-3 pt-1 border-t border-hairline">
-                <div className="pt-4 flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-strong inline-flex items-center gap-2">
-                    <HardDrive className="w-4 h-4 text-accent" aria-hidden="true" />
+              <section className="rounded-2xl border border-hairline surface-muted p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-strong inline-flex items-center gap-2">
+                    <HardDrive
+                      className="w-3.5 h-3.5 text-accent"
+                      aria-hidden="true"
+                    />
                     <span>{offlineMessages.sectionTitle}</span>
                   </span>
-                  <span className="text-xs text-subtle tabular-nums">
+                  <span className="text-[11px] font-medium text-strong tabular-nums">
                     {formatStorageBytes(storageReport?.totalCachedBytes ?? 0)}
                   </span>
                 </div>
 
-                <div className="rounded-xl border border-hairline surface-muted p-3 space-y-2.5">
+                <div className="rounded-xl border border-hairline glass p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-muted">
-                      {storageReport?.packs.length ?? 0} {offlineMessages.packsUnit}
+                    <span className="text-muted font-medium">
+                      {storageReport?.packs.length ?? 0}{' '}
+                      {offlineMessages.packsUnit}
                     </span>
                     <span className="text-[11px] text-subtle tabular-nums">
-                      {storageReport?.quotaBytes && storageReport.percentUsed !== null
+                      {storageReport?.quotaBytes &&
+                      storageReport.percentUsed !== null
                         ? `${storageReport.percentUsed}% · ${formatStorageBytes(storageReport.quotaBytes)}`
                         : `${storageReport?.totalCachedEntries ?? 0} ${offlineMessages.itemsUnit}`}
                     </span>
@@ -404,29 +576,7 @@ export function SettingsSlideover({
                   <div className="h-1.5 w-full rounded-full surface-muted-strong overflow-hidden">
                     <div
                       className="h-full rounded-full bg-accent-solid transition-all duration-300"
-                      style={{
-                        width: `${
-                          storageReport?.percentUsed !== null &&
-                          storageReport?.percentUsed !== undefined
-                            ? Math.max(
-                                storageReport.totalCachedBytes > 0 ? 3 : 0,
-                                Math.min(100, storageReport.percentUsed)
-                              )
-                            : storageReport && storageReport.totalCachedBytes > 0
-                              ? Math.min(
-                                  100,
-                                  Math.max(
-                                    5,
-                                    Math.round(
-                                      (storageReport.totalCachedBytes /
-                                        (50 * 1024 * 1024)) *
-                                        100
-                                    )
-                                  )
-                                )
-                              : 0
-                        }%`,
-                      }}
+                      style={{ width: `${storagePercent}%` }}
                     />
                   </div>
 
@@ -440,7 +590,9 @@ export function SettingsSlideover({
                         variant="secondary"
                         size="md"
                         className="flex-1"
-                        icon={<Download className="w-3.5 h-3.5" aria-hidden="true" />}
+                        icon={
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        }
                         onClick={onOpenOfflineManager}
                       >
                         {offlineMessages.managePacksButton}
@@ -453,7 +605,9 @@ export function SettingsSlideover({
                         clearingRuntime ||
                         (storageReport?.runtimeMedia.entries ?? 0) === 0
                       }
-                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                      icon={
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      }
                       onClick={() => {
                         setClearingRuntime(true);
                         void clearOfflineCacheBucket('runtimeMedia')
@@ -469,61 +623,72 @@ export function SettingsSlideover({
               </section>
             </div>
 
-            {/* Footer Account Actions */}
-            <div className="px-6 py-4 border-t border-hairline space-y-2.5 surface-muted">
+            {/* Footer Account Actions (Safe-Area Aware) */}
+            <div className="shrink-0 px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] border-t border-hairline surface-muted">
               {parentUser ? (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-strong truncate">
-                      {parentUser.displayName || parentUser.email}
-                    </p>
-                    {parentUser.email && (
-                      <p className="text-[11px] text-subtle truncate">
-                        {parentUser.email}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-full bg-accent-soft text-accent text-xs font-semibold inline-flex items-center justify-center shrink-0">
+                      {userInitial}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-strong truncate">
+                        {parentUser.displayName || parentUser.email}
                       </p>
-                    )}
+                      {parentUser.email && (
+                        <p className="text-[11px] text-subtle truncate">
+                          {parentUser.email}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    icon={<LogOut className="w-3.5 h-3.5" aria-hidden="true" />}
                     onClick={() => {
                       onClose();
                       onSignOut();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-hairline text-xs font-semibold text-muted hover:bg-surface-strong cursor-pointer shrink-0"
                   >
-                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isVi ? 'Đăng xuất' : 'Sign out'}</span>
-                  </button>
+                    {isVi ? 'Đăng xuất' : 'Sign out'}
+                  </Button>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    block
+                    icon={<LogIn className="w-3.5 h-3.5" aria-hidden="true" />}
                     onClick={() => {
                       onClose();
                       onOpenAuth('signin');
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-hairline glass text-xs font-semibold text-strong hover:bg-surface cursor-pointer"
                   >
-                    <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isVi ? 'Đăng nhập' : 'Sign in'}</span>
-                  </button>
-                  <button
-                    type="button"
+                    {isVi ? 'Đăng nhập' : 'Sign in'}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    block
+                    icon={
+                      <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    }
                     onClick={() => {
                       onClose();
                       onOpenAuth('signup');
                     }}
-                    className="inline-flex items-center justify-center py-2.5 px-3 rounded-xl btn-accent text-xs font-semibold cursor-pointer"
                   >
                     {isVi ? 'Tạo tài khoản' : 'Create account'}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
           </motion.aside>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

@@ -136,6 +136,65 @@ export async function getPendingQueueCount(): Promise<number> {
   return items.length;
 }
 
+export function isPermanentSyncError(err: unknown): boolean {
+  if (!err) return false;
+  const code =
+    typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const msg = (
+    err instanceof Error ? err.message : String(err)
+  ).toLowerCase();
+
+  if (
+    code.includes('permission-denied') ||
+    code.includes('invalid-argument') ||
+    code.includes('not-found') ||
+    code.includes('unauthenticated') ||
+    code.includes('failed-precondition')
+  ) {
+    return true;
+  }
+
+  return (
+    msg.includes('permission-denied') ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('invalid-argument') ||
+    msg.includes('unauthenticated') ||
+    msg.includes('(400)') ||
+    msg.includes('(401)') ||
+    msg.includes('(403)') ||
+    msg.includes('(404)')
+  );
+}
+
+export function shouldQueueOfflineError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return true;
+  }
+  if (isPermanentSyncError(err)) {
+    return false;
+  }
+  const code =
+    err !== null && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const msg = (
+    err instanceof Error ? err.message : String(err)
+  ).toLowerCase();
+
+  return (
+    code.includes('unavailable') ||
+    code.includes('deadline-exceeded') ||
+    code.includes('aborted') ||
+    msg.includes('network') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('offline') ||
+    msg.includes('timeout') ||
+    msg.includes('unavailable')
+  );
+}
+
 async function removeOfflineMutation(id: string): Promise<void> {
   const db = await openDb();
   if (!db) return;
@@ -145,6 +204,18 @@ async function removeOfflineMutation(id: string): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => resolve();
   });
+}
+
+export async function clearOfflineQueue(): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE_QUEUE, 'readwrite');
+    tx.objectStore(STORE_QUEUE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+  notifyListeners();
 }
 
 export async function flushOfflineQueue(handlers: {
@@ -168,6 +239,7 @@ export async function flushOfflineQueue(handlers: {
 
   const items = await listOfflineMutations();
   let synced = 0;
+  let dropped = 0;
   for (const item of items) {
     try {
       if (item.kind === 'lesson_progress') {
@@ -175,19 +247,29 @@ export async function flushOfflineQueue(handlers: {
       } else if (item.kind === 'story_position') {
         await handlers.syncStoryPosition(item.storyId, item.payload);
       } else if (item.kind === 'learner_rewards') {
-        if (!handlers.syncLearnerRewards) continue;
+        if (!handlers.syncLearnerRewards) {
+          // Drop stale rewards mutation when user is not in a cloud-synced session
+          await removeOfflineMutation(item.id);
+          dropped += 1;
+          continue;
+        }
         await handlers.syncLearnerRewards(item.learnerId, item.payload);
       }
       await removeOfflineMutation(item.id);
       synced += 1;
-    } catch {
-      // Keep item in queue for next online cycle
+    } catch (err) {
+      if (isPermanentSyncError(err)) {
+        await removeOfflineMutation(item.id);
+        dropped += 1;
+        continue;
+      }
+      // Keep transient network failures for next online cycle
       break;
     }
   }
 
   const remaining = await getPendingQueueCount();
-  if (synced > 0) {
+  if (synced > 0 || dropped > 0) {
     notifyListeners();
   }
   return { synced, remaining };

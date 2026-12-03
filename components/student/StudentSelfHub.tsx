@@ -327,7 +327,7 @@ export function StudentSelfHub({
 
       {/* Top Student Metrics Strip */}
       {onOpenWordReview && vocabSummary.dueCount > 0 && (
-        <section className="rounded-2xl border border-accent bg-accent-soft/40 p-4 flex flex-wrap items-center justify-between gap-3">
+        <section className="rounded-2xl border border-accent bg-accent-soft p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-accent-solid text-white flex items-center justify-center shrink-0">
               <Brain className="w-5 h-5" aria-hidden="true" />
@@ -356,8 +356,8 @@ export function StudentSelfHub({
         </section>
       )}
 
-      <section className="surface-card rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-hairline">
-        <div className="p-5 space-y-1">
+      <section className="surface-card rounded-2xl overflow-hidden grid grid-cols-2 lg:grid-cols-4">
+        <div className="p-4 sm:p-5 space-y-1 border-b border-r border-hairline lg:border-b-0">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Bài học đã hoàn thành' : 'Lessons completed'}
           </p>
@@ -369,7 +369,7 @@ export function StudentSelfHub({
           </p>
         </div>
 
-        <div className="p-5 space-y-1">
+        <div className="p-4 sm:p-5 space-y-1 border-b border-hairline lg:border-b-0 lg:border-r">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Chuỗi ngày tự học' : 'Study streak'}
           </p>
@@ -382,7 +382,7 @@ export function StudentSelfHub({
           </p>
         </div>
 
-        <div className="p-5 space-y-1">
+        <div className="p-4 sm:p-5 space-y-1 border-r border-hairline">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Mục tiêu mỗi ngày' : 'Daily self-goal'}
           </p>
@@ -392,12 +392,12 @@ export function StudentSelfHub({
               {messages.parent.minutesUnit}
             </span>
           </p>
-          <p className="text-xs text-emerald-700 dark:text-emerald-400">
+          <p className="text-xs text-success">
             {isVi ? 'Không khóa giờ học' : 'No time lockouts'}
           </p>
         </div>
 
-        <div className="p-5 space-y-1">
+        <div className="p-4 sm:p-5 space-y-1">
           <p className="text-xs font-medium text-subtle">
             {isVi ? 'Từ vựng đến hạn SM-2' : 'SM-2 words due'}
           </p>

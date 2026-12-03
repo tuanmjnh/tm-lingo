@@ -518,6 +518,44 @@ export async function updateFirestoreLearnerProfile(
   }
 }
 
+export async function deleteFirestoreLearner(
+  parentId: string,
+  learnerId: string
+): Promise<void> {
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const docPath = `parents/${safeParentId}/learners/${safeLearnerId}`;
+  const firestore = requireDb();
+
+  try {
+    const batch = writeBatch(firestore);
+    batch.delete(doc(firestore, 'parents', safeParentId, 'learners', safeLearnerId));
+    batch.delete(doc(firestore, 'parents', safeParentId, 'rewards', safeLearnerId));
+
+    const [progressSnap, storyPosSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(firestore, 'parents', safeParentId, 'progress'),
+          where('learnerId', '==', safeLearnerId)
+        )
+      ),
+      getDocs(
+        query(
+          collection(firestore, 'parents', safeParentId, 'storyPositions'),
+          where('learnerId', '==', safeLearnerId)
+        )
+      ),
+    ]);
+
+    progressSnap.forEach((d) => batch.delete(d.ref));
+    storyPosSnap.forEach((d) => batch.delete(d.ref));
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}
+
 export async function updateFirestoreLearnerPreferences(
   parentId: string,
   learnerId: string,

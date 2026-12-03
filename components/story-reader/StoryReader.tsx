@@ -41,6 +41,7 @@ import type {
 } from '@/packages/contracts/types';
 import type { UiMessages } from '@/lib/i18n/messages';
 import { apiClient } from '@/lib/apiClient';
+import { acquireOverlayScrollLock } from '@/lib/overlayScrollLock';
 import {
   getFirestoreStoryPosition,
   saveFirestoreStoryPosition,
@@ -63,6 +64,7 @@ import {
   cacheContent,
   enqueueOfflineMutation,
   getCachedContent,
+  shouldQueueOfflineError,
 } from '@/lib/offlineQueue';
 import {
   getCachedStoryIds,
@@ -306,14 +308,13 @@ export function StoryReader({
   // Close mobile picture settings sheet on Escape & lock background scroll
   useEffect(() => {
     if (!mobilePictureSettingsOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = acquireOverlayScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobilePictureSettingsOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [mobilePictureSettingsOpen]);
@@ -854,14 +855,16 @@ export function StoryReader({
       }
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2000);
-    } catch {
-      await enqueueOfflineMutation({
-        kind: 'story_position',
-        storyId: story.id,
-        payload,
-      });
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 2000);
+    } catch (err) {
+      if (shouldQueueOfflineError(err)) {
+        await enqueueOfflineMutation({
+          kind: 'story_position',
+          storyId: story.id,
+          payload,
+        });
+        setSavedNotice(true);
+        setTimeout(() => setSavedNotice(false), 2000);
+      }
     }
   };
 
@@ -2239,7 +2242,7 @@ export function StoryReader({
                             : 'bg-invert '
                           : bedtimeMode
                             ? 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-                            : 'surface-muted-strong text-muted $1'
+                            : 'surface-muted-strong text-muted hover:text-strong'
                       }`}
                     >
                       {idx + 1}
@@ -2310,7 +2313,7 @@ export function StoryReader({
 
         {/* Desktop Sticky Right Control Deck: Play + Prev/Next Page + Voice & Bedtime Controls (Zero Scroll!) */}
         <aside
-          className={`hidden lg:flex lg:flex-col lg:col-span-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] rounded-2xl border overflow-hidden ${
+          className={`hidden lg:flex lg:flex-col lg:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] rounded-2xl border overflow-hidden ${
             bedtimeMode
               ? 'border-stone-700 bg-[#26221F] text-[#F5EFE6]'
               : 'border-hairline glass'
@@ -2671,7 +2674,7 @@ export function StoryReader({
           <div
             role="region"
             aria-label={isVi ? 'Thanh điều khiển truyện kể' : 'Story player bar'}
-            className={`lg:hidden fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-0 z-20 border-t shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur-md md:pb-[env(safe-area-inset-bottom)] ${
+            className={`lg:hidden fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 border-t shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur-md ${
               bedtimeMode
                 ? 'border-stone-700/90 bg-[#26221F]/96 text-[#F5EFE6]'
                 : 'border-hairline surface-base text-strong'

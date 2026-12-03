@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
-  Check,
   CheckCircle2,
   Cpu,
   KeyRound,
@@ -37,14 +36,12 @@ import {
   DynamicProviderFields,
   defaultsFor,
 } from '@/components/admin/providers/ProviderFieldInputs';
+import { ModelPickerModal } from '@/components/admin/providers/ModelPickerModal';
 
 interface AiProvidersPanelProps {
   interfaceLocale: string;
   canHardDelete?: boolean;
 }
-
-/** Providers like FreeLLMAPI expose hundreds of models — render in pages. */
-const MODEL_PAGE_SIZE = 60;
 
 type AiEditor =
   | { mode: 'create' }
@@ -79,9 +76,6 @@ export function AiProvidersPanel({
   const [confirmDelete, setConfirmDelete] =
     useState<AIProviderConnectionView | null>(null);
   const [modelPicker, setModelPicker] = useState<AIProviderConnectionView | null>(null);
-  const [modelDraft, setModelDraft] = useState('');
-  const [modelQuery, setModelQuery] = useState('');
-  const [modelLimit, setModelLimit] = useState(MODEL_PAGE_SIZE);
   const [savingModel, setSavingModel] = useState(false);
 
   const load = useCallback(async () => {
@@ -309,24 +303,19 @@ export function AiProvidersPanel({
     : null;
 
   const openModelPicker = (conn: AIProviderConnectionView) => {
-    const current =
-      conn.models.find((m) => m.isPrimary) ?? conn.models.find((m) => m.enabled);
-    setModelDraft(current?.modelId ?? '');
-    setModelQuery('');
-    setModelLimit(MODEL_PAGE_SIZE);
     setError(null);
     setModelPicker(conn);
   };
 
-  const handleSaveDefaultModel = async () => {
-    if (!modelPickerConnection || !modelDraft) return;
+  const handleSaveDefaultModel = async (picked: AIProviderModelView) => {
+    if (!modelPickerConnection) return;
     setSavingModel(true);
     setError(null);
     try {
       const nextModels: AIProviderModelView[] = modelPickerConnection.models.map((m) => ({
         ...m,
-        isPrimary: m.modelId === modelDraft,
-        enabled: m.modelId === modelDraft ? true : m.enabled,
+        isPrimary: m.modelId === picked.modelId,
+        enabled: m.modelId === picked.modelId ? true : m.enabled,
       }));
       const res = await apiClient.updateAIProviderModels(
         modelPickerConnection.connectionId,
@@ -688,7 +677,10 @@ export function AiProvidersPanel({
                             aria-hidden="true"
                           />
                         )}
-                        <span className="text-muted truncate max-w-[320px]">
+                        <span
+                          className="text-muted truncate max-w-[420px]"
+                          title={conn.lastTestMessage || undefined}
+                        >
                           {conn.lastTestMessage ||
                             (conn.lastTestOk ? 'OK' : 'Failed')}
                         </span>
@@ -699,6 +691,25 @@ export function AiProvidersPanel({
                             : ''}
                           {formatRelativeTime(conn.lastTestAt, isVi ? 'vi' : 'en')}
                         </span>
+                        {!conn.lastTestOk &&
+                          /cannot decrypt|không thể giải mã|ai_config_secret/i.test(
+                            conn.lastTestMessage ?? ''
+                          ) && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openRotate(conn)}
+                              icon={
+                                <KeyRound
+                                  className="w-3.5 h-3.5"
+                                  aria-hidden="true"
+                                />
+                              }
+                            >
+                              {isVi ? 'Đổi khóa API' : 'Rotate API key'}
+                            </Button>
+                          )}
                       </>
                     ) : (
                       <span className="text-subtle">
@@ -842,11 +853,12 @@ export function AiProvidersPanel({
         )}
       </Modal>
 
-      <Modal
-        open={Boolean(modelPicker)}
+      <ModelPickerModal
+        open={Boolean(modelPickerConnection)}
         onClose={() => {
           if (!savingModel) setModelPicker(null);
         }}
+        interfaceLocale={interfaceLocale}
         title={isVi ? 'Chọn model AI mặc định' : 'Choose default AI model'}
         description={
           modelPickerConnection
@@ -855,141 +867,28 @@ export function AiProvidersPanel({
               : `${modelPickerConnection.providerName} · ${modelPickerConnection.connectionId}. This model is preselected in AI Content Studio.`
             : undefined
         }
-        closeLabel={isVi ? 'Đóng' : 'Close'}
-        busy={savingModel}
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => setModelPicker(null)}
-              disabled={savingModel}
-            >
-              {isVi ? 'Hủy' : 'Cancel'}
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              onClick={() => void handleSaveDefaultModel()}
-              disabled={savingModel || !modelDraft}
-              icon={<Star className="w-3.5 h-3.5" aria-hidden="true" />}
-            >
-              {savingModel
-                ? isVi
-                  ? 'Đang lưu...'
-                  : 'Saving...'
-                : isVi
-                  ? 'Lưu model mặc định'
-                  : 'Save default model'}
-            </Button>
-          </>
+        models={modelPickerConnection?.models ?? []}
+        selectedModelId={
+          (
+            modelPickerConnection?.models.find((m) => m.isPrimary) ??
+            modelPickerConnection?.models.find((m) => m.enabled)
+          )?.modelId ?? ''
         }
-      >
-        {modelPickerConnection && (
-          <div className="space-y-3">
-            <div className="relative">
-              <Search
-                className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={modelQuery}
-                onChange={(e) => {
-                  setModelQuery(e.target.value);
-                  setModelLimit(MODEL_PAGE_SIZE);
-                }}
-                placeholder={isVi ? 'Tìm model…' : 'Search models…'}
-                aria-label={isVi ? 'Tìm model' : 'Search models'}
-                className="field field-sm field-icon w-full"
-              />
-            </div>
-
-            {(() => {
-              const needle = modelQuery.trim().toLowerCase();
-              const list = needle
-                ? modelPickerConnection.models.filter((m) =>
-                    [m.modelId, m.displayName]
-                      .filter(Boolean)
-                      .some((value) => value.toLowerCase().includes(needle))
-                  )
-                : modelPickerConnection.models;
-              if (list.length === 0) {
-                return (
-                  <p className="text-xs text-muted py-6 text-center">
-                    {isVi ? 'Không tìm thấy model phù hợp.' : 'No matching models.'}
-                  </p>
-                );
-              }
-              const page = list.slice(0, modelLimit);
-              const remaining = list.length - page.length;
-              return (
-                <div className="space-y-2">
-                <div
-                  className="divide-y divide-hairline rounded-xl border border-hairline max-h-[55vh] overflow-y-auto"
-                  onScroll={(event) => {
-                    if (list.length <= modelLimit) return;
-                    const el = event.currentTarget;
-                    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 48) {
-                      setModelLimit((prev) => prev + MODEL_PAGE_SIZE);
-                    }
-                  }}
-                >
-                  {page.map((model) => {
-                    const isDraft = model.modelId === modelDraft;
-                    return (
-                      <button
-                        key={model.modelId}
-                        type="button"
-                        onClick={() => setModelDraft(model.modelId)}
-                        aria-pressed={isDraft}
-                        className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                          isDraft
-                            ? 'bg-accent-soft text-strong'
-                            : 'surface-muted hover:bg-surface-strong hover:text-strong text-muted'
-                        }`}
-                      >
-                        <span className="min-w-0 space-y-0.5">
-                          <span className="block font-mono text-sm font-medium text-strong truncate">
-                            {model.modelId}
-                          </span>
-                          {model.displayName && model.displayName !== model.modelId && (
-                            <span className="block text-[11px] text-subtle truncate">
-                              {model.displayName}
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex items-center gap-2 shrink-0">
-                          {model.isPrimary && (
-                            <span className="text-[11px] font-semibold text-accent">
-                              {isVi ? 'Đang dùng' : 'Current'}
-                            </span>
-                          )}
-                          {isDraft && (
-                            <span className="w-5 h-5 rounded-full bg-accent-solid text-white flex items-center justify-center">
-                              <Check className="w-3 h-3" aria-hidden="true" />
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {remaining > 0 && (
-                  <p className="text-center text-[11px] text-subtle">
-                    {isVi
-                      ? `Cuộn để tải thêm · còn ${remaining} model`
-                      : `Scroll to load more · ${remaining} left`}
-                  </p>
-                )}
-                </div>
-              );
-            })()}
-          </div>
-        )}
-      </Modal>
+        confirmMode
+        confirmLabel={isVi ? 'Lưu model mặc định' : 'Save default model'}
+        confirmBusyLabel={isVi ? 'Đang lưu...' : 'Saving...'}
+        busy={savingModel}
+        refreshing={
+          Boolean(modelPickerConnection) &&
+          busyId === modelPickerConnection?.connectionId
+        }
+        onRefreshModels={
+          modelPickerConnection
+            ? () => handleLoadModels(modelPickerConnection.connectionId)
+            : undefined
+        }
+        onSelectModel={handleSaveDefaultModel}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}

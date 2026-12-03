@@ -89,18 +89,30 @@ function passesStaffCsrfCheck(request: NextRequest): boolean {
   if (request.headers.get('x-requested-with')) {
     return true;
   }
-  const origin = request.headers.get('origin');
   const host =
     request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
     request.headers.get('host');
-  if (origin && host) {
+  if (!host) return false;
+
+  const origin = request.headers.get('origin');
+  if (origin) {
     try {
       return new URL(origin).host === host;
     } catch {
       return false;
     }
   }
-  return true;
+
+  const referer = request.headers.get('referer');
+  if (referer) {
+    try {
+      return new URL(referer).host === host;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 export async function withStaffCapability<TContext = unknown>(

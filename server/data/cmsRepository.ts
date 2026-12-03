@@ -22,6 +22,11 @@ import {
   buildStoryBookFromCurated,
   CURATED_BILINGUAL_STORIES,
 } from './curatedStoriesCatalog';
+import {
+  buildPreschoolPackages,
+  buildPreschoolSnapshots,
+  buildPreschoolStories,
+} from './preschoolCurriculum';
 
 const memoryPackages: Map<string, CmsLearningPackage> = new Map();
 const memoryStories: Map<string, StoryBook> = new Map();
@@ -258,7 +263,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'school.notebook',
           schemaVersion: 1,
-          assetRef: 'img-story-fruit-market',
+          assetRef: 'img-school-notebook',
           localizations: {
             en: {
               term: 'notebook',
@@ -276,7 +281,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'school.library',
           schemaVersion: 1,
-          assetRef: 'img-story-sunny-farm',
+          assetRef: 'img-school-library',
           localizations: {
             en: {
               term: 'library',
@@ -294,7 +299,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'school.classmate',
           schemaVersion: 1,
-          assetRef: 'img-dog',
+          assetRef: 'img-school-classmate',
           localizations: {
             en: {
               term: 'classmate',
@@ -312,7 +317,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'school.backpack',
           schemaVersion: 1,
-          assetRef: 'img-apple',
+          assetRef: 'img-school-backpack',
           localizations: {
             en: {
               term: 'backpack',
@@ -330,7 +335,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'school.schedule',
           schemaVersion: 1,
-          assetRef: 'img-banana',
+          assetRef: 'img-school-schedule',
           localizations: {
             en: {
               term: 'schedule',
@@ -348,7 +353,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
       ],
       status: 'published',
       publishedVersion: 1,
-      publishedSnapshotId: null,
+      publishedSnapshotId: 'snap-pkg-primary-v1',
       createdAt: now,
       updatedAt: now,
     },
@@ -381,7 +386,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'science.ecosystem',
           schemaVersion: 1,
-          assetRef: 'img-story-sunny-farm',
+          assetRef: 'img-science-ecosystem',
           localizations: {
             en: {
               term: 'ecosystem',
@@ -399,7 +404,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'science.rainbow',
           schemaVersion: 1,
-          assetRef: 'img-duck',
+          assetRef: 'img-science-evaporation',
           localizations: {
             en: {
               term: 'evaporation',
@@ -417,7 +422,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'science.habitat',
           schemaVersion: 1,
-          assetRef: 'img-cat',
+          assetRef: 'img-science-habitat',
           localizations: {
             en: {
               term: 'habitat',
@@ -435,7 +440,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'science.condensation',
           schemaVersion: 1,
-          assetRef: 'img-orange',
+          assetRef: 'img-science-condensation',
           localizations: {
             en: {
               term: 'condensation',
@@ -453,7 +458,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'science.photosynthesis',
           schemaVersion: 1,
-          assetRef: 'img-story-fruit-market',
+          assetRef: 'img-science-photosynthesis',
           localizations: {
             en: {
               term: 'photosynthesis',
@@ -471,7 +476,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
       ],
       status: 'published',
       publishedVersion: 1,
-      publishedSnapshotId: null,
+      publishedSnapshotId: 'snap-pkg-science-v1',
       createdAt: now,
       updatedAt: now,
     },
@@ -504,7 +509,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'comm.perspective',
           schemaVersion: 1,
-          assetRef: 'img-story-fruit-market',
+          assetRef: 'img-comm-perspective',
           localizations: {
             en: {
               term: 'perspective',
@@ -522,7 +527,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'comm.collaborate',
           schemaVersion: 1,
-          assetRef: 'img-story-sunny-farm',
+          assetRef: 'img-comm-collaborate',
           localizations: {
             en: {
               term: 'collaborate',
@@ -540,7 +545,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'comm.sustainable',
           schemaVersion: 1,
-          assetRef: 'img-orange',
+          assetRef: 'img-comm-sustainable',
           localizations: {
             en: {
               term: 'sustainable',
@@ -558,7 +563,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'comm.empathy',
           schemaVersion: 1,
-          assetRef: 'img-dog',
+          assetRef: 'img-comm-empathy',
           localizations: {
             en: {
               term: 'empathy',
@@ -576,7 +581,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'comm.initiative',
           schemaVersion: 1,
-          assetRef: 'img-apple',
+          assetRef: 'img-comm-initiative',
           localizations: {
             en: {
               term: 'initiative',
@@ -594,7 +599,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
       ],
       status: 'published',
       publishedVersion: 1,
-      publishedSnapshotId: null,
+      publishedSnapshotId: 'snap-pkg-comm-v1',
       createdAt: now,
       updatedAt: now,
     },
@@ -627,7 +632,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'acad.hypothesis',
           schemaVersion: 1,
-          assetRef: 'img-apple',
+          assetRef: 'img-acad-hypothesis',
           localizations: {
             en: {
               term: 'hypothesis',
@@ -645,7 +650,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'acad.synthesize',
           schemaVersion: 1,
-          assetRef: 'img-orange',
+          assetRef: 'img-acad-synthesize',
           localizations: {
             en: {
               term: 'synthesize',
@@ -663,7 +668,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'acad.nuance',
           schemaVersion: 1,
-          assetRef: 'img-banana',
+          assetRef: 'img-acad-nuance',
           localizations: {
             en: {
               term: 'nuance',
@@ -681,7 +686,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'acad.coherent',
           schemaVersion: 1,
-          assetRef: 'img-story-fruit-market',
+          assetRef: 'img-acad-coherent',
           localizations: {
             en: {
               term: 'coherent',
@@ -699,7 +704,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
         {
           conceptId: 'acad.empirical',
           schemaVersion: 1,
-          assetRef: 'img-story-sunny-farm',
+          assetRef: 'img-acad-empirical',
           localizations: {
             en: {
               term: 'empirical',
@@ -717,7 +722,7 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
       ],
       status: 'published',
       publishedVersion: 1,
-      publishedSnapshotId: null,
+      publishedSnapshotId: 'snap-pkg-academic-v1',
       createdAt: now,
       updatedAt: now,
     },
@@ -725,10 +730,15 @@ function buildSeedK12Packages(): CmsLearningPackage[] {
 }
 
 export async function ensureCmsSeeded(): Promise<void> {
+  const preschoolPackages = buildPreschoolPackages();
+  const preschoolStories = buildPreschoolStories();
+
+  const k12Packages = buildSeedK12Packages();
   const starterPackages = [
     buildSeedPackage(),
     buildSeedFarmPackage(),
-    ...buildSeedK12Packages(),
+    ...preschoolPackages,
+    ...k12Packages,
   ];
   const starterLongAudiobooks = ['tam-cam-long-audiobook', 'alice-wonderland-long']
     .map((extId) => CURATED_BILINGUAL_STORIES.find((s) => s.externalId === extId))
@@ -745,6 +755,7 @@ export async function ensureCmsSeeded(): Promise<void> {
     ...starterLongAudiobooks,
     buildSeedStory(),
     buildSeedFarmStory(),
+    ...preschoolStories,
   ];
 
   for (const pkg of starterPackages) {
@@ -757,6 +768,18 @@ export async function ensureCmsSeeded(): Promise<void> {
       memoryStories.set(story.id, story);
     }
   }
+
+  const k12Snapshots: PublicationSnapshotRecord[] = k12Packages
+    .filter((pkg) => Boolean(pkg.publishedSnapshotId))
+    .map((pkg) => ({
+      snapshotId: pkg.publishedSnapshotId!,
+      entityType: 'package',
+      entityId: pkg.id,
+      version: 1,
+      publishedBy: 'TM-Lingo Seed',
+      publishedAt: pkg.updatedAt,
+      payload: pkg,
+    }));
 
   const starterSnapshots: PublicationSnapshotRecord[] = [
     {
@@ -783,8 +806,8 @@ export async function ensureCmsSeeded(): Promise<void> {
       entityId: 'story-fruit-market',
       version: 1,
       publishedBy: 'TM-Lingo Seed',
-      publishedAt: starterStories[0].updatedAt || new Date().toISOString(),
-      payload: starterStories[0],
+      publishedAt: starterStories[0]?.updatedAt || new Date().toISOString(),
+      payload: starterStories.find((s) => s.id === 'story-fruit-market') ?? starterStories[0],
     },
     {
       snapshotId: 'snap-story-sunny-farm-v1',
@@ -792,9 +815,11 @@ export async function ensureCmsSeeded(): Promise<void> {
       entityId: 'story-sunny-farm',
       version: 1,
       publishedBy: 'TM-Lingo Seed',
-      publishedAt: starterStories[1].updatedAt || new Date().toISOString(),
-      payload: starterStories[1],
+      publishedAt: starterStories[1]?.updatedAt || new Date().toISOString(),
+      payload: starterStories.find((s) => s.id === 'story-sunny-farm') ?? starterStories[1],
     },
+    ...buildPreschoolSnapshots(preschoolPackages, preschoolStories),
+    ...k12Snapshots,
   ];
 
   for (const snap of starterSnapshots) {
@@ -809,9 +834,26 @@ export async function ensureCmsSeeded(): Promise<void> {
   const pkgCol = await getMongoCollection<CmsLearningPackage>('learning_packages');
   if (pkgCol) {
     for (const pkg of starterPackages) {
-      const exists = await pkgCol.findOne({ id: pkg.id }, { projection: { _id: 1 } });
-      if (!exists) {
+      const existing = await pkgCol.findOne(
+        { id: pkg.id },
+        { projection: { _id: 0, publishedVersion: 1, concepts: 1, conceptCount: 1, publishedSnapshotId: 1 } }
+      );
+      if (!existing) {
         await pkgCol.insertOne(pkg);
+      } else if ((existing.publishedVersion ?? 1) <= 1) {
+        const existingSignature = (existing.concepts ?? [])
+          .map((c) => `${c.conceptId}:${c.assetRef}`)
+          .join('|');
+        const nextSignature = pkg.concepts
+          .map((c) => `${c.conceptId}:${c.assetRef}`)
+          .join('|');
+        if (
+          existingSignature !== nextSignature ||
+          existing.conceptCount !== pkg.conceptCount ||
+          existing.publishedSnapshotId !== pkg.publishedSnapshotId
+        ) {
+          await pkgCol.replaceOne({ id: pkg.id }, pkg);
+        }
       }
     }
   }
@@ -819,9 +861,18 @@ export async function ensureCmsSeeded(): Promise<void> {
   const storyCol = await getMongoCollection<StoryBook>('stories');
   if (storyCol) {
     for (const story of starterStories) {
-      const exists = await storyCol.findOne({ id: story.id }, { projection: { _id: 1 } });
-      if (!exists) {
+      const existing = await storyCol.findOne(
+        { id: story.id },
+        { projection: { _id: 0, publishedVersion: 1, coverAssetRef: 1, segments: 1 } }
+      );
+      if (!existing) {
         await storyCol.insertOne(story);
+      } else if ((existing.publishedVersion ?? 1) <= 1) {
+        const existingSig = `${existing.coverAssetRef}|${(existing.segments ?? []).map((s) => `${s.id}:${s.assetRef}`).join('|')}`;
+        const nextSig = `${story.coverAssetRef}|${story.segments.map((s) => `${s.id}:${s.assetRef}`).join('|')}`;
+        if (existingSig !== nextSig) {
+          await storyCol.replaceOne({ id: story.id }, story);
+        }
       }
     }
   }
@@ -1570,7 +1621,7 @@ export async function resolveLessonFromCms(params: {
     concepts.forEach((concept, idx) => {
       const learnLoc = getLoc(concept, learnLocale);
       const explainLoc = getLoc(concept, explainLocale);
-      const isPictureChoice = idx === 1;
+      const isPictureChoice = idx % 2 === 1;
       const actId = `act-${pkg.id}-guided-${isPictureChoice ? 'picture' : 'listen'}-${idx + 1}`;
       dynamicAnswerKeys.set(actId, {
         conceptId: concept.conceptId,

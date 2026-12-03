@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { SpaClientShell } from '@/components/shell/SpaClientShell';
+import { AdminClientShell } from '@/components/shell/AdminClientShell';
 import { ADMIN_SECTION_PATHS, isAdminSection } from '@/lib/adminRoutes';
 
 export const dynamicParams = false;
@@ -21,5 +21,5 @@ export default async function AdminSectionPage({
   if (!isAdminSection(section)) {
     notFound();
   }
-  return <SpaClientShell initialTab="admin" />;
+  return <AdminClientShell />;
 }

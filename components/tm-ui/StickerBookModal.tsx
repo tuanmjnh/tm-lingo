@@ -194,7 +194,7 @@ export function StickerBookModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? 'Sổ sưu tập Sticker & Thành tích' : 'Sticker Book & Achievements'}
@@ -204,7 +204,7 @@ export function StickerBookModal({
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.2 }}
         onClick={(e) => e.stopPropagation()}
-        className="glass rounded-2xl border border-hairline shadow-overlay w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="glass rounded-2xl border border-hairline shadow-overlay w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden"
       >
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-hairline flex flex-wrap items-center justify-between gap-4">

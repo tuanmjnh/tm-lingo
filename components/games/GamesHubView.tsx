@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
+  CalendarDays,
   Gamepad2,
   Layers,
   RotateCcw,
@@ -30,6 +31,7 @@ import {
   type StickerDefinition,
 } from '@/lib/learnerRewards';
 import {
+  buildDailyChallengeVocabulary,
   buildGameVocabulary,
   buildTrickyWordsGameVocabulary,
   mergeMixedLessonsVocabulary,
@@ -40,7 +42,7 @@ import {
 } from '@/components/experiences/MiniGameHub';
 import { Select } from '@/components/tm-ui/Select';
 
-export type GameDeckMode = 'package' | 'tricky' | 'mixed';
+export type GameDeckMode = 'package' | 'tricky' | 'mixed' | 'daily';
 
 interface GamesHubViewProps {
   learner: LearnerProfile;
@@ -104,7 +106,7 @@ export function GamesHubView({
 
   // Load active package lesson (used in 'package' mode and as fallback padding in 'tricky' mode)
   useEffect(() => {
-    if (deckMode === 'mixed') return;
+    if (deckMode === 'mixed' || deckMode === 'daily') return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -149,9 +151,9 @@ export function GamesHubView({
     reloadNonce,
   ]);
 
-  // Load up to 4 published packages in parallel for 'mixed' mode
+  // Load up to 4 published packages in parallel for 'mixed' and 'daily' modes
   useEffect(() => {
-    if (deckMode !== 'mixed') return;
+    if (deckMode !== 'mixed' && deckMode !== 'daily') return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -234,16 +236,30 @@ export function GamesHubView({
     [personalWords, packageItems, isVi]
   );
 
+  const todayDateKey = useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, []);
+
   const mixedItems = useMemo(
     () => mergeMixedLessonsVocabulary(mixedLessons, 10),
     [mixedLessons]
   );
 
+  const dailyItems = useMemo(
+    () => buildDailyChallengeVocabulary(mixedLessons, todayDateKey, 8),
+    [mixedLessons, todayDateKey]
+  );
+
   const gameItems = useMemo(() => {
     if (deckMode === 'tricky') return trickyDeck.items;
     if (deckMode === 'mixed') return mixedItems;
+    if (deckMode === 'daily') return dailyItems;
     return packageItems;
-  }, [deckMode, trickyDeck.items, mixedItems, packageItems]);
+  }, [deckMode, trickyDeck.items, mixedItems, dailyItems, packageItems]);
 
   const bestScores = useMemo(() => {
     if (rewardsTick < 0) return {};
@@ -262,15 +278,18 @@ export function GamesHubView({
       : '');
 
   const effectiveLearningLocale =
-    deckMode === 'mixed'
+    deckMode === 'mixed' || deckMode === 'daily'
       ? mixedLessons[0]?.learningLocale || learningLocale
       : lesson?.learningLocale || learningLocale;
 
   const gameLabel = (game: MiniGameId) => {
     if (game === 'memory') return messages.games.memoryTitle;
+    if (game === 'truefalse') return messages.games.trueFalseTitle;
     if (game === 'word') return messages.games.spellTitle;
+    if (game === 'wordsearch') return messages.games.wordSearchTitle;
     if (game === 'sprint') return messages.games.sprintTitle;
     if (game === 'listen') return messages.games.listenTitle;
+    if (game === 'fillblank') return messages.games.clozeTitle;
     if (game === 'sentence') return messages.games.sentenceTitle;
     if (game === 'dictation') return messages.games.dictationTitle;
     return messages.games.guessTitle;
@@ -306,7 +325,7 @@ export function GamesHubView({
           <div
             role="tablist"
             aria-label={isVi ? 'Nguồn bộ từ chơi game' : 'Mini-game deck source'}
-            className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
           >
             <button
               type="button"
@@ -379,11 +398,33 @@ export function GamesHubView({
                 </p>
               </div>
             </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deckMode === 'daily'}
+              onClick={() => setDeckMode('daily')}
+              className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                deckMode === 'daily'
+                  ? 'surface-selected'
+                  : 'border-hairline glass hover:border-hairline-strong'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-strong truncate">
+                  {isVi ? 'Thử thách hôm nay' : 'Daily Challenge'}
+                </p>
+                <p className="text-[11px] text-subtle truncate tabular-nums">
+                  {todayDateKey}
+                </p>
+              </div>
+            </button>
           </div>
 
           {deckMode === 'package' && (
-            <div className="flex flex-wrap items-end gap-4">
-              <label className="flex-1 min-w-[220px] space-y-1.5">
+            <div className="flex flex-wrap items-end gap-3 sm:gap-4">
+              <label className="min-w-0 w-full sm:w-auto sm:flex-1 sm:min-w-[220px] space-y-1.5">
                 <span className="text-xs font-semibold text-muted">
                   {messages.games.packageLabel}
                 </span>
@@ -441,6 +482,19 @@ export function GamesHubView({
                 {isVi
                   ? `Đang trộn từ vựng từ ${mixedLessons.length || 1} gói bài học phù hợp độ tuổi.`
                   : `Shuffling vocabulary across ${mixedLessons.length || 1} age-matched lesson packages.`}
+              </span>
+              <span className="font-semibold text-strong tabular-nums">
+                {gameItems.length} {isVi ? 'từ' : 'words'}
+              </span>
+            </div>
+          )}
+
+          {deckMode === 'daily' && (
+            <div className="rounded-xl surface-muted px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>
+                {isVi
+                  ? `Bộ từ thử thách riêng cho ngày ${todayDateKey} — tự động làm mới mỗi ngày từ các bài học phù hợp độ tuổi.`
+                  : `Fresh daily vocabulary deck for ${todayDateKey} — automatically rotated every day across your age-matched lessons.`}
               </span>
               <span className="font-semibold text-strong tabular-nums">
                 {gameItems.length} {isVi ? 'từ' : 'words'}
@@ -545,7 +599,9 @@ export function GamesHubView({
                   ? 'games-tricky'
                   : deckMode === 'mixed'
                     ? 'games-mixed'
-                    : lesson?.lessonId || activePackageId;
+                    : deckMode === 'daily'
+                      ? `games-daily-${todayDateKey}`
+                      : lesson?.lessonId || activePackageId;
               const best = recordGameBestScore(learner.id, game, wordsCount);
               if (best.isNewRecord) {
                 setNewBestBanner({ game, score: best.best });

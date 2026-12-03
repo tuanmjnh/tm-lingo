@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ensureServerInit, jsonError } from '@/server/auth/guards';
+import { consumeRateLimit, getRequestIp } from '@/server/security/rateLimit';
 import {
   normalizeTtsLocale,
   synthesizeSpeech,
@@ -29,56 +30,28 @@ const ttsRequestSchema = z.object({
     .optional(),
 });
 
-// Light sliding-window per-IP rate limiter (80 requests / minute)
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_REQUESTS = 80;
-
-const globalForRate = globalThis as unknown as {
-  __tmLingoTtsRate?: Map<string, number[]>;
-};
-
-function checkRateLimit(clientKey: string): boolean {
-  if (!globalForRate.__tmLingoTtsRate) {
-    globalForRate.__tmLingoTtsRate = new Map<string, number[]>();
-  }
-  const map = globalForRate.__tmLingoTtsRate;
-  const now = Date.now();
-  const timestamps = (map.get(clientKey) || []).filter(
-    (ts) => now - ts < RATE_WINDOW_MS
-  );
-  if (timestamps.length >= RATE_MAX_REQUESTS) {
-    map.set(clientKey, timestamps);
-    return false;
-  }
-  timestamps.push(now);
-  map.set(clientKey, timestamps);
-
-  // Periodic cleanup to keep map bounded
-  if (map.size > 500) {
-    for (const [key, list] of map.entries()) {
-      if (list.every((ts) => now - ts >= RATE_WINDOW_MS)) {
-        map.delete(key);
-      }
-    }
-  }
-  return true;
-}
-
-function getClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get('x-real-ip')?.trim() || 'local';
-}
-
 export async function POST(request: NextRequest) {
   await ensureServerInit();
 
-  const clientIp = getClientIp(request);
-  if (!checkRateLimit(clientIp)) {
-    return jsonError('Too many speech requests. Please wait a moment.', 429);
+  const clientIp = getRequestIp(request);
+  const rl = consumeRateLimit(`tts:${clientIp}`, {
+    limit: 80,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: 'Too many speech requests. Please wait a moment.',
+        retryAfterSeconds: rl.retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Retry-After': String(rl.retryAfterSeconds),
+        },
+      }
+    );
   }
 
   const body = await request.json().catch(() => null);
@@ -121,9 +94,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
-    return jsonError(
-      err instanceof Error ? err.message : 'Unable to synthesize speech audio.',
-      502
-    );
+    console.warn('[tts] synthesis failed:', err instanceof Error ? err.message : err);
+    return jsonError('Unable to synthesize speech audio right now.', 502);
   }
 }

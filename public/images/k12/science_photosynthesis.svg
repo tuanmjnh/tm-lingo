@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="100%" stop-color="#dcfce7"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  
+    <circle cx="88" cy="74" r="32" fill="#f59e0b"/>
+    <line x1="124" y1="96" x2="174" y2="128" stroke="#f59e0b" stroke-width="5" stroke-dasharray="6 6" stroke-linecap="round"/>
+    <path d="M164 214C164 138 228 96 312 104C304 188 244 234 164 214Z" fill="#22c55e" stroke="#15803d" stroke-width="6"/>
+    <path d="M142 238C188 196 238 156 292 122" stroke="#15803d" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="282" cy="70" r="18" fill="#e0f2fe" stroke="#0284c7" stroke-width="4"/>
+    <text x="282" y="76" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#0369a1">O₂</text>
+    <path d="M110 218C110 218 98 236 98 244C98 251 104 256 110 256C116 256 122 251 122 244C122 236 110 218 110 218Z" fill="#0ea5e9"/>
+  
+</svg>

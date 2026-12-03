@@ -6,12 +6,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import type { NotificationCampaign } from '@/packages/contracts/types';
 import { apiClient } from '@/lib/apiClient';
+import { acquireOverlayScrollLock } from '@/lib/overlayScrollLock';
+import { Button } from '@/components/tm-ui/Button';
 
 interface NotificationBellProps {
   userId: string;
   interfaceLocale: string;
   onNavigateTab: (
-    tab: 'home' | 'learn' | 'stories' | 'audiobooks' | 'parents' | 'admin'
+    tab: 'home' | 'learn' | 'games' | 'stories' | 'audiobooks' | 'parents'
   ) => void;
 }
 
@@ -75,17 +77,16 @@ export function NotificationBell({
     }
   }, [open, fetchNotifications]);
 
-  // Close slideover on Escape and lock body scroll while open
+  // Close slideover on Escape and lock shell scroll while open
   useEffect(() => {
     if (!open) return;
+    const releaseScrollLock = acquireOverlayScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
@@ -135,7 +136,7 @@ export function NotificationBell({
           <AnimatePresence>
             {open && (
               <div
-                className="fixed inset-0 z-50 flex justify-end"
+                className="fixed inset-0 z-[70] flex justify-end overflow-hidden"
                 role="dialog"
                 aria-modal="true"
                 aria-label={isVi ? 'Hộp thư thông báo' : 'Notification inbox'}
@@ -147,7 +148,7 @@ export function NotificationBell({
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.18 }}
                   onClick={() => setOpen(false)}
-                  className="fixed inset-0 scrim backdrop-blur-[2px]"
+                  className="fixed inset-0 scrim backdrop-blur-[2px] touch-none"
                   aria-hidden="true"
                 />
 
@@ -160,12 +161,12 @@ export function NotificationBell({
                     duration: 0.24,
                     ease: [0.16, 1, 0.3, 1],
                   }}
-                  className="relative z-10 w-full max-w-md glass border-l border-hairline shadow-overlay h-full flex flex-col"
+                  className="relative z-10 w-full max-w-md glass-strong border-l border-hairline shadow-overlay h-full max-h-full flex flex-col overflow-hidden"
                 >
                   {/* Drawer Header */}
                   <div className="px-5 py-4 border-b border-hairline flex items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-accent-soft text-accent shrink-0">
+                      <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-accent-soft text-accent shrink-0">
                         <Bell className="w-4 h-4" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
@@ -188,9 +189,9 @@ export function NotificationBell({
                       type="button"
                       onClick={() => setOpen(false)}
                       aria-label={isVi ? 'Đóng thông báo' : 'Close notifications'}
-                      className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-subtle hover:bg-surface-strong hover:text-strong transition-colors shrink-0 cursor-pointer"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-subtle hover:bg-surface-strong hover:text-strong transition-colors shrink-0 cursor-pointer"
                     >
-                      <X className="w-5 h-5" aria-hidden="true" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
 
@@ -211,7 +212,7 @@ export function NotificationBell({
                   )}
 
                   {/* Scrollable Notification List */}
-                  <div className="flex-1 overflow-y-auto divide-y divide-hairline">
+                  <div className="tm-scroll-pane flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y divide-y divide-hairline">
                     {loading && items.length === 0 ? (
                       <div className="px-5 py-12 text-center text-sm text-subtle">
                         {isVi
@@ -288,26 +289,25 @@ export function NotificationBell({
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="square"
         onClick={() => setOpen(true)}
         aria-label={isVi ? 'Mở thông báo' : 'Open notifications'}
         aria-expanded={open}
         aria-haspopup="dialog"
         title={isVi ? 'Thông báo' : 'Notifications'}
-        className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors shrink-0 cursor-pointer ${
-          open
-            ? 'border-accent bg-accent-soft'
-            : 'border-hairline glass text-muted hover:text-strong hover:bg-surface'
+        className={`relative shrink-0 ${
+          open ? 'border-accent bg-accent-soft text-accent' : ''
         }`}
       >
-        <Bell className="w-[18px] h-[18px]" aria-hidden="true" />
+        <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full btn-accent text-[10px] font-bold leading-[18px] text-center tabular-nums">
+          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-accent-solid text-[10px] font-semibold leading-none flex items-center justify-center tabular-nums">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
-      </button>
+      </Button>
 
       {slideoverPortal}
     </>

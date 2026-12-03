@@ -169,6 +169,14 @@ export const apiClient = {
       }
     ),
 
+  deleteLearner: (learnerId: string) =>
+    apiFetch<{ removed: boolean; learnerId: string }>(
+      `/api/v1/learners/${encodeURIComponent(learnerId)}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+
   updateLearnerPreferences: (
     learnerId: string,
     patch: Partial<LearnerPreferences>

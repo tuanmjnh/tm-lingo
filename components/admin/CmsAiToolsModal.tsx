@@ -64,12 +64,12 @@ export function SafetyReviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 scrim backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? 'Kiểm duyệt an toàn trẻ em AI' : 'AI Child Safety Review'}
     >
-      <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="glass-strong rounded-2xl border border-hairline shadow-overlay w-full max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-hairline flex items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-accent">

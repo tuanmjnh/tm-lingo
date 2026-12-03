@@ -258,16 +258,18 @@ export const AdminNotificationBell: React.FC<AdminNotificationBellProps> = ({
   return (
     <>
       <Button
-        variant="ghost"
+        variant="secondary"
         size="square"
         onClick={() => setOpen(true)}
         aria-label={isVi ? 'Thông báo vận hành quản trị' : 'Admin operational alerts'}
         title={isVi ? 'Thông báo quản trị' : 'Admin alerts'}
-        className="relative"
+        className={`relative shrink-0 ${
+          open ? 'border-accent bg-accent-soft text-accent' : ''
+        }`}
       >
-        <Bell className="w-4 h-4" />
+        <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-accent-solid text-white text-[10px] font-semibold tabular-nums flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-accent-solid text-[10px] font-semibold leading-none flex items-center justify-center tabular-nums">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -370,7 +372,7 @@ export const AdminNotificationBell: React.FC<AdminNotificationBellProps> = ({
                     onClick={() => handleOpenItem(item)}
                     className={`w-full text-left rounded-xl border p-3 transition-colors cursor-pointer flex items-start gap-3 ${
                       isUnread
-                        ? 'border-accent bg-accent-soft/40 hover:bg-surface'
+                        ? 'border-accent bg-accent-soft hover:bg-surface'
                         : 'border-hairline surface-muted hover:bg-surface'
                     }`}
                   >

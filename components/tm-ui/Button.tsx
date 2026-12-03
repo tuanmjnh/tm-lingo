@@ -23,7 +23,7 @@ const SIZE_CLASS: Record<ButtonSize, string> = {
   md: 'h-7 px-2.5 text-[11.5px]',
   lg: 'h-8 px-3 text-xs',
   icon: 'h-6 w-6 p-0',
-  square: 'h-9 w-9 p-0',
+  square: 'h-8 w-8 p-0',
 };
 
 export interface ButtonProps

@@ -475,15 +475,54 @@ interface WikiSearchHit {
   wordcount?: number;
 }
 
-const WIKISOURCE_CATEGORY_QUERY: Record<StoryCategoryKey, string> = {
-  fables: 'Sự tích',
-  animals: 'Truyện cổ tích',
-  bedtime: 'Truyện cổ tích',
-  adventure: 'Truyền kỳ',
-  science: 'Sự tích',
-  'life-skills': 'Truyện ngắn',
-  classics: 'Truyện ngắn',
+const WIKISOURCE_CATEGORY_QUERY_BY_LOCALE: Record<
+  string,
+  Record<StoryCategoryKey, string>
+> = {
+  vi: {
+    fables: 'Sự tích',
+    animals: 'Truyện cổ tích',
+    bedtime: 'Truyện cổ tích',
+    adventure: 'Truyền kỳ',
+    science: 'Sự tích',
+    'life-skills': 'Truyện ngắn',
+    classics: 'Truyện ngắn',
+  },
+  en: {
+    fables: 'Fairy Tales',
+    animals: 'Aesop Fables',
+    bedtime: 'Bedtime Stories',
+    adventure: 'Adventure Tales',
+    science: 'Nature Stories',
+    'life-skills': 'Children Stories',
+    classics: 'Fairy Tales',
+  },
+  fr: {
+    fables: 'Contes de Perrault',
+    animals: 'Fables de La Fontaine',
+    bedtime: 'Contes de fées',
+    adventure: 'Contes',
+    science: 'Histoires naturelles',
+    'life-skills': 'Contes pour enfants',
+    classics: 'Fables',
+  },
+  ja: {
+    fables: '昔話',
+    animals: '桃太郎',
+    bedtime: '童話',
+    adventure: '浦島太郎',
+    science: '自然',
+    'life-skills': '童話',
+    classics: '童話',
+  },
 };
+
+function getWikisourceQuery(locale: string, category?: StoryCategoryKey): string {
+  const table =
+    WIKISOURCE_CATEGORY_QUERY_BY_LOCALE[locale] ??
+    WIKISOURCE_CATEGORY_QUERY_BY_LOCALE.en;
+  return category ? table[category] : table.fables;
+}
 
 function cleanWikisourceHtml(html: string): string {
   // Remove MediaWiki navigation/header/footer/edit tables before extracting clean text
@@ -513,13 +552,13 @@ async function fetchWikisourceViItems(
   source: StorySourceConfig,
   options: { category?: StoryCategoryKey; q?: string }
 ): Promise<ResolvedFeedItem[]> {
+  const locale = source.defaultLocale || 'vi';
   const searchQuery = options.q?.trim()
     ? options.q.trim().slice(0, 80)
-    : options.category
-      ? WIKISOURCE_CATEGORY_QUERY[options.category]
-      : 'Sự tích';
+    : getWikisourceQuery(locale, options.category);
 
   const url = new URL(source.baseUrl);
+  const hostLabel = url.hostname;
   url.searchParams.set('action', 'query');
   url.searchParams.set('list', 'search');
   url.searchParams.set('srsearch', searchQuery);
@@ -543,13 +582,16 @@ async function fetchWikisourceViItems(
     query?: { search?: WikiSearchHit[] };
   };
   const hits = Array.isArray(payload.query?.search) ? payload.query!.search! : [];
+  const minWords = locale === 'ja' ? 80 : 160;
 
   const items: ResolvedFeedItem[] = hits
     .filter((h) => {
       if (!h.pageid || !h.title) return false;
       // Skip meta/index/preface subpages or tiny stubs
-      if (/(\/Tựa|\/Lời |Mục lục|Thể loại:)/i.test(h.title)) return false;
-      if (typeof h.wordcount === 'number' && h.wordcount < 160) return false;
+      if (/(\/Tựa|\/Lời |Mục lục|Thể loại:|Index:|Author:|Portal:|Catégorie:)/i.test(h.title)) {
+        return false;
+      }
+      if (typeof h.wordcount === 'number' && h.wordcount < minWords) return false;
       return true;
     })
     .slice(0, 12)
@@ -569,18 +611,26 @@ async function fetchWikisourceViItems(
           sourceName: source.name,
           adapterType: 'wikisource',
           title,
-          titleVi: title,
-          author: 'Kho Văn Học & Cổ Tích Mở (vi.wikisource.org)',
+          titleVi: locale === 'vi' ? title : undefined,
+          author: `Wikisource (${hostLabel})`,
           summary: snippet
             ? `${snippet.slice(0, 210)}...`
-            : `Truyện dài Tiếng Việt (~${words} từ) chia chương đọc & nghe sách nói không giới hạn.`,
-          summaryVi: snippet
-            ? `${snippet.slice(0, 210)}...`
-            : `Truyện dài Tiếng Việt (~${words} từ) chia chương đọc & nghe sách nói không giới hạn.`,
+            : locale === 'vi'
+              ? `Truyện dài Tiếng Việt (~${words} từ) chia chương đọc & nghe sách nói không giới hạn.`
+              : `Open-library story (~${words} words) automatically split into chapters for reading & listening.`,
+          summaryVi:
+            locale === 'vi'
+              ? snippet
+                ? `${snippet.slice(0, 210)}...`
+                : `Truyện dài Tiếng Việt (~${words} từ) chia chương đọc & nghe sách nói không giới hạn.`
+              : undefined,
           category: inferredCategory,
-          ageBands: ['6-8', '9-11', '12-14', '15-18'],
-          locale: 'vi',
-          availableLocales: ['vi'],
+          ageBands:
+            source.ageBands.length > 0
+              ? source.ageBands
+              : ['6-8', '9-11', '12-14', '15-18'],
+          locale,
+          availableLocales: [locale],
           coverAssetRef:
             CATEGORY_FALLBACK_ART[inferredCategory] || 'img-story-sunny-farm',
           storyFormat: 'long_story',
@@ -1393,17 +1443,19 @@ export async function importStoryFromSource(params: {
       throw new Error('Trang này chưa có đủ nội dung truyện để đọc dài.');
     }
 
+    const locale = source.defaultLocale || 'vi';
+    const hostLabel = new URL(source.baseUrl).hostname;
     const category = inferCategoryFromText(`${title} ${cleanText.slice(0, 500)}`, source.categories);
     const coverAssetRef = CATEGORY_FALLBACK_ART[category] || 'img-story-sunny-farm';
     const segments = splitPlainTextToSegments({
       storyId,
       text: cleanText,
-      locale: 'vi',
+      locale,
       coverAssetRef,
       category,
       maxPages: 30,
-      targetChars: 1050,
-      chapterPrefix: 'Phần',
+      targetChars: locale === 'ja' ? 550 : 1050,
+      chapterPrefix: locale === 'vi' ? 'Phần' : 'Chapter',
     });
 
     const summarySnippet = cleanText.replace(/\s+/g, ' ').slice(0, 230);
@@ -1416,13 +1468,15 @@ export async function importStoryFromSource(params: {
       learningPackageId: '',
       ageBands: source.ageBands.length > 0 ? source.ageBands : ['6-8', '9-11', '12-14', '15-18'],
       coverAssetRef,
-      availableLocales: ['vi'],
+      availableLocales: [locale],
       availableExplanationLocales: ['vi', 'en'],
       titles: {
+        [locale]: title,
         vi: title,
         en: title,
       },
       summaries: {
+        [locale]: `${summarySnippet}...`,
         vi: `${summarySnippet}...`,
         en: `${summarySnippet}...`,
       },
@@ -1434,7 +1488,7 @@ export async function importStoryFromSource(params: {
       sourceId: source.id,
       sourceName: source.name.vi,
       externalId: params.externalId,
-      author: 'Kho Văn Học & Cổ Tích Mở (vi.wikisource.org)',
+      author: `Wikisource (${hostLabel})`,
       status: 'published',
       publishedVersion: 1,
       archivedAt: null,

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  
+    <path d="M108 158C108 128 134 106 164 110C178 80 226 76 248 104C278 104 300 126 300 156C300 184 278 202 250 202H144C122 202 108 182 108 158Z" fill="#ffffff" stroke="#0284c7" stroke-width="6"/>
+    <path d="M150 226C150 226 138 244 138 252C138 259 144 264 150 264C156 264 162 259 162 252C162 244 150 226 150 226Z" fill="#0ea5e9"/>
+    <path d="M200 218C200 218 188 236 188 244C188 251 194 256 200 256C206 256 212 251 212 244C212 236 200 218 200 218Z" fill="#0284c7"/>
+    <path d="M250 226C250 226 238 244 238 252C238 259 244 264 250 264C256 264 262 259 262 252C262 244 250 226 250 226Z" fill="#0ea5e9"/>
+    <circle cx="172" cy="146" r="10" fill="#bae6fd"/><circle cx="206" cy="136" r="14" fill="#bae6fd"/><circle cx="236" cy="156" r="11" fill="#bae6fd"/>
+  
+</svg>

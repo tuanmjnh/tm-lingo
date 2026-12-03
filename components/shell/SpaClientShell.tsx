@@ -10,8 +10,7 @@ type AppTab =
   | 'games'
   | 'stories'
   | 'audiobooks'
-  | 'parents'
-  | 'admin';
+  | 'parents';
 
 const App = dynamic(() => import('@/components/shell/App').then((m) => m.App), {
   ssr: false,

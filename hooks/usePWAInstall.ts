@@ -1,3 +1,5 @@
+'use client';
+
 import { useEffect, useState } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -10,6 +12,8 @@ export function usePWAInstall() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isMacSafari, setIsMacSafari] = useState(false);
+  const [isInIframe, setIsInIframe] = useState(false);
 
   useEffect(() => {
     const isStandalone =
@@ -18,9 +22,27 @@ export function usePWAInstall() {
         true;
     setIsInstalled(isStandalone);
 
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
+    let embedded = false;
+    try {
+      embedded = window.self !== window.top;
+    } catch {
+      embedded = true;
+    }
+    setIsInIframe(embedded);
+
+    const ua = window.navigator.userAgent.toLowerCase();
+    // Covers iPhone, iPod, older iPad, AND iPadOS 13+ which reports Macintosh UA with touch points
+    const isIPadOS =
+      window.navigator.platform === 'MacIntel' &&
+      window.navigator.maxTouchPoints > 1;
+    const isIOSDevice = /iphone|ipad|ipod/.test(ua) || isIPadOS;
     setIsIOS(isIOSDevice);
+
+    // Desktop macOS Safari (Sonoma 14+ supports File / Share -> Add to Dock)
+    const isSafariEngine =
+      /safari/.test(ua) &&
+      !/chrome|crios|crmo|fxios|edg|edgios|opr|opera|android|firefox/.test(ua);
+    setIsMacSafari(!isIOSDevice && isSafariEngine && /macintosh|mac os x/.test(ua));
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -60,6 +82,9 @@ export function usePWAInstall() {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isMacSafari,
+    isSafari: isIOS || isMacSafari,
+    isInIframe,
     install,
   };
 }

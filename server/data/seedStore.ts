@@ -563,6 +563,50 @@ export class LingoRepository {
     return updated;
   }
 
+  async deleteLearner(
+    parentAccountId: string,
+    learnerId: string
+  ): Promise<boolean> {
+    const col = await getMongoCollection<LearnerProfile>('learners');
+    if (col) {
+      const res = await col.deleteOne({ id: learnerId, parentAccountId });
+      if (res.deletedCount === 0) {
+        return false;
+      }
+      const progCol = await getMongoCollection<LessonProgressRecord>('progress');
+      if (progCol) {
+        await progCol.deleteMany({ learnerId });
+      }
+      const posCol = await getMongoCollection<StoryReadingPosition>(
+        'story_positions'
+      );
+      if (posCol) {
+        await posCol.deleteMany({ learnerId });
+      }
+      this.learners.delete(learnerId);
+      for (const [k, v] of this.progress.entries()) {
+        if (v.learnerId === learnerId) this.progress.delete(k);
+      }
+      for (const [k, v] of this.storyPositions.entries()) {
+        if (v.learnerId === learnerId) this.storyPositions.delete(k);
+      }
+      return true;
+    }
+
+    const existing = this.learners.get(learnerId);
+    if (!existing || existing.parentAccountId !== parentAccountId) {
+      return false;
+    }
+    this.learners.delete(learnerId);
+    for (const [k, v] of this.progress.entries()) {
+      if (v.learnerId === learnerId) this.progress.delete(k);
+    }
+    for (const [k, v] of this.storyPositions.entries()) {
+      if (v.learnerId === learnerId) this.storyPositions.delete(k);
+    }
+    return true;
+  }
+
   async updateLearnerPreferences(
     parentAccountId: string,
     learnerId: string,

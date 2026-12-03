@@ -317,6 +317,98 @@ const BUILTIN_STORAGE_DEFINITIONS: ProviderDefinitionView[] = [
     defaultValues: { pathPrefix: 'media' },
     builtIn: true,
   },
+  {
+    key: 'digitalocean_spaces',
+    kind: 'storage',
+    name: 'DigitalOcean Spaces',
+    description:
+      'S3-compatible object storage with built-in global CDN and Singapore (sgp1) region.',
+    adapter: 's3',
+    docsUrl: 'https://docs.digitalocean.com/products/spaces/',
+    fields: s3Fields('https://sgp1.digitaloceanspaces.com', 'sgp1'),
+    defaultValues: {
+      region: 'sgp1',
+      endpoint: 'https://sgp1.digitaloceanspaces.com',
+      pathPrefix: 'media',
+    },
+    builtIn: true,
+  },
+  {
+    key: 'gcs_s3',
+    kind: 'storage',
+    name: 'Google Cloud Storage (S3 Interop)',
+    description:
+      'Google Cloud Storage bucket via HMAC S3 interoperability keys.',
+    adapter: 's3',
+    docsUrl: 'https://cloud.google.com/storage/docs/interoperability',
+    fields: s3Fields('https://storage.googleapis.com', 'auto'),
+    defaultValues: {
+      region: 'auto',
+      endpoint: 'https://storage.googleapis.com',
+      pathPrefix: 'media',
+    },
+    builtIn: true,
+  },
+  {
+    key: 'wasabi',
+    kind: 'storage',
+    name: 'Wasabi Hot Cloud Storage',
+    description:
+      'Predictable flat-rate S3-compatible storage with zero egress or API request fees.',
+    adapter: 's3',
+    docsUrl: 'https://docs.wasabi.com/',
+    fields: s3Fields('https://s3.ap-southeast-1.wasabisys.com', 'ap-southeast-1'),
+    defaultValues: {
+      region: 'ap-southeast-1',
+      endpoint: 'https://s3.ap-southeast-1.wasabisys.com',
+      pathPrefix: 'media',
+    },
+    builtIn: true,
+  },
+  {
+    key: 'tigris',
+    kind: 'storage',
+    name: 'Tigris Data (Global S3)',
+    description:
+      'Globally distributed S3-compatible object storage with 5 GB free tier and automatic edge caching.',
+    adapter: 's3',
+    docsUrl: 'https://www.tigrisdata.com/docs/',
+    fields: s3Fields('https://fly.storage.tigris.dev', 'auto'),
+    defaultValues: {
+      region: 'auto',
+      endpoint: 'https://fly.storage.tigris.dev',
+      pathPrefix: 'media',
+    },
+    builtIn: true,
+  },
+  {
+    key: 'oracle_oci',
+    kind: 'storage',
+    name: 'Oracle Cloud Object Storage (S3)',
+    description:
+      'OCI Object Storage S3 Compatibility API with 20 GB Always Free tier.',
+    adapter: 's3',
+    docsUrl:
+      'https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/s3compatibleapi.htm',
+    fields: s3Fields(
+      'https://<namespace>.compat.objectstorage.ap-singapore-1.oraclecloud.com',
+      'ap-singapore-1'
+    ),
+    defaultValues: { region: 'ap-singapore-1', pathPrefix: 'media' },
+    builtIn: true,
+  },
+  {
+    key: 'idrive_e2',
+    kind: 'storage',
+    name: 'IDrive e2',
+    description:
+      'High-speed S3-compatible object storage with Singapore edge endpoints and 10 GB free tier.',
+    adapter: 's3',
+    docsUrl: 'https://www.idrive.com/s3-storage-e2/faq',
+    fields: s3Fields('https://<endpoint>.idrivee2.com', 'us-east-1'),
+    defaultValues: { region: 'us-east-1', pathPrefix: 'media' },
+    builtIn: true,
+  },
 ];
 
 function aiFields(defaultBaseUrl: string, keyless: boolean): ProviderFieldDefinition[] {
@@ -339,20 +431,123 @@ function aiFields(defaultBaseUrl: string, keyless: boolean): ProviderFieldDefini
   ];
 }
 
-const BUILTIN_AI_DEFINITIONS: ProviderDefinitionView[] = AI_PROVIDERS.map((provider) => ({
-  key: provider.key,
-  kind: 'ai',
-  name: provider.name,
-  description: provider.family,
-  adapter:
-    provider.key === 'google_ai' || provider.key === 'google' || provider.key === 'gemini'
-      ? 'google_ai'
-      : 'openai_compatible',
-  docsUrl: provider.docsUrl ?? undefined,
-  fields: aiFields(provider.defaultBaseUrl ?? '', Boolean(provider.keyless)),
-  defaultValues: { baseUrl: provider.defaultBaseUrl ?? '' },
-  builtIn: true,
-}));
+const EXTRA_AI_DEFINITIONS: ProviderDefinitionView[] = [
+  {
+    key: 'xai',
+    kind: 'ai',
+    name: 'xAI (Grok)',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://docs.x.ai/api',
+    fields: aiFields('https://api.x.ai/v1', false),
+    defaultValues: { baseUrl: 'https://api.x.ai/v1' },
+    builtIn: true,
+  },
+  {
+    key: 'perplexity',
+    kind: 'ai',
+    name: 'Perplexity AI',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://docs.perplexity.ai/',
+    fields: aiFields('https://api.perplexity.ai', false),
+    defaultValues: { baseUrl: 'https://api.perplexity.ai' },
+    builtIn: true,
+  },
+  {
+    key: 'fireworks',
+    kind: 'ai',
+    name: 'Fireworks AI',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://docs.fireworks.ai/',
+    fields: aiFields('https://api.fireworks.ai/inference/v1', false),
+    defaultValues: { baseUrl: 'https://api.fireworks.ai/inference/v1' },
+    builtIn: true,
+  },
+  {
+    key: 'sambanova',
+    kind: 'ai',
+    name: 'SambaNova Cloud',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://docs.sambanova.ai/',
+    fields: aiFields('https://api.sambanova.ai/v1', false),
+    defaultValues: { baseUrl: 'https://api.sambanova.ai/v1' },
+    builtIn: true,
+  },
+  {
+    key: 'dashscope',
+    kind: 'ai',
+    name: 'Alibaba Qwen (DashScope)',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://www.alibabacloud.com/help/en/model-studio/',
+    fields: aiFields(
+      'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+      false
+    ),
+    defaultValues: {
+      baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    },
+    builtIn: true,
+  },
+  {
+    key: 'moonshot',
+    kind: 'ai',
+    name: 'Moonshot AI (Kimi)',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://platform.moonshot.ai/docs',
+    fields: aiFields('https://api.moonshot.ai/v1', false),
+    defaultValues: { baseUrl: 'https://api.moonshot.ai/v1' },
+    builtIn: true,
+  },
+  {
+    key: 'siliconflow',
+    kind: 'ai',
+    name: 'SiliconFlow',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://docs.siliconflow.com/',
+    fields: aiFields('https://api.siliconflow.com/v1', false),
+    defaultValues: { baseUrl: 'https://api.siliconflow.com/v1' },
+    builtIn: true,
+  },
+  {
+    key: 'lm_studio',
+    kind: 'ai',
+    name: 'LM Studio (Local)',
+    description: 'openai-compatible',
+    adapter: 'openai_compatible',
+    docsUrl: 'https://lmstudio.ai/docs/developer/openai-compat',
+    fields: aiFields('http://127.0.0.1:1234/v1', true),
+    defaultValues: { baseUrl: 'http://127.0.0.1:1234/v1' },
+    builtIn: true,
+  },
+];
+
+const BUILTIN_AI_KEY_SET = new Set(AI_PROVIDERS.map((p) => p.key));
+
+const BUILTIN_AI_DEFINITIONS: ProviderDefinitionView[] = [
+  ...AI_PROVIDERS.map((provider) => ({
+    key: provider.key,
+    kind: 'ai' as const,
+    name: provider.name,
+    description: provider.family,
+    adapter:
+      provider.key === 'google_ai' ||
+      provider.key === 'google' ||
+      provider.key === 'gemini'
+        ? 'google_ai'
+        : 'openai_compatible',
+    docsUrl: provider.docsUrl ?? undefined,
+    fields: aiFields(provider.defaultBaseUrl ?? '', Boolean(provider.keyless)),
+    defaultValues: { baseUrl: provider.defaultBaseUrl ?? '' },
+    builtIn: true,
+  })),
+  ...EXTRA_AI_DEFINITIONS.filter((def) => !BUILTIN_AI_KEY_SET.has(def.key)),
+];
 
 const BUILTIN_DEFINITIONS: ProviderDefinitionView[] = [
   ...BUILTIN_STORAGE_DEFINITIONS,

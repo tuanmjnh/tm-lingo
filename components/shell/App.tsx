@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
@@ -27,16 +27,15 @@ import type {
   AccountType,
   AgeGroupConfig,
   AuthUserProfile,
-  DeleteMode,
   ExperienceMode,
   LearnerPreferences,
   LearnerProfile,
   LearningPackageSummary,
   LessonProgressRecord,
   LocaleConfig,
-  MediaAssetRecord,
 } from '@/packages/contracts/types';
 import {
+  formatFirebaseAuthError,
   reloadParentAuthUser,
   resendParentVerificationEmail,
   signInParentWithEmail,
@@ -46,8 +45,10 @@ import {
   subscribeParentAuth,
 } from '@/lib/firebaseAuth';
 import { apiClient } from '@/lib/apiClient';
+import { getPackageCoverAssetRef } from '@/lib/assetRegistry';
 import {
   createFirestoreLearner,
+  deleteFirestoreLearner,
   ensureParentAccount,
   getAccountDoc,
   listFirestoreLearners,
@@ -63,7 +64,11 @@ import {
   updateFirestoreParentalGate,
   upsertAccountDoc,
 } from '@/lib/firestoreService';
-import { enqueueOfflineMutation, flushOfflineQueue } from '@/lib/offlineQueue';
+import {
+  enqueueOfflineMutation,
+  flushOfflineQueue,
+  shouldQueueOfflineError,
+} from '@/lib/offlineQueue';
 import {
   applySyncedLearnerRewards,
   applySyncedParentalGate,
@@ -102,7 +107,6 @@ import { AppLoadingScreen } from '@/components/tm-ui/AppLoadingScreen';
 import { ModuleLoadingFallback } from '@/components/tm-ui/ModuleLoadingFallback';
 import { Button } from '@/components/tm-ui/Button';
 import { Select } from '@/components/tm-ui/Select';
-import { getAdminPath, type AdminSection } from '@/lib/adminRoutes';
 
 // Lightweight helper kept local so AiRoleplayPractice stays code-split
 function isLearnerEligibleForRoleplay(learner: LearnerProfile): boolean {
@@ -164,32 +168,7 @@ const StudentSelfHub = dynamic(
     import('@/components/student/StudentSelfHub').then((m) => m.StudentSelfHub),
   { loading: () => <ModuleLoadingFallback variant="panel" /> }
 );
-const AdminWorkspace = dynamic(
-  () =>
-    import('@/components/admin/AdminWorkspace').then((m) => m.AdminWorkspace),
-  { loading: () => <ModuleLoadingFallback variant="workspace" /> }
-);
-const AdminLoginView = dynamic(
-  () =>
-    import('@/components/admin/AdminLoginView').then((m) => m.AdminLoginView),
-  { loading: () => <ModuleLoadingFallback variant="panel" /> }
-);
-const AdminNotificationBell = dynamic(
-  () =>
-    import('@/components/admin/AdminNotificationBell').then(
-      (m) => m.AdminNotificationBell
-    ),
-  { ssr: false }
-);
-
 // Heavy overlays & modals (loaded only when opened)
-const AdminSettingsSlideover = dynamic(
-  () =>
-    import('@/components/admin/AdminSettingsSlideover').then(
-      (m) => m.AdminSettingsSlideover
-    ),
-  { ssr: false }
-);
 const SettingsSlideover = dynamic(
   () =>
     import('@/components/tm-ui/SettingsSlideover').then(
@@ -246,18 +225,38 @@ type AppTab =
   | 'games'
   | 'stories'
   | 'audiobooks'
-  | 'parents'
-  | 'admin';
+  | 'parents';
 
 interface AppProps {
   initialTab?: AppTab;
 }
 
+const CONSUMER_TABS: ReadonlySet<string> = new Set([
+  'home',
+  'learn',
+  'games',
+  'stories',
+  'audiobooks',
+  'parents',
+]);
+
 export function App({ initialTab = 'home' }: AppProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const [activeTab, setActiveTab] = useState<AppTab>(initialTab);
 
+  // If the URL ever enters /admin (e.g. typed directly in preview bar or via pushState/popstate),
+  // perform a clean hard navigation so Next.js mounts the isolated AdminClientShell.
+  useEffect(() => {
+    const currentPath = pathname || window.location.pathname;
+    if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
+      window.location.assign(
+        new URL(`${currentPath}${window.location.search}`, window.location.origin)
+          .href
+      );
+    }
+  }, [pathname]);
+
+  // One-time mount sync for deep links, hash anchors, and legacy ?tab=admin bookmarks
   useEffect(() => {
     if (window.location.hash) {
       const hashId = window.location.hash.slice(1);
@@ -272,71 +271,49 @@ export function App({ initialTab = 'home' }: AppProps) {
       }
     }
 
-    const pathSegment = (pathname || (typeof window !== 'undefined' ? window.location.pathname : ''))
-      .replace(/^\/+/, '')
-      .split('/')[0];
+    const pathSegment = window.location.pathname.replace(/^\/+/, '').split('/')[0];
+    const param = new URLSearchParams(window.location.search).get('tab');
 
-    if (initialTab === 'admin' || pathSegment === 'admin') {
-      setActiveTab('admin');
+    if (pathSegment === 'admin' || param === 'admin') {
+      const target =
+        pathSegment === 'admin'
+          ? `${window.location.pathname}${window.location.search}`
+          : '/admin';
+      window.location.assign(target);
       return;
     }
-    if (
-      pathSegment === 'home' ||
-      pathSegment === 'learn' ||
-      pathSegment === 'games' ||
-      pathSegment === 'stories' ||
-      pathSegment === 'audiobooks' ||
-      pathSegment === 'parents'
-    ) {
+
+    if (CONSUMER_TABS.has(pathSegment)) {
       setActiveTab(pathSegment as AppTab);
       return;
     }
-    const param = typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('tab')
-      : null;
-    if (
-      param === 'home' ||
-      param === 'learn' ||
-      param === 'games' ||
-      param === 'stories' ||
-      param === 'audiobooks' ||
-      param === 'parents' ||
-      param === 'admin'
-    ) {
+
+    if (param && CONSUMER_TABS.has(param)) {
       setActiveTab(param as AppTab);
     }
-  }, [initialTab, pathname]);
+  }, []);
 
   // SPA browser navigation (Back / Forward button handling)
   useEffect(() => {
     const handlePopState = () => {
       const pathSegment = window.location.pathname.replace(/^\/+/, '').split('/')[0];
-      if (pathSegment === 'admin') {
-        setActiveTab('admin');
-      } else if (
-        pathSegment === 'home' ||
-        pathSegment === 'learn' ||
-        pathSegment === 'games' ||
-        pathSegment === 'stories' ||
-        pathSegment === 'audiobooks' ||
-        pathSegment === 'parents'
-      ) {
+      const param = new URLSearchParams(window.location.search).get('tab');
+
+      if (pathSegment === 'admin' || param === 'admin') {
+        const target =
+          pathSegment === 'admin'
+            ? `${window.location.pathname}${window.location.search}`
+            : '/admin';
+        window.location.assign(target);
+        return;
+      }
+
+      if (CONSUMER_TABS.has(pathSegment)) {
         setActiveTab(pathSegment as AppTab);
+      } else if (param && CONSUMER_TABS.has(param)) {
+        setActiveTab(param as AppTab);
       } else {
-        const param = new URLSearchParams(window.location.search).get('tab');
-        if (
-          param === 'home' ||
-          param === 'learn' ||
-          param === 'games' ||
-          param === 'stories' ||
-          param === 'audiobooks' ||
-          param === 'parents' ||
-          param === 'admin'
-        ) {
-          setActiveTab(param as AppTab);
-        } else {
-          setActiveTab('home');
-        }
+        setActiveTab('home');
       }
     };
 
@@ -401,26 +378,6 @@ export function App({ initialTab = 'home' }: AppProps) {
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
 
-  // Dual Auth Track 2: Staff Session
-  const [staffUser, setStaffUser] = useState<AuthUserProfile | null>(null);
-  const [staffChecking, setStaffChecking] = useState(true);
-  const [iamMode, setIamMode] = useState<'tm-hub' | 'local-dev'>('local-dev');
-  const [databaseMode, setDatabaseMode] = useState<
-    'mongodb' | 'in-memory' | undefined
-  >(undefined);
-  const [staffBusy, setStaffBusy] = useState(false);
-  const [staffError, setStaffError] = useState<string | null>(null);
-
-  const navigateAdminSection = useCallback((section: AdminSection) => {
-    const targetPath = getAdminPath(section);
-    if (typeof window !== 'undefined') {
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState({}, '', targetPath);
-      }
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    }
-  }, []);
-
   const [languages, setLanguages] = useState<LocaleConfig[]>([]);
   const [ageGroups, setAgeGroups] = useState<AgeGroupConfig[]>([]);
   const [packageAgeFilter, setPackageAgeFilter] = useState<string>('all');
@@ -431,11 +388,6 @@ export function App({ initialTab = 'home' }: AppProps) {
   const [progressRecords, setProgressRecords] = useState<LessonProgressRecord[]>(
     []
   );
-  const [mediaAssets, setMediaAssets] = useState<MediaAssetRecord[]>([]);
-  const [storageSummary, setStorageSummary] = useState<{
-    bucket: string;
-    provider: string;
-  }>({ bucket: 'local-public', provider: 'local-public' });
   const [experienceMode, setExperienceMode] =
     useState<ExperienceMode>('guided');
   const [loading, setLoading] = useState(true);
@@ -529,43 +481,6 @@ export function App({ initialTab = 'home' }: AppProps) {
     };
   }, []);
 
-  // Check Staff session on mount
-  useEffect(() => {
-    let mounted = true;
-    apiClient
-      .getHealth()
-      .then((health) => {
-        if (mounted) {
-          setIamMode(health.iamMode);
-          setDatabaseMode(health.databaseMode);
-          setStorageSummary({
-            bucket: health.storageBucket,
-            provider: health.storageProvider,
-          });
-        }
-      })
-      .catch(() => undefined);
-
-    apiClient
-      .getStaffMe()
-      .then((res) => {
-        if (mounted) {
-          setStaffUser(res.user);
-          setIamMode(res.iamMode);
-        }
-      })
-      .catch(() => {
-        if (mounted) setStaffUser(null);
-      })
-      .finally(() => {
-        if (mounted) setStaffChecking(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
   // Service worker maintenance
   useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
@@ -599,20 +514,6 @@ export function App({ initialTab = 'home' }: AppProps) {
               console.warn('Service worker registration failed:', err);
             });
         });
-    }
-  }, []);
-
-  const loadPublishedPackages = useCallback(async () => {
-    try {
-      const res = await apiClient.getPackages();
-      setPackages(res.packages);
-      if (res.packages.length > 0) {
-        setActivePackageId((prev) =>
-          res.packages.some((p) => p.id === prev) ? prev : res.packages[0].id
-        );
-      }
-    } catch {
-      // non-blocking
     }
   }, []);
 
@@ -701,42 +602,6 @@ export function App({ initialTab = 'home' }: AppProps) {
     return () => unsubscribe();
   }, [verifiedFirebaseUid]);
 
-  const loadLanguages = useCallback(async () => {
-    try {
-      const res = await apiClient.getLanguages();
-      setLanguages(res.languages);
-    } catch {
-      // non-blocking
-    }
-  }, []);
-
-  const loadAgeGroups = useCallback(async () => {
-    try {
-      const res = await apiClient.getAgeGroups();
-      setAgeGroups(res.ageGroups);
-    } catch {
-      // non-blocking
-    }
-  }, []);
-
-  const loadAdminMedia = useCallback(async () => {
-    if (!staffUser) {
-      setMediaAssets([]);
-      return;
-    }
-    try {
-      const res = await apiClient.listMedia({ includeArchived: true });
-      setMediaAssets(res.assets);
-      setStorageSummary({ bucket: res.bucket, provider: res.provider });
-    } catch {
-      setMediaAssets([]);
-    }
-  }, [staffUser]);
-
-  useEffect(() => {
-    void loadAdminMedia();
-  }, [loadAdminMedia]);
-
   const refreshProgress = useCallback(
     async (learnerId: string) => {
       if (!learnerId || verifiedFirebaseUid) return;
@@ -801,13 +666,15 @@ export function App({ initialTab = 'home' }: AppProps) {
               verifiedFirebaseUid,
               activeLearnerId,
               local
-            ).catch(() =>
-              enqueueOfflineMutation({
-                kind: 'learner_rewards',
-                learnerId: activeLearnerId,
-                payload: local,
-              })
-            );
+            ).catch((err) => {
+              if (shouldQueueOfflineError(err)) {
+                void enqueueOfflineMutation({
+                  kind: 'learner_rewards',
+                  learnerId: activeLearnerId,
+                  payload: local,
+                });
+              }
+            });
           }
           return;
         }
@@ -820,13 +687,15 @@ export function App({ initialTab = 'home' }: AppProps) {
             verifiedFirebaseUid,
             activeLearnerId,
             merged
-          ).catch(() =>
-            enqueueOfflineMutation({
-              kind: 'learner_rewards',
-              learnerId: activeLearnerId,
-              payload: merged,
-            })
-          );
+          ).catch((err) => {
+            if (shouldQueueOfflineError(err)) {
+              void enqueueOfflineMutation({
+                kind: 'learner_rewards',
+                learnerId: activeLearnerId,
+                payload: merged,
+              });
+            }
+          });
         }
       },
       () => {
@@ -857,13 +726,15 @@ export function App({ initialTab = 'home' }: AppProps) {
           verifiedFirebaseUid,
           learnerId,
           state
-        ).catch(() =>
-          enqueueOfflineMutation({
-            kind: 'learner_rewards',
-            learnerId,
-            payload: state,
-          })
-        );
+        ).catch((err) => {
+          if (shouldQueueOfflineError(err)) {
+            void enqueueOfflineMutation({
+              kind: 'learner_rewards',
+              learnerId,
+              payload: state,
+            });
+          }
+        });
       }, 600);
       timers.set(learnerId, timerId);
     });
@@ -1061,7 +932,7 @@ export function App({ initialTab = 'home' }: AppProps) {
       await signInParentWithGoogle();
     } catch (err) {
       setParentAuthError(
-        err instanceof Error ? err.message : 'Google sign-in failed'
+        formatFirebaseAuthError(err, currentInterfaceLocale)
       );
     } finally {
       setParentAuthBusy(false);
@@ -1075,7 +946,9 @@ export function App({ initialTab = 'home' }: AppProps) {
     try {
       await signInParentWithEmail(email, password);
     } catch (err) {
-      setParentAuthError(err instanceof Error ? err.message : 'Sign-in failed');
+      setParentAuthError(
+        formatFirebaseAuthError(err, currentInterfaceLocale)
+      );
     } finally {
       setParentAuthBusy(false);
     }
@@ -1093,7 +966,9 @@ export function App({ initialTab = 'home' }: AppProps) {
       await signUpParentWithEmail(email, password, displayName);
       setParentAuthNotice(messages.parent.signUpCheckEmail);
     } catch (err) {
-      setParentAuthError(err instanceof Error ? err.message : 'Sign-up failed');
+      setParentAuthError(
+        formatFirebaseAuthError(err, currentInterfaceLocale)
+      );
     } finally {
       setParentAuthBusy(false);
     }
@@ -1116,39 +991,7 @@ export function App({ initialTab = 'home' }: AppProps) {
     }
   };
 
-  // ---------- Staff Auth Handlers ----------
-  const handleStaffLogin = async (identifier: string, password: string) => {
-    setStaffBusy(true);
-    setStaffError(null);
-    try {
-      const res = await apiClient.staffLogin(identifier, password);
-      setStaffUser(res.user);
-      setIamMode(res.iamMode);
-    } catch (err) {
-      setStaffError(
-        err instanceof Error ? err.message : 'Staff sign-in failed'
-      );
-    } finally {
-      setStaffBusy(false);
-    }
-  };
-
-  const handleStaffSignOut = async () => {
-    setStaffBusy(true);
-    try {
-      await apiClient.staffLogout();
-      setStaffUser(null);
-      setMediaAssets([]);
-      setActiveTab('home');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-        window.history.pushState(null, '', '/');
-      }
-    } finally {
-      setStaffBusy(false);
-    }
-  };
-
-  // ---------- Learner & Media Handlers (Cloud-Persisted in Firestore) ----------
+  // ---------- Learner Handlers (Cloud-Persisted in Firestore) ----------
   const handleUpdatePreferences = async (patch: Partial<LearnerPreferences>) => {
     if (!activeLearner) return;
     setLearners((prev) =>
@@ -1302,6 +1145,35 @@ export function App({ initialTab = 'home' }: AppProps) {
     );
   };
 
+  const handleDeleteLearner = async (learnerId: string) => {
+    if (verifiedFirebaseUid) {
+      await deleteFirestoreLearner(verifiedFirebaseUid, learnerId);
+    } else {
+      await apiClient.deleteLearner(learnerId);
+    }
+
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(`tm-lingo-rewards-v1:${learnerId}`);
+        window.localStorage.removeItem(`tm-lingo-game-scores-v1:${learnerId}`);
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    setLearners((prev) => {
+      const remaining = prev.filter((l) => l.id !== learnerId);
+      if (activeLearnerId === learnerId) {
+        const nextLearner = remaining[0];
+        setActiveLearnerId(nextLearner ? nextLearner.id : '');
+        if (nextLearner) {
+          setPackageAgeFilter(nextLearner.ageBand);
+        }
+      }
+      return remaining;
+    });
+  };
+
   const parentAccountLabel =
     parentUser?.displayName?.trim() || parentUser?.email || 'User';
 
@@ -1369,25 +1241,6 @@ export function App({ initialTab = 'home' }: AppProps) {
     syncTotalActivitiesCompleted,
   ]);
 
-  const handleUploadMedia = async (payload: {
-    file: File;
-    title: string;
-    locale: string;
-  }) => {
-    const res = await apiClient.uploadMedia(payload);
-    setMediaAssets((prev) => [res.asset, ...prev]);
-  };
-
-  const handleDeleteMedia = async (assetId: string, mode: DeleteMode) => {
-    await apiClient.deleteMedia(assetId, mode);
-    await loadAdminMedia();
-  };
-
-  const handleRestoreMedia = async (assetId: string) => {
-    await apiClient.restoreMedia(assetId);
-    await loadAdminMedia();
-  };
-
   const getLocaleName = (code: string) => {
     const match = languages.find((l) => l.locale === code);
     return match ? match.nativeName : code.toUpperCase();
@@ -1402,13 +1255,7 @@ export function App({ initialTab = 'home' }: AppProps) {
     }, 50);
   };
 
-  const leaveAdminToHome = () => {
-    setKidFocusMode(false);
-    setActiveTab('home');
-    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-      window.history.pushState(null, '', '/');
-    }
-  };
+  const appScrollRef = useRef<HTMLDivElement | null>(null);
 
   const navigateTab = (tab: AppTab) => {
     setKidFocusMode(false);
@@ -1422,6 +1269,7 @@ export function App({ initialTab = 'home' }: AppProps) {
       return;
     }
     setActiveTab(tab);
+    appScrollRef.current?.scrollTo({ top: 0 });
     if (typeof window !== 'undefined') {
       const targetPath = tab === 'home' ? '/' : `/${tab}`;
       if (window.location.pathname !== targetPath) {
@@ -1430,21 +1278,8 @@ export function App({ initialTab = 'home' }: AppProps) {
     }
   };
 
-  const getPackageCoverRef = (pkgId: string, topicId?: string): string => {
-    if (pkgId === 'lp-farm-a1' || topicId?.includes('farm')) {
-      return 'img-story-sunny-farm';
-    }
-    if (pkgId === 'lp-fruits-a1' || topicId?.includes('fruit')) {
-      return 'img-story-fruit-market';
-    }
-    if (pkgId.includes('primary') || pkgId.includes('6-8')) {
-      return 'img-story-sunny-farm';
-    }
-    if (pkgId.includes('science') || pkgId.includes('9-11')) {
-      return 'img-story-fruit-market';
-    }
-    return 'img-apple';
-  };
+  const getPackageCoverRef = (pkgId: string, topicId?: string): string =>
+    getPackageCoverAssetRef(pkgId, topicId);
 
   const openPackageFromStory = (packageId?: string) => {
     if (packageId && packages.some((p) => p.id === packageId)) {
@@ -1453,11 +1288,11 @@ export function App({ initialTab = 'home' }: AppProps) {
     scrollToLessonStage();
   };
 
-  const signedInActorId = parentUser?.id ?? staffUser?.id ?? null;
+  const signedInActorId = parentUser?.id ?? null;
   const isVi = currentInterfaceLocale === 'vi';
   const hasAuthenticatedWorkspace = Boolean(parentUser && activeLearner);
-  const isGuestLanding = !parentUser && activeTab !== 'admin';
-  const isOnboarding = Boolean(parentUser && !activeLearner && activeTab !== 'admin');
+  const isGuestLanding = !parentUser;
+  const isOnboarding = Boolean(parentUser && !activeLearner);
 
   const activeAgeGroup = activeLearner
     ? (ageGroups.find((g) => g.id === activeLearner.ageBand) ??
@@ -1586,30 +1421,28 @@ export function App({ initialTab = 'home' }: AppProps) {
 
   return (
     <div
-      className={`min-h-screen flex flex-col text-[var(--app-fg)] transition-colors ${
-        hasAuthenticatedWorkspace && !isFocusStage
-          ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'
-          : ''
-      } ${effectiveReducedMotion ? 'reduced-motion' : ''}`}
+      className={`fixed inset-0 flex flex-col overflow-hidden text-[var(--app-fg)] transition-colors ${
+        effectiveReducedMotion ? 'reduced-motion' : ''
+      }`}
     >
-      {/* Top Bar — 3-Zone Contract: Brand Wordmark | 5 Single-line Nav Links | Primary CTA + Notification + Settings */}
+      {/* Top Bar — 3-Zone Contract: Brand Wordmark | Single-line Nav Links (lg+) | Primary CTA + Notification + Settings */}
       {!isFocusStage && (
-        <header className="glass-header sticky top-0 z-20 transition-colors">
-          <div className="max-w-[1200px] mx-auto px-3.5 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-3 sm:gap-6">
+        <header className="glass-header shrink-0 z-20 transition-colors">
+          <div className="max-w-[1200px] mx-auto px-3.5 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-3 lg:gap-5">
             <button
               type="button"
-              onClick={leaveAdminToHome}
+              onClick={() => navigateTab('home')}
               aria-label="TM-Lingo"
               className="inline-flex items-center shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
             >
               <BrandLogo size="md" />
             </button>
 
-            {/* Zone 2: Navigation */}
+            {/* Zone 2: Navigation (desktop lg+ to prevent horizontal overflow on tablets 768px–1023px) */}
             {hasAuthenticatedWorkspace ? (
               <nav
                 aria-label="Primary navigation"
-                className="hidden md:flex items-center gap-6 text-sm font-medium text-muted"
+                className="hidden lg:flex items-center justify-center min-w-0 flex-1 gap-4 xl:gap-6 text-[13px] xl:text-sm font-medium text-muted"
               >
                 {navItems.map(([tabKey, label]) => {
                   const isActive = activeTab === tabKey;
@@ -1656,12 +1489,6 @@ export function App({ initialTab = 'home' }: AppProps) {
                   {isVi ? 'Bắt đầu' : 'Get started'}
                 </button>
               </nav>
-            ) : activeTab === 'admin' ? (
-              <div className="hidden md:flex items-center gap-2 text-xs font-medium text-muted">
-                <span className="inline-flex items-center rounded-md border border-hairline surface-muted px-2 py-0.5 text-[11px] font-medium text-strong">
-                  {isVi ? 'Cổng quản trị' : 'Admin Console'}
-                </span>
-              </div>
             ) : (
               <div className="hidden md:block text-xs font-medium text-subtle">
                 {isOnboarding
@@ -1672,149 +1499,75 @@ export function App({ initialTab = 'home' }: AppProps) {
               </div>
             )}
 
-            {/* Zone 3: Right Actions — Distinct Admin vs Consumer Notification & Settings Slideovers */}
-            <div className="flex items-center gap-2 shrink-0">
-              {activeTab === 'admin' ? (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="md"
-                    onClick={leaveAdminToHome}
-                    className="hidden sm:inline-flex"
-                  >
-                    {isVi ? 'Về ứng dụng' : 'Learner App'}
-                  </Button>
-                  {staffUser && (
-                    <AdminNotificationBell
-                      uiLocale={currentInterfaceLocale}
-                      staffUser={staffUser}
-                      onNavigateSection={navigateAdminSection}
-                    />
-                  )}
-                  <Button
-                    variant="secondary"
-                    size="square"
-                    onClick={() => setSettingsOpen(true)}
-                    aria-label={
-                      isVi
-                        ? 'Mở cài đặt trang quản trị'
-                        : 'Open admin console preferences'
-                    }
-                    title={isVi ? 'Cài đặt quản trị' : 'Admin preferences'}
-                    className="shrink-0"
-                  >
-                    <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
-                  </Button>
-                </>
-              ) : (
-                <>
-                  {!parentUser ? (
-                    <Button
-                      variant="primary"
-                      size="lg"
-                      onClick={() => openAuthModal('signup')}
-                      className="px-3 sm:px-4"
-                    >
-                      {isVi ? 'Tạo tài khoản' : 'Create account'}
-                    </Button>
-                  ) : hasAuthenticatedWorkspace ? (
-                    <Button
-                      variant="primary"
-                      size="lg"
-                      onClick={scrollToLessonStage}
-                      className="px-3 sm:px-4"
-                    >
-                      {messages.nav.startLesson}
-                    </Button>
-                  ) : null}
+            {/* Zone 3: Right Actions — Consumer Learner App */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {!parentUser ? (
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => openAuthModal('signup')}
+                  className="px-3 sm:px-4"
+                >
+                  {isVi ? 'Tạo tài khoản' : 'Create account'}
+                </Button>
+              ) : hasAuthenticatedWorkspace ? (
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={scrollToLessonStage}
+                  className="px-3 sm:px-4"
+                >
+                  {messages.nav.startLesson}
+                </Button>
+              ) : null}
 
-                  {signedInActorId && (
-                    <NotificationBell
-                      userId={signedInActorId}
-                      interfaceLocale={currentInterfaceLocale}
-                      onNavigateTab={navigateTab}
-                    />
-                  )}
-
-                  <Button
-                    variant="secondary"
-                    size="square"
-                    onClick={() => setSettingsOpen(true)}
-                    aria-label={
-                      isVi
-                        ? 'Mở cài đặt giao diện, ngôn ngữ và màu sắc'
-                        : 'Open appearance, language and color settings'
-                    }
-                    title={isVi ? 'Cài đặt ứng dụng' : 'App settings'}
-                    className="shrink-0"
-                  >
-                    <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
-                  </Button>
-                </>
+              {signedInActorId && (
+                <NotificationBell
+                  userId={signedInActorId}
+                  interfaceLocale={currentInterfaceLocale}
+                  onNavigateTab={navigateTab}
+                />
               )}
+
+              <Button
+                variant="secondary"
+                size="square"
+                onClick={() => setSettingsOpen(true)}
+                aria-label={
+                  isVi
+                    ? 'Mở cài đặt giao diện, ngôn ngữ và màu sắc'
+                    : 'Open appearance, language and color settings'
+                }
+                title={isVi ? 'Cài đặt ứng dụng' : 'App settings'}
+                className="shrink-0"
+              >
+                <Settings className="w-4 h-4" aria-hidden="true" />
+              </Button>
             </div>
           </div>
         </header>
       )}
 
-      <main className="flex-1 max-w-[1200px] w-full min-w-0 mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8 md:py-10 space-y-6 sm:space-y-8 md:space-y-10">
+      <div
+        id="tm-app-scroll"
+        ref={appScrollRef}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain"
+      >
+      <main className="max-w-[1200px] w-full min-w-0 mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8 md:py-10 space-y-6 sm:space-y-8 md:space-y-10">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={activeTab}
-            initial={effectiveReducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={effectiveReducedMotion ? undefined : { opacity: 0, y: -6 }}
+            initial={effectiveReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={effectiveReducedMotion ? undefined : { opacity: 0 }}
             transition={
               effectiveReducedMotion
                 ? { duration: 0 }
-                : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+                : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }
             }
             className="space-y-6 sm:space-y-8 md:space-y-10"
           >
-        {activeTab === 'admin' ? (
-          staffUser ? (
-            <AdminWorkspace
-              staffUser={staffUser}
-              iamMode={iamMode}
-              interfaceLocale={currentInterfaceLocale}
-              activeLearningLocale={
-                activeLearner?.preferences.learningLocale ?? 'en'
-              }
-              languages={languages}
-              ageGroups={ageGroups}
-              mediaAssets={mediaAssets}
-              storageSummary={storageSummary}
-              messages={messages}
-              onUploadMedia={handleUploadMedia}
-              onDeleteMedia={handleDeleteMedia}
-              onRestoreMedia={handleRestoreMedia}
-              onReloadMedia={loadAdminMedia}
-              onStaffSignOut={handleStaffSignOut}
-              onContentPublished={() => void loadPublishedPackages()}
-              onLanguagesUpdated={() => void loadLanguages()}
-              onAgeGroupsUpdated={() => void loadAgeGroups()}
-            />
-          ) : staffChecking ? (
-            <AppLoadingScreen
-              variant="page"
-              locale={currentInterfaceLocale}
-              subtitle={
-                isVi
-                  ? 'Đang khôi phục phiên quản trị...'
-                  : 'Restoring admin session...'
-              }
-            />
-          ) : (
-            <AdminLoginView
-              staffBusy={staffBusy}
-              staffError={staffError}
-              iamMode={iamMode}
-              interfaceLocale={currentInterfaceLocale}
-              onStaffLogin={handleStaffLogin}
-              onBackToLearn={leaveAdminToHome}
-            />
-          )
-        ) : !parentUser ? (
+        {!parentUser ? (
           /* State 1: Unauthenticated Visitor — Clean App Introduction ONLY (Zero Demo Data) */
           <LandingHomepage
             interfaceLocale={currentInterfaceLocale}
@@ -2645,6 +2398,7 @@ export function App({ initialTab = 'home' }: AppProps) {
                   onSelectLearner={setActiveLearnerId}
                   onCreateLearner={handleCreateLearner}
                   onUpdateLearnerProfile={handleUpdateLearnerProfile}
+                  onDeleteLearner={handleDeleteLearner}
                   onUpdatePreferences={handleUpdatePreferences}
                   onFamilyDataChanged={loadBootstrapData}
                   onOpenWordReview={() => setWordReviewOpen(true)}
@@ -2679,102 +2433,85 @@ export function App({ initialTab = 'home' }: AppProps) {
           </div>
         </footer>
       )}
+      </div>
 
-      {/* Thumb-friendly Mobile Bottom Navigation (Authenticated Workspace Only) */}
+      {/* Thumb-friendly Mobile & Tablet Bottom Navigation — Flex-pinned at bottom of fixed viewport shell so it never scrolls out of view */}
       {hasAuthenticatedWorkspace && !isFocusStage && (
         <nav
           aria-label={isVi ? 'Điều hướng di động' : 'Mobile navigation'}
-          className="glass-nav md:hidden fixed bottom-0 inset-x-0 z-30 min-h-[60px] pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] px-1.5 grid"
-          style={{
-            gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
-          }}
+          className="glass-nav lg:hidden shrink-0 w-full z-40 min-h-[60px] pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] px-1.5 sm:px-3"
         >
-          {navItems.map(([tabKey, label]) => {
-            const isActive = activeTab === tabKey;
-            const Icon =
-              tabKey === 'home'
-                ? Home
-                : tabKey === 'learn'
-                  ? Layers
-                  : tabKey === 'games'
-                    ? Gamepad2
-                    : tabKey === 'stories'
-                    ? BookOpen
-                    : tabKey === 'audiobooks'
-                      ? Headphones
-                      : isStudentAccount
-                        ? GraduationCap
-                        : Users;
-            return (
-              <button
-                key={tabKey}
-                type="button"
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => navigateTab(tabKey)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
-                  isActive
-                    ? 'text-accent'
-                    : 'text-subtle'
-                }`}
-              >
-                {isActive && (
-                  <span
+          <div
+            className="max-w-[720px] mx-auto w-full grid"
+            style={{
+              gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
+            }}
+          >
+            {navItems.map(([tabKey, label]) => {
+              const isActive = activeTab === tabKey;
+              const Icon =
+                tabKey === 'home'
+                  ? Home
+                  : tabKey === 'learn'
+                    ? Layers
+                    : tabKey === 'games'
+                      ? Gamepad2
+                      : tabKey === 'stories'
+                        ? BookOpen
+                        : tabKey === 'audiobooks'
+                          ? Headphones
+                          : isStudentAccount
+                            ? GraduationCap
+                            : Users;
+              return (
+                <button
+                  key={tabKey}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => navigateTab(tabKey)}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
+                    isActive ? 'text-accent' : 'text-subtle'
+                  }`}
+                >
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0.5 w-6 h-0.5 rounded-full bg-current"
+                    />
+                  )}
+                  <Icon
+                    className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : ''}`}
                     aria-hidden="true"
-                    className="absolute top-0.5 w-6 h-0.5 rounded-full bg-current"
                   />
-                )}
-                <Icon
-                  className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : ''}`}
-                  aria-hidden="true"
-                />
-                <span className="truncate max-w-full px-1">{label}</span>
-              </button>
-            );
-          })}
+                  <span className="truncate max-w-full px-1">{label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
       )}
 
-      {/* Settings Slideover — Distinct Admin Console vs Consumer Learner App */}
-      {settingsOpen &&
-        (activeTab === 'admin' ? (
-          <AdminSettingsSlideover
-            open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            interfaceLocale={currentInterfaceLocale}
-            appearance={appearance}
-            onChangeThemeMode={handleChangeThemeMode}
-            onChangeAccentColor={handleChangeAccentColor}
-            onChangeReducedMotion={handleChangeReducedMotion}
-            onChangeInterfaceLocale={handleChangeInterfaceLocale}
-            staffUser={staffUser}
-            staffIamMode={iamMode}
-            databaseMode={databaseMode}
-            storageProvider={storageSummary.provider}
-            storageBucket={storageSummary.bucket}
-            onNavigateSection={navigateAdminSection}
-            onExitAdmin={leaveAdminToHome}
-            onStaffSignOut={handleStaffSignOut}
-          />
-        ) : (
-          <SettingsSlideover
-            open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            interfaceLocale={currentInterfaceLocale}
-            uiLocales={uiLocales}
-            appearance={appearance}
-            onChangeThemeMode={handleChangeThemeMode}
-            onChangeAccentColor={handleChangeAccentColor}
-            onChangeReducedMotion={handleChangeReducedMotion}
-            onChangeInterfaceLocale={handleChangeInterfaceLocale}
-            parentUser={parentUser}
-            onOpenAuth={(mode) => openAuthModal(mode)}
-            onSignOut={() => void handleParentSignOut()}
-            onOpenOfflineManager={() => {
-              setSettingsOpen(false);
-              setOfflinePacksOpen(true);
-            }}
-          />
-        ))}
+      {/* Consumer Settings Slideover */}
+      {settingsOpen && (
+        <SettingsSlideover
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          interfaceLocale={currentInterfaceLocale}
+          uiLocales={uiLocales}
+          appearance={appearance}
+          onChangeThemeMode={handleChangeThemeMode}
+          onChangeAccentColor={handleChangeAccentColor}
+          onChangeReducedMotion={handleChangeReducedMotion}
+          onChangeInterfaceLocale={handleChangeInterfaceLocale}
+          parentUser={parentUser}
+          onOpenAuth={(mode) => openAuthModal(mode)}
+          onSignOut={() => void handleParentSignOut()}
+          onOpenOfflineManager={() => {
+            setSettingsOpen(false);
+            setOfflinePacksOpen(true);
+          }}
+        />
+      )}
 
       {/* Offline Packs & Cache Storage Manager Modal */}
       {offlinePacksOpen && (

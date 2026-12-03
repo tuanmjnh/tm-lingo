@@ -38,3 +38,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
   );
 }
+
+export async function DELETE(request: NextRequest, context: RouteContext) {
+  return withParentAuth(
+    request,
+    context,
+    { allowGuest: true },
+    async ({ parentAccountId }) => {
+      const { learnerId } = await context.params;
+      if (!learnerId || learnerId.length > 120) {
+        return jsonError('Invalid learner ID', 400);
+      }
+      const removed = await lingoStore.deleteLearner(parentAccountId, learnerId);
+      if (!removed) {
+        return jsonError('Learner not found', 404);
+      }
+      return NextResponse.json({ removed: true, learnerId });
+    }
+  );
+}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { evaluatePronunciationAudioWithAI } from '../../../../../server/providers/aiManager';
-import { consumeRateLimit, getRequestIp } from '../../../../../server/security/rateLimit';
+import { evaluatePronunciationAudioWithAI } from '@/server/providers/aiManager';
+import { consumeRateLimit, getRequestIp } from '@/server/security/rateLimit';
 
 const ALLOWED_AUDIO_MIMES = new Set([
   'audio/webm',

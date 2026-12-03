@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEFCE8"/>
+      <stop offset="100%" stop-color="#FEF3C7"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  <circle cx="52" cy="48" r="24" fill="#ffffff" opacity="0.35"/>
+  <circle cx="352" cy="54" r="18" fill="#ffffff" opacity="0.3"/>
+  
+    <g transform="translate(84 62)">
+      <rect x="26" y="84" width="66" height="72" rx="28" fill="#FBD5B0" stroke="#D99B66" stroke-width="3.5"/>
+      <rect x="22" y="34" width="16" height="60" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="40" y="18" width="16" height="72" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="58" y="24" width="16" height="68" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="76" y="42" width="15" height="54" rx="7.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="4" y="88" width="28" height="16" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3" transform="rotate(-24 18 96)"/>
+    </g>
+    <g transform="translate(208 62)">
+      <rect x="22" y="84" width="66" height="72" rx="28" fill="#FBD5B0" stroke="#D99B66" stroke-width="3.5"/>
+      <rect x="20" y="42" width="15" height="54" rx="7.5" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="37" y="24" width="16" height="68" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="55" y="18" width="16" height="72" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="73" y="34" width="16" height="60" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3"/>
+      <rect x="80" y="88" width="28" height="16" rx="8" fill="#FBD5B0" stroke="#D99B66" stroke-width="3" transform="rotate(24 94 96)"/>
+    </g>
+    <polygon points="200.0,40.0 204.3,50.0 215.2,51.1 207.0,58.3 209.4,68.9 200.0,63.4 190.6,68.9 193.0,58.3 184.8,51.1 195.7,50.0" fill="#FACC15" stroke="#CA8A04" stroke-width="2.5" stroke-linejoin="round"/>
+  
+</svg>

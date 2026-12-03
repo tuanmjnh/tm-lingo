@@ -304,7 +304,7 @@ export function WordGuessActivity({
         </p>
       )}
 
-      <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-6 sm:grid-cols-9 gap-1.5 sm:gap-2">
         {alphabet.map((letter) => {
           const used = guessed.includes(letter);
           const isHit = used && letters.includes(letter);
@@ -315,7 +315,7 @@ export function WordGuessActivity({
               onClick={() => handleLetter(letter)}
               disabled={used || isRoundOver}
               aria-label={letter}
-              className={`h-10 rounded-lg border text-sm font-bold uppercase transition-colors ${
+              className={`min-h-[44px] sm:min-h-[40px] rounded-lg border text-sm font-bold uppercase transition-colors ${
                 isHit
                   ? 'border-success bg-success-soft text-success'
                   : used

@@ -11,6 +11,10 @@ const FALLBACK_VISUAL_ASSETS = [
   'img-cat',
   'img-dog',
   'img-duck',
+  'img-color-red',
+  'img-weather-sun',
+  'img-school-notebook',
+  'img-science-ecosystem',
 ];
 
 /**
@@ -25,33 +29,67 @@ export function buildGameVocabulary(
   const map = new Map<string, MemoryPairItem>();
 
   for (const activity of lesson.activities) {
-    if (activity.options) {
-      for (const option of activity.options) {
-        const itemId = option.conceptId || option.id;
-        if (!map.has(itemId)) {
-          map.set(itemId, {
-            id: itemId,
-            term: option.label,
-            translation: option.explanationLabel,
-            example: option.exampleSentence,
-            exampleTranslation: option.explanationExample,
-            assetRef: option.assetRef,
-            audioUrl:
-              activity.conceptId && activity.conceptId === option.conceptId
-                ? activity.spokenAudioUrl
-                : undefined,
-          });
-        }
-      }
-    }
+    const isFlashcardLike =
+      activity.type === 'flashcard' || activity.type === 'repeat-after-me';
+
     if (activity.pairs) {
       for (const pair of activity.pairs) {
         const itemId = pair.conceptId || pair.id;
-        if (!map.has(itemId)) {
+        const prev = map.get(itemId);
+        map.set(itemId, {
+          ...prev,
+          id: itemId,
+          term: pair.term || prev?.term || itemId,
+          assetRef: pair.assetRef || prev?.assetRef || '',
+        });
+      }
+    }
+
+    if (activity.options) {
+      for (const option of activity.options) {
+        const itemId = option.conceptId || option.id;
+        const prev = map.get(itemId);
+
+        if (isFlashcardLike) {
+          // On flashcard/repeat activities, option.label is the example sentence
+          // while activity.promptText holds the vocabulary word itself.
+          const termFromPrompt =
+            activity.conceptId && activity.conceptId === option.conceptId
+              ? activity.promptText.trim()
+              : '';
+          const explanationTerm = activity.promptExplanation
+            ? activity.promptExplanation.split(/\s*[—-]\s*/)[0]?.trim()
+            : undefined;
           map.set(itemId, {
             id: itemId,
-            term: pair.term,
-            assetRef: pair.assetRef,
+            term: prev?.term || termFromPrompt || option.label,
+            translation: prev?.translation || explanationTerm,
+            example: prev?.example || option.exampleSentence || option.label,
+            exampleTranslation:
+              prev?.exampleTranslation ||
+              option.explanationExample ||
+              option.explanationLabel,
+            assetRef: prev?.assetRef || option.assetRef,
+            audioUrl:
+              prev?.audioUrl ||
+              (activity.conceptId && activity.conceptId === option.conceptId
+                ? activity.spokenAudioUrl
+                : undefined),
+          });
+        } else {
+          map.set(itemId, {
+            id: itemId,
+            term: option.label || prev?.term || itemId,
+            translation: option.explanationLabel || prev?.translation,
+            example: option.exampleSentence || prev?.example,
+            exampleTranslation:
+              option.explanationExample || prev?.exampleTranslation,
+            assetRef: option.assetRef || prev?.assetRef || '',
+            audioUrl:
+              prev?.audioUrl ||
+              (activity.conceptId && activity.conceptId === option.conceptId
+                ? activity.spokenAudioUrl
+                : undefined),
           });
         }
       }
@@ -145,4 +183,33 @@ export function mergeMixedLessonsVocabulary(
     if (all[i + half]) mixed.push(all[i + half]);
   }
   return mixed.slice(0, limit);
+}
+
+/**
+ * Builds a deterministic daily rotating vocabulary deck keyed by today's date
+ * (YYYY-MM-DD) so learners get a fresh cross-topic Daily Challenge every day.
+ */
+export function buildDailyChallengeVocabulary(
+  lessons: ResolvedLessonPayload[],
+  dateKey: string,
+  limit = 8
+): MemoryPairItem[] {
+  const pool = mergeMixedLessonsVocabulary(lessons, 40);
+  if (pool.length <= limit) return pool;
+
+  // Deterministic LCG seeded from YYYY-MM-DD
+  let seed = 0;
+  for (let i = 0; i < dateKey.length; i += 1) {
+    seed = (seed * 31 + dateKey.charCodeAt(i)) % 233280;
+  }
+
+  const copy = [...pool];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    seed = (seed * 9301 + 49297) % 233280;
+    const j = seed % (i + 1);
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy.slice(0, limit);
 }

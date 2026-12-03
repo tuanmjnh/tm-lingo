@@ -319,6 +319,11 @@ async function fetchServerTtsAudio(params: {
         return entry;
       }
 
+      // Skip doomed server TTS call when offline so Piper WASM / Web Speech triggers immediately
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return null;
+      }
+
       const res = await fetch('/api/v1/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -619,8 +624,12 @@ export function speakText(options: {
     return;
   }
 
-  // 3. Server TTS for Vietnamese, regional accents, AI/cloud voices, or missing browser voices
-  if (shouldPreferServerTts(baseLocale, options.voiceProfile, options.accent)) {
+  // 3. Server TTS (with Persistent Cache + Offline Piper WASM fallback) for Vietnamese,
+  // regional accents, AI/cloud voices, offline mode, or missing browser voices
+  if (
+    (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+    shouldPreferServerTts(baseLocale, options.voiceProfile, options.accent)
+  ) {
     void playServerTtsThenFallback();
     return;
   }

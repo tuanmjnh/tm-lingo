@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#ede9fe"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  
+    <path d="M84 214V112C84 102 92 96 102 96H188C196 96 200 102 200 110V214C180 202 114 202 84 214Z" fill="#ffffff" stroke="#334155" stroke-width="5"/>
+    <path d="M316 214V112C316 102 308 96 298 96H212C204 96 200 102 200 110V214C220 202 286 202 316 214Z" fill="#ffffff" stroke="#334155" stroke-width="5"/>
+    <line x1="108" y1="128" x2="176" y2="128" stroke="#6366f1" stroke-width="5" stroke-linecap="round"/>
+    <line x1="108" y1="150" x2="176" y2="150" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+    <line x1="108" y1="172" x2="160" y2="172" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+    <rect x="224" y="156" width="16" height="30" rx="4" fill="#6366f1"/>
+    <rect x="248" y="138" width="16" height="48" rx="4" fill="#0ea5e9"/>
+    <rect x="272" y="122" width="16" height="64" rx="4" fill="#10b981"/>
+    <polygon points="200,32 276,60 200,88 124,60" fill="#4f46e5" stroke="#312e81" stroke-width="4"/>
+    <line x1="276" y1="60" x2="276" y2="94" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="276" cy="98" r="6" fill="#f59e0b"/>
+  
+</svg>

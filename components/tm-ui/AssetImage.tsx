@@ -37,9 +37,9 @@ export function AssetImage({
     <Image
       src={entry.src}
       alt={altOverride ?? entry.alt}
-      width={0}
-      height={0}
-      sizes="100vw"
+      width={400}
+      height={300}
+      sizes="(max-width: 768px) 100vw, 400px"
       referrerPolicy="no-referrer"
       onError={() => setFailedSrc(entry.src)}
       className={className}
