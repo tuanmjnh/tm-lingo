@@ -108,8 +108,22 @@ import { ModuleLoadingFallback } from '@/components/tm-ui/ModuleLoadingFallback'
 import { Button } from '@/components/tm-ui/Button';
 import { Select } from '@/components/tm-ui/Select';
 
-// Lightweight helper kept local so AiRoleplayPractice stays code-split
+// Lightweight helpers kept local so studio views stay code-split
 function isLearnerEligibleForRoleplay(learner: LearnerProfile): boolean {
+  return (
+    learner.ageYears >= 6 ||
+    ['6-8', '9-11', '12-14', '15-18'].includes(learner.ageBand)
+  );
+}
+
+function isLearnerEligibleForPhonics(learner: LearnerProfile): boolean {
+  return (
+    learner.ageYears <= 8 ||
+    ['3-5', '6-8'].includes(learner.ageBand)
+  );
+}
+
+function isLearnerEligibleForWritingCoach(learner: LearnerProfile): boolean {
   return (
     learner.ageYears >= 9 ||
     ['9-11', '12-14', '15-18'].includes(learner.ageBand)
@@ -147,6 +161,20 @@ const AiRoleplayPractice = dynamic(
   () =>
     import('@/components/experiences/AiRoleplayPractice').then(
       (m) => m.AiRoleplayPractice
+    ),
+  { ssr: false, loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const PhonicsTracingStudio = dynamic(
+  () =>
+    import('@/components/experiences/PhonicsTracingStudio').then(
+      (m) => m.PhonicsTracingStudio
+    ),
+  { ssr: false, loading: () => <ModuleLoadingFallback variant="card" /> }
+);
+const AiWritingCoach = dynamic(
+  () =>
+    import('@/components/experiences/AiWritingCoach').then(
+      (m) => m.AiWritingCoach
     ),
   { ssr: false, loading: () => <ModuleLoadingFallback variant="card" /> }
 );
@@ -243,6 +271,7 @@ const CONSUMER_TABS: ReadonlySet<string> = new Set([
 export function App({ initialTab = 'home' }: AppProps) {
   const pathname = usePathname();
   const [activeTab, setActiveTab] = useState<AppTab>(initialTab);
+  const [practiceStudioTab, setPracticeStudioTab] = useState<'roleplay' | 'writing'>('roleplay');
 
   // If the URL ever enters /admin (e.g. typed directly in preview bar or via pushState/popstate),
   // perform a clean hard navigation so Next.js mounts the isolated AdminClientShell.
@@ -1723,6 +1752,23 @@ export function App({ initialTab = 'home' }: AppProps) {
                 onChangeInterfaceLocale={handleChangeInterfaceLocale}
                 onOpenStickerBook={() => setStickerBookOpen(true)}
                 onOpenWordReview={() => setWordReviewOpen(true)}
+                onStartPackage={(packageId) => {
+                  setActivePackageId(packageId);
+                  navigateTab('learn');
+                }}
+                onApplyRecommendedAgeBand={(ageBand, packageId) => {
+                  setPackageAgeFilter(ageBand);
+                  if (activeLearner && activeLearner.ageBand !== ageBand) {
+                    void handleUpdateLearnerProfile(activeLearner.id, {
+                      ageBand,
+                      applyAgeDefaults: false,
+                    }).catch(() => undefined);
+                  }
+                  if (packageId) {
+                    setActivePackageId(packageId);
+                  }
+                  navigateTab('learn');
+                }}
               />
             )}
 
@@ -2312,11 +2358,67 @@ export function App({ initialTab = 'home' }: AppProps) {
                       />
                     </div>
 
-                    {!kidFocusMode && isLearnerEligibleForRoleplay(activeLearner) && (
-                      <AiRoleplayPractice
+                    {!kidFocusMode && isLearnerEligibleForPhonics(activeLearner) && (
+                      <PhonicsTracingStudio
                         learner={activeLearner}
-                        onWordSaved={() => setGoalStreakVersion((v) => v + 1)}
+                        onActivityCompleted={() => setGoalStreakVersion((v) => v + 1)}
                       />
+                    )}
+
+                    {!kidFocusMode && isLearnerEligibleForRoleplay(activeLearner) && (
+                      <div className="space-y-4">
+                        {isLearnerEligibleForWritingCoach(activeLearner) && (
+                          <div
+                            role="tablist"
+                            aria-label={
+                              isVi
+                                ? 'Chọn phòng luyện kỹ năng AI'
+                                : 'Choose AI skill studio'
+                            }
+                            className="inline-flex items-center p-1 rounded-xl border border-hairline surface-muted-strong gap-1"
+                          >
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={practiceStudioTab === 'roleplay'}
+                              onClick={() => setPracticeStudioTab('roleplay')}
+                              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                practiceStudioTab === 'roleplay'
+                                  ? 'surface-base text-strong shadow-soft'
+                                  : 'text-muted hover:text-strong'
+                              }`}
+                            >
+                              {isVi ? 'Hội thoại AI Roleplay' : 'AI Roleplay Studio'}
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={practiceStudioTab === 'writing'}
+                              onClick={() => setPracticeStudioTab('writing')}
+                              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                practiceStudioTab === 'writing'
+                                  ? 'surface-base text-strong shadow-soft'
+                                  : 'text-muted hover:text-strong'
+                              }`}
+                            >
+                              {isVi ? 'Luyện viết AI Coach' : 'AI Writing Coach'}
+                            </button>
+                          </div>
+                        )}
+
+                        {!isLearnerEligibleForWritingCoach(activeLearner) ||
+                        practiceStudioTab === 'roleplay' ? (
+                          <AiRoleplayPractice
+                            learner={activeLearner}
+                            onWordSaved={() => setGoalStreakVersion((v) => v + 1)}
+                          />
+                        ) : (
+                          <AiWritingCoach
+                            learner={activeLearner}
+                            onWordSaved={() => setGoalStreakVersion((v) => v + 1)}
+                          />
+                        )}
+                      </div>
                     )}
                   </>
                 )}
@@ -2393,6 +2495,7 @@ export function App({ initialTab = 'home' }: AppProps) {
                   activeLearner={activeLearner}
                   ageGroups={ageGroups}
                   languages={languages}
+                  packages={packages}
                   progressRecords={progressRecords}
                   messages={messages}
                   onSelectLearner={setActiveLearnerId}

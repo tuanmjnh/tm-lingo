@@ -741,12 +741,16 @@ export interface PronunciationEvaluationResult {
 }
 
 export type RoleplayScenarioId =
+  | 'picnic-park'
   | 'library-helper'
   | 'cafe-order'
   | 'new-classmate'
+  | 'space-mission'
   | 'science-fair'
+  | 'travel-directions'
+  | 'hackathon-pitch'
   | 'debate-club'
-  | 'travel-directions';
+  | 'climate-summit';
 
 export interface RoleplayScenarioInfo {
   id: RoleplayScenarioId;
@@ -781,6 +785,25 @@ export interface RoleplayTurnResponse {
   betterExpression?: string;
   suggestedReplies: string[];
   keyVocabulary: RoleplayVocabularyTip[];
+  providerUsed: string;
+  modelUsed: string;
+}
+
+export interface WritingCoachVocabularyUpgrade {
+  original: string;
+  upgraded: string;
+  meaningVi: string;
+  meaningEn: string;
+}
+
+export interface WritingCoachReviewResult {
+  score: number;
+  cefrEstimate: string;
+  correctedText: string;
+  summaryFeedback: string;
+  strengths: string[];
+  improvements: string[];
+  upgradedVocabulary: WritingCoachVocabularyUpgrade[];
   providerUsed: string;
   modelUsed: string;
 }

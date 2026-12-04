@@ -59,6 +59,26 @@ export type SrsReviewRating = 'again' | 'hard' | 'good' | 'easy';
 export const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 14, 30] as const;
 export const DEFAULT_SM2_EASE_FACTOR = 2.5;
 
+export interface PlacementAssessmentResult {
+  recommendedAgeBand: string;
+  cefrLevel: 'Pre-A1' | 'A1' | 'A2' | 'B1' | 'B2';
+  score: number;
+  total: number;
+  completedAt: string;
+}
+
+export interface WeeklyParentMission {
+  id: string;
+  title: string;
+  kind: 'package' | 'stories' | 'words';
+  targetPackageId?: string;
+  targetCount: number;
+  rewardText: string;
+  createdAt: string;
+  dueDateKey: string;
+  rewardDeliveredAt?: string | null;
+}
+
 export interface LearnerRewardState {
   unlockedStickerIds: string[];
   placedStickers: PlacedSticker[];
@@ -66,6 +86,12 @@ export interface LearnerRewardState {
   trickyWords: Record<string, TrickyWordEntry>;
   goalMetDates?: string[]; // Sorted YYYY-MM-DD dates when 100% daily goal was achieved
   longestGoalStreak?: number;
+  streakFreezes?: number; // Available shields (0..3), default 1
+  streakFrozenDates?: string[]; // Sorted YYYY-MM-DD dates protected by a streak freeze
+  claimedQuestDates?: Record<string, string[]>; // dateKey -> claimed quest IDs
+  expressSessionsCompleted?: number;
+  placementResult?: PlacementAssessmentResult | null;
+  weeklyMissions?: WeeklyParentMission[];
 }
 
 export const STICKER_CATALOG: StickerDefinition[] = [
@@ -91,6 +117,13 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     unlockSource: 'story-fruit-market',
   },
   {
+    id: 'sticker-grape',
+    assetRef: 'img-grape',
+    labelVi: 'Nho Tím Ngọt Lành',
+    labelEn: 'Sweet Grapes',
+    unlockSource: 'lp-fruits-a1',
+  },
+  {
     id: 'sticker-cat',
     assetRef: 'img-cat',
     labelVi: 'Bạn Mèo Ngoan',
@@ -110,6 +143,13 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     labelVi: 'Vịt Vàng Khám Phá',
     labelEn: 'Curious Duckling',
     unlockSource: 'story-sunny-farm',
+  },
+  {
+    id: 'sticker-cow',
+    assetRef: 'img-cow',
+    labelVi: 'Bò Sữa Hiền Lành',
+    labelEn: 'Gentle Cow',
+    unlockSource: 'lp-farm-a1',
   },
   {
     id: 'sticker-rainbow-painter',
@@ -180,6 +220,62 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     labelVi: 'Học Giả THPT',
     labelEn: 'Academic Scholar',
     unlockSource: 'lp-academic-15-18',
+  },
+  {
+    id: 'sticker-picnic-chef',
+    assetRef: 'img-food-sandwich',
+    labelVi: 'Đầu Bếp Dã Ngoại',
+    labelEn: 'Picnic Chef',
+    unlockSource: 'lp-food-meals-6-8',
+  },
+  {
+    id: 'sticker-park-rider',
+    assetRef: 'img-hobby-bicycle',
+    labelVi: 'Tay Đua Công Viên',
+    labelEn: 'Park Explorer',
+    unlockSource: 'lp-hobbies-sports-6-8',
+  },
+  {
+    id: 'sticker-space-cadet',
+    assetRef: 'img-space-astronaut',
+    labelVi: 'Phi Hành Gia Nhí',
+    labelEn: 'Space Cadet',
+    unlockSource: 'lp-space-planets-9-11',
+  },
+  {
+    id: 'sticker-city-navigator',
+    assetRef: 'img-travel-compass',
+    labelVi: 'La Bàn Khám Phá',
+    labelEn: 'City Navigator',
+    unlockSource: 'lp-travel-city-9-11',
+  },
+  {
+    id: 'sticker-ai-maker',
+    assetRef: 'img-tech-prototype',
+    labelVi: 'Nhà Sáng Chế Số',
+    labelEn: 'Digital Maker',
+    unlockSource: 'lp-digital-tech-12-14',
+  },
+  {
+    id: 'sticker-mindful-sprout',
+    assetRef: 'img-mind-resilience',
+    labelVi: 'Mầm Xanh Kiên Cường',
+    labelEn: 'Resilient Sprout',
+    unlockSource: 'lp-health-mindset-12-14',
+  },
+  {
+    id: 'sticker-green-pioneer',
+    assetRef: 'img-clim-renewable',
+    labelVi: 'Tiên Phong Năng Lượng Xanh',
+    labelEn: 'Green Pioneer',
+    unlockSource: 'lp-climate-economy-15-18',
+  },
+  {
+    id: 'sticker-debate-catalyst',
+    assetRef: 'img-career-credibility',
+    labelVi: 'Diễn Giả Bản Lĩnh',
+    labelEn: 'Debate Catalyst',
+    unlockSource: 'lp-career-debate-15-18',
   },
   {
     id: 'sticker-game-champ',
@@ -279,6 +375,12 @@ function emptyState(): LearnerRewardState {
     trickyWords: {},
     goalMetDates: [],
     longestGoalStreak: 0,
+    streakFreezes: 1,
+    streakFrozenDates: [],
+    claimedQuestDates: {},
+    expressSessionsCompleted: 0,
+    placementResult: null,
+    weeklyMissions: [],
   };
 }
 
@@ -435,6 +537,101 @@ export function normalizeLearnerRewards(
       ? Math.min(3650, Math.max(0, Math.floor(parsed.longestGoalStreak)))
       : 0;
 
+  const streakFreezes =
+    typeof parsed.streakFreezes === 'number' &&
+    Number.isFinite(parsed.streakFreezes)
+      ? Math.min(3, Math.max(0, Math.floor(parsed.streakFreezes)))
+      : 1;
+
+  const streakFrozenDates = Array.isArray(parsed.streakFrozenDates)
+    ? Array.from(
+        new Set(
+          parsed.streakFrozenDates.filter(
+            (d): d is string =>
+              typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+          )
+        )
+      )
+        .sort()
+        .slice(-90)
+    : [];
+
+  const claimedQuestDates: Record<string, string[]> = {};
+  if (parsed.claimedQuestDates && typeof parsed.claimedQuestDates === 'object') {
+    const entries = Object.entries(parsed.claimedQuestDates)
+      .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(v))
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 30);
+    for (const [dateKey, ids] of entries) {
+      claimedQuestDates[dateKey] = Array.from(
+        new Set(
+          ids
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+            .map((id) => id.trim().slice(0, 48))
+        )
+      ).slice(0, 10);
+    }
+  }
+
+  const expressSessionsCompleted =
+    typeof parsed.expressSessionsCompleted === 'number' &&
+    Number.isFinite(parsed.expressSessionsCompleted)
+      ? Math.min(10000, Math.max(0, Math.floor(parsed.expressSessionsCompleted)))
+      : 0;
+
+  const rawPlacement = parsed.placementResult;
+  const validCefr = new Set(['Pre-A1', 'A1', 'A2', 'B1', 'B2']);
+  const placementResult: PlacementAssessmentResult | null =
+    rawPlacement &&
+    typeof rawPlacement.recommendedAgeBand === 'string' &&
+    typeof rawPlacement.cefrLevel === 'string' &&
+    validCefr.has(rawPlacement.cefrLevel) &&
+    typeof rawPlacement.score === 'number' &&
+    typeof rawPlacement.total === 'number' &&
+    typeof rawPlacement.completedAt === 'string'
+      ? {
+          recommendedAgeBand: rawPlacement.recommendedAgeBand.slice(0, 16),
+          cefrLevel: rawPlacement.cefrLevel as PlacementAssessmentResult['cefrLevel'],
+          score: Math.max(0, Math.floor(rawPlacement.score)),
+          total: Math.max(1, Math.floor(rawPlacement.total)),
+          completedAt: rawPlacement.completedAt.slice(0, 40),
+        }
+      : null;
+
+  const validKinds = new Set(['package', 'stories', 'words']);
+  const weeklyMissions: WeeklyParentMission[] = Array.isArray(parsed.weeklyMissions)
+    ? parsed.weeklyMissions
+        .filter(
+          (m): m is WeeklyParentMission =>
+            Boolean(m) &&
+            typeof m.id === 'string' &&
+            typeof m.title === 'string' &&
+            typeof m.kind === 'string' &&
+            validKinds.has(m.kind) &&
+            typeof m.rewardText === 'string' &&
+            typeof m.createdAt === 'string' &&
+            typeof m.dueDateKey === 'string'
+        )
+        .slice(0, 12)
+        .map((m) => ({
+          id: m.id.slice(0, 48),
+          title: m.title.trim().slice(0, 120),
+          kind: m.kind,
+          targetPackageId:
+            typeof m.targetPackageId === 'string' && m.targetPackageId.trim()
+              ? m.targetPackageId.trim().slice(0, 80)
+              : undefined,
+          targetCount: Math.min(200, Math.max(1, Math.floor(Number(m.targetCount ?? 1)))),
+          rewardText: m.rewardText.trim().slice(0, 100),
+          createdAt: m.createdAt.slice(0, 40),
+          dueDateKey: m.dueDateKey.slice(0, 16),
+          rewardDeliveredAt:
+            typeof m.rewardDeliveredAt === 'string' && m.rewardDeliveredAt
+              ? m.rewardDeliveredAt.slice(0, 40)
+              : null,
+        }))
+    : [];
+
   return {
     unlockedStickerIds,
     placedStickers,
@@ -442,6 +639,12 @@ export function normalizeLearnerRewards(
     trickyWords,
     goalMetDates,
     longestGoalStreak,
+    streakFreezes,
+    streakFrozenDates,
+    claimedQuestDates,
+    expressSessionsCompleted,
+    placementResult,
+    weeklyMissions,
   };
 }
 
@@ -525,6 +728,58 @@ export function mergeLearnerRewards(
     local.longestGoalStreak ?? 0
   );
 
+  const streakFreezes = Math.min(
+    3,
+    Math.max(remote.streakFreezes ?? 1, local.streakFreezes ?? 1)
+  );
+
+  const streakFrozenDates = Array.from(
+    new Set([...(remote.streakFrozenDates ?? []), ...(local.streakFrozenDates ?? [])])
+  )
+    .sort()
+    .slice(-90);
+
+  const claimedQuestDates: Record<string, string[]> = {
+    ...(remote.claimedQuestDates ?? {}),
+  };
+  for (const [dateKey, ids] of Object.entries(local.claimedQuestDates ?? {})) {
+    claimedQuestDates[dateKey] = Array.from(
+      new Set([...(claimedQuestDates[dateKey] ?? []), ...ids])
+    );
+  }
+
+  const expressSessionsCompleted = Math.max(
+    remote.expressSessionsCompleted ?? 0,
+    local.expressSessionsCompleted ?? 0
+  );
+
+  const remotePlacement = remote.placementResult ?? null;
+  const localPlacement = local.placementResult ?? null;
+  const placementResult =
+    localPlacement && remotePlacement
+      ? localPlacement.completedAt >= remotePlacement.completedAt
+        ? localPlacement
+        : remotePlacement
+      : (localPlacement ?? remotePlacement);
+
+  const missionMap = new Map<string, WeeklyParentMission>();
+  for (const m of remote.weeklyMissions ?? []) missionMap.set(m.id, m);
+  for (const m of local.weeklyMissions ?? []) {
+    const prev = missionMap.get(m.id);
+    if (!prev) {
+      missionMap.set(m.id, m);
+    } else {
+      missionMap.set(m.id, {
+        ...prev,
+        ...m,
+        rewardDeliveredAt: m.rewardDeliveredAt ?? prev.rewardDeliveredAt ?? null,
+      });
+    }
+  }
+  const weeklyMissions = Array.from(missionMap.values())
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 12);
+
   return normalizeLearnerRewards({
     unlockedStickerIds,
     placedStickers,
@@ -532,6 +787,12 @@ export function mergeLearnerRewards(
     trickyWords,
     goalMetDates,
     longestGoalStreak,
+    streakFreezes,
+    streakFrozenDates,
+    claimedQuestDates,
+    expressSessionsCompleted,
+    placementResult,
+    weeklyMissions,
   });
 }
 
@@ -1653,7 +1914,10 @@ function buildEffectiveGoalMetDateSet(
   state: LearnerRewardState,
   includeToday: boolean
 ): Set<string> {
-  const set = new Set<string>(state.goalMetDates ?? []);
+  const set = new Set<string>([
+    ...(state.goalMetDates ?? []),
+    ...(state.streakFrozenDates ?? []),
+  ]);
   // Backfill historical active days from dailyLog so existing learners retain continuity
   for (const [dateKey, entry] of Object.entries(state.dailyLog ?? {})) {
     if (
@@ -1926,5 +2190,383 @@ export function computeLearnerAchievements(
     longestStreak,
   };
 }
+
+// ---------- Daily Quests, Streak Freeze, Express Session & Placement ----------
+
+export type DailyQuestId = 'quest-lesson' | 'quest-words' | 'quest-story';
+
+export interface DailyQuestItem {
+  id: DailyQuestId;
+  titleVi: string;
+  titleEn: string;
+  subtitleVi: string;
+  subtitleEn: string;
+  current: number;
+  target: number;
+  completed: boolean;
+  claimed: boolean;
+  actionType: 'express' | 'srs' | 'story';
+}
+
+export interface DailyQuestsSummary {
+  dateKey: string;
+  quests: DailyQuestItem[];
+  completedCount: number;
+  claimedCount: number;
+  allClaimedBonusReady: boolean;
+  allClaimedBonusClaimed: boolean;
+  streakFreezes: number;
+  maxStreakFreezes: number;
+  canFreezeYesterday: boolean;
+  yesterdayDateKey: string;
+  yesterdayFrozen: boolean;
+  expressSessionsCompleted: number;
+  placementResult: PlacementAssessmentResult | null;
+}
+
+function getOffsetDateKey(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function computeDailyQuests(learnerId: string): DailyQuestsSummary {
+  const state = loadLearnerRewards(learnerId);
+  const todayKey = getTodayDateKey();
+  const yesterdayKey = getOffsetDateKey(-1);
+  const twoDaysAgoKey = getOffsetDateKey(-2);
+  const todayLog = state.dailyLog[todayKey] ?? {
+    dateKey: todayKey,
+    lessonsCompleted: 0,
+    storiesRead: 0,
+    wordsPracticed: 0,
+  };
+  const claimedSet = new Set(state.claimedQuestDates?.[todayKey] ?? []);
+
+  const lessonsCount = todayLog.lessonsCompleted;
+  const wordsCount = todayLog.wordsPracticed;
+  const storyOrExtraCount = Math.min(
+    1,
+    todayLog.storiesRead + (todayLog.lessonsCompleted >= 2 ? 1 : 0)
+  );
+
+  const quests: DailyQuestItem[] = [
+    {
+      id: 'quest-lesson',
+      titleVi: 'Hoàn thành 1 bài học hoặc Học nhanh 5 phút',
+      titleEn: 'Finish 1 lesson or 5-min Express session',
+      subtitleVi: 'Mở khóa tiến độ chặng mới trên lộ trình',
+      subtitleEn: 'Advance along your visual learning path',
+      current: Math.min(1, lessonsCount),
+      target: 1,
+      completed: lessonsCount >= 1,
+      claimed: claimedSet.has('quest-lesson'),
+      actionType: 'express',
+    },
+    {
+      id: 'quest-words',
+      titleVi: 'Luyện tập 5 lượt từ vựng hoặc ôn SRS',
+      titleEn: 'Practice 5 words or review SRS cards',
+      subtitleVi: 'Củng cố trí nhớ dài hạn qua thẻ & mini-game',
+      subtitleEn: 'Strengthen long-term recall via cards & games',
+      current: Math.min(5, wordsCount),
+      target: 5,
+      completed: wordsCount >= 5,
+      claimed: claimedSet.has('quest-words'),
+      actionType: 'srs',
+    },
+    {
+      id: 'quest-story',
+      titleVi: 'Đọc 1 truyện song ngữ hoặc hoàn thành bài thứ 2',
+      titleEn: 'Read 1 bilingual story or finish a 2nd lesson',
+      subtitleVi: 'Mở rộng ngữ cảnh tự nhiên và luyện nghe',
+      subtitleEn: 'Build natural reading & listening context',
+      current: storyOrExtraCount,
+      target: 1,
+      completed: storyOrExtraCount >= 1,
+      claimed: claimedSet.has('quest-story'),
+      actionType: 'story',
+    },
+  ];
+
+  const completedCount = quests.filter((q) => q.completed).length;
+  const claimedCount = quests.filter((q) => q.claimed).length;
+  const allClaimedBonusClaimed = claimedSet.has('quest-daily-chest');
+  const allClaimedBonusReady = completedCount === quests.length && !allClaimedBonusClaimed;
+
+  const metSet = buildEffectiveGoalMetDateSet(state, false);
+  const streakFreezes = state.streakFreezes ?? 1;
+  const yesterdayFrozen = (state.streakFrozenDates ?? []).includes(yesterdayKey);
+  const canFreezeYesterday =
+    streakFreezes > 0 &&
+    !metSet.has(yesterdayKey) &&
+    metSet.has(twoDaysAgoKey);
+
+  return {
+    dateKey: todayKey,
+    quests,
+    completedCount,
+    claimedCount,
+    allClaimedBonusReady,
+    allClaimedBonusClaimed,
+    streakFreezes,
+    maxStreakFreezes: 3,
+    canFreezeYesterday,
+    yesterdayDateKey: yesterdayKey,
+    yesterdayFrozen,
+    expressSessionsCompleted: state.expressSessionsCompleted ?? 0,
+    placementResult: state.placementResult ?? null,
+  };
+}
+
+export function claimDailyQuestReward(
+  learnerId: string,
+  questId: DailyQuestId | 'quest-daily-chest'
+): {
+  state: LearnerRewardState;
+  earnedFreeze: boolean;
+  unlockedSticker: StickerDefinition | null;
+} {
+  const current = loadLearnerRewards(learnerId);
+  const todayKey = getTodayDateKey();
+  const prevClaimed = current.claimedQuestDates?.[todayKey] ?? [];
+  if (prevClaimed.includes(questId)) {
+    return { state: current, earnedFreeze: false, unlockedSticker: null };
+  }
+
+  const nextClaimed = Array.from(new Set([...prevClaimed, questId]));
+  let nextFreezes = current.streakFreezes ?? 1;
+  let earnedFreeze = false;
+  let unlockedSticker: StickerDefinition | null = null;
+  let unlockedStickerIds = current.unlockedStickerIds;
+
+  if (questId === 'quest-daily-chest') {
+    if (nextFreezes < 3) {
+      nextFreezes += 1;
+      earnedFreeze = true;
+    }
+    const nextLocked = STICKER_CATALOG.find(
+      (s) => !current.unlockedStickerIds.includes(s.id)
+    );
+    if (nextLocked) {
+      unlockedSticker = nextLocked;
+      unlockedStickerIds = Array.from(
+        new Set([...current.unlockedStickerIds, nextLocked.id])
+      );
+    }
+  }
+
+  const nextState: LearnerRewardState = {
+    ...current,
+    unlockedStickerIds,
+    streakFreezes: nextFreezes,
+    claimedQuestDates: {
+      ...(current.claimedQuestDates ?? {}),
+      [todayKey]: nextClaimed,
+    },
+  };
+  saveLearnerRewards(learnerId, nextState);
+  return { state: nextState, earnedFreeze, unlockedSticker };
+}
+
+export function activateStreakFreezeForYesterday(
+  learnerId: string
+): { applied: boolean; state: LearnerRewardState } {
+  const current = loadLearnerRewards(learnerId);
+  const freezes = current.streakFreezes ?? 1;
+  const yesterdayKey = getOffsetDateKey(-1);
+  if (freezes <= 0) {
+    return { applied: false, state: current };
+  }
+  const existingFrozen = current.streakFrozenDates ?? [];
+  if (existingFrozen.includes(yesterdayKey)) {
+    return { applied: false, state: current };
+  }
+
+  const updatedFrozen = Array.from(new Set([...existingFrozen, yesterdayKey])).sort();
+  const nextState: LearnerRewardState = {
+    ...current,
+    streakFreezes: Math.max(0, freezes - 1),
+    streakFrozenDates: updatedFrozen,
+  };
+  saveLearnerRewards(learnerId, nextState);
+  return { applied: true, state: nextState };
+}
+
+export function recordExpressSessionComplete(
+  learnerId: string,
+  wordsPracticed: number
+): LearnerRewardState {
+  const current = loadLearnerRewards(learnerId);
+  const today = getTodayDateKey();
+  const existing = current.dailyLog[today] ?? {
+    dateKey: today,
+    lessonsCompleted: 0,
+    storiesRead: 0,
+    wordsPracticed: 0,
+  };
+  const nextState: LearnerRewardState = {
+    ...current,
+    expressSessionsCompleted: (current.expressSessionsCompleted ?? 0) + 1,
+    dailyLog: {
+      ...current.dailyLog,
+      [today]: {
+        dateKey: today,
+        lessonsCompleted: existing.lessonsCompleted + 1,
+        storiesRead: existing.storiesRead,
+        wordsPracticed: existing.wordsPracticed + Math.max(1, wordsPracticed),
+      },
+    },
+  };
+  saveLearnerRewards(learnerId, nextState);
+  return nextState;
+}
+
+export function savePlacementResult(
+  learnerId: string,
+  result: Omit<PlacementAssessmentResult, 'completedAt'>
+): LearnerRewardState {
+  const current = loadLearnerRewards(learnerId);
+  const nextState: LearnerRewardState = {
+    ...current,
+    placementResult: {
+      ...result,
+      completedAt: new Date().toISOString(),
+    },
+  };
+  saveLearnerRewards(learnerId, nextState);
+  return nextState;
+}
+
+// ---------- Weekly Parent Missions & Family Rewards ----------
+
+export function listWeeklyMissions(learnerId: string): WeeklyParentMission[] {
+  return loadLearnerRewards(learnerId).weeklyMissions ?? [];
+}
+
+export function createWeeklyMission(
+  learnerId: string,
+  input: {
+    title: string;
+    kind: WeeklyParentMission['kind'];
+    targetPackageId?: string;
+    targetCount: number;
+    rewardText: string;
+    daysValid?: number;
+  }
+): LearnerRewardState {
+  const current = loadLearnerRewards(learnerId);
+  const dueDateKey = getOffsetDateKey(Math.max(1, Math.min(30, input.daysValid ?? 7)));
+  const mission: WeeklyParentMission = {
+    id: `wm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    title: input.title.trim().slice(0, 120),
+    kind: input.kind,
+    targetPackageId: input.targetPackageId?.trim() || undefined,
+    targetCount: Math.max(1, Math.floor(input.targetCount)),
+    rewardText: input.rewardText.trim().slice(0, 100),
+    createdAt: new Date().toISOString(),
+    dueDateKey,
+    rewardDeliveredAt: null,
+  };
+  const nextState: LearnerRewardState = {
+    ...current,
+    weeklyMissions: [mission, ...(current.weeklyMissions ?? [])].slice(0, 12),
+  };
+  saveLearnerRewards(learnerId, nextState);
+  return nextState;
+}
+
+export function deleteWeeklyMission(
+  learnerId: string,
+  missionId: string
+): LearnerRewardState {
+  const current = loadLearnerRewards(learnerId);
+  const nextState: LearnerRewardState = {
+    ...current,
+    weeklyMissions: (current.weeklyMissions ?? []).filter((m) => m.id !== missionId),
+  };
+  saveLearnerRewards(learnerId, nextState);
+  return nextState;
+}
+
+export function toggleWeeklyMissionDelivered(
+  learnerId: string,
+  missionId: string
+): LearnerRewardState {
+  const current = loadLearnerRewards(learnerId);
+  const nextState: LearnerRewardState = {
+    ...current,
+    weeklyMissions: (current.weeklyMissions ?? []).map((m) =>
+      m.id === missionId
+        ? {
+            ...m,
+            rewardDeliveredAt: m.rewardDeliveredAt
+              ? null
+              : new Date().toISOString(),
+          }
+        : m
+    ),
+  };
+  saveLearnerRewards(learnerId, nextState);
+  return nextState;
+}
+
+export function computeWeeklyMissionProgress(
+  learnerId: string,
+  mission: WeeklyParentMission,
+  progressRecords: Array<{
+    learnerId: string;
+    lessonId: string;
+    completed: boolean;
+    completedActivityIds: string[];
+    totalActivities: number;
+  }>
+): { current: number; target: number; pct: number; completed: boolean } {
+  const state = loadLearnerRewards(learnerId);
+  const startKey = mission.createdAt.slice(0, 10);
+
+  if (mission.kind === 'package' && mission.targetPackageId) {
+    const matched = progressRecords.find(
+      (r) =>
+        r.learnerId === learnerId &&
+        (r.lessonId === mission.targetPackageId ||
+          r.lessonId.includes(mission.targetPackageId!)) &&
+        (r.completed ||
+          (r.totalActivities > 0 &&
+            r.completedActivityIds.length >= r.totalActivities))
+    );
+    const done = Boolean(matched);
+    return {
+      current: done ? 1 : 0,
+      target: 1,
+      pct: done ? 100 : 0,
+      completed: done,
+    };
+  }
+
+  let total = 0;
+  for (const [dateKey, entry] of Object.entries(state.dailyLog ?? {})) {
+    if (dateKey < startKey || dateKey > mission.dueDateKey) continue;
+    if (mission.kind === 'stories') {
+      total += entry.storiesRead ?? 0;
+    } else if (mission.kind === 'words') {
+      total += entry.wordsPracticed ?? 0;
+    }
+  }
+
+  const target = Math.max(1, mission.targetCount);
+  const current = Math.min(target, total);
+  return {
+    current,
+    target,
+    pct: Math.min(100, Math.round((current / target) * 100)),
+    completed: current >= target,
+  };
+}
+
+
 
 

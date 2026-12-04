@@ -47,6 +47,7 @@ import type {
   UserRole,
   VoiceProfile,
   VoiceSourcesStatus,
+  WritingCoachReviewResult,
 } from '@/packages/contracts/types';
 import { getParentIdToken } from '@/lib/firebaseAuth';
 
@@ -1229,6 +1230,20 @@ export const apiClient = {
     userMessage: string;
   }) =>
     apiFetch<RoleplayTurnResponse>('/api/v1/roleplay/turn', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  reviewWriting: (payload: {
+    promptTitle: string;
+    promptInstruction: string;
+    ageBand: string;
+    targetCefr: string;
+    explanationLocale: string;
+    studentText: string;
+    targetWords: string[];
+  }) =>
+    apiFetch<WritingCoachReviewResult>('/api/v1/writing/review', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

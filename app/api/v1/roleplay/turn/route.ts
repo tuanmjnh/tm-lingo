@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error:
-          'Safe AI Roleplay is available for learners aged 9–18 (Grades 4–12).',
+          'Safe AI Roleplay is available for learners aged 6–18 (Grades 1–12).',
       },
       { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
     );

@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { RotateCcw, Sparkles, Volume2 } from 'lucide-react';
 import type { VoiceProfile } from '@/packages/contracts/types';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
-import { speakText } from '@/lib/audio/speechPlayer';
+import { speakText, stopSpeaking } from '@/lib/audio/speechPlayer';
 import {
   playCardFlip,
   playCelebrationFanfare,
@@ -113,7 +113,25 @@ export function MemoryMatchActivity({
     }
   }, [allMatched, completedNotified, moves, onComplete]);
 
+  const mismatchTimerRef = useRef<number | null>(null);
+
+  const clearMismatchTimer = () => {
+    if (mismatchTimerRef.current !== null) {
+      window.clearTimeout(mismatchTimerRef.current);
+      mismatchTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearMismatchTimer();
+      stopSpeaking();
+    };
+  }, []);
+
   const handleRestart = () => {
+    clearMismatchTimer();
+    stopSpeaking();
     setRoundSeed((s) => s + 1);
     setFlippedUids([]);
     setMatchedPairIds([]);
@@ -151,7 +169,9 @@ export function MemoryMatchActivity({
         setFlippedUids([]);
       } else {
         setLocked(true);
-        setTimeout(() => {
+        clearMismatchTimer();
+        mismatchTimerRef.current = window.setTimeout(() => {
+          mismatchTimerRef.current = null;
           playGentleTryAgain();
           setFlippedUids([]);
           setLocked(false);
@@ -206,17 +226,17 @@ export function MemoryMatchActivity({
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3"
+          className="rounded-2xl border border-success bg-success-soft p-4 flex flex-wrap items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-2.5 text-emerald-900">
-            <Sparkles className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-strong">
+            <Sparkles className="w-5 h-5 text-success shrink-0" aria-hidden="true" />
             <div className="text-sm">
               <p className="font-bold">
                 {isVi
                   ? 'Tuyệt vời! Con đã ghép đúng tất cả các thẻ!'
                   : 'Wonderful! You matched every pair!'}
               </p>
-              <p className="text-xs text-emerald-800 tabular-nums">
+              <p className="text-xs text-muted tabular-nums">
                 {isVi
                   ? `Hoàn thành trong ${moves} lượt lật và đã mở thêm phần thưởng học tập.`
                   : `Finished in ${moves} moves and recorded your practice reward.`}
@@ -226,7 +246,7 @@ export function MemoryMatchActivity({
           <button
             type="button"
             onClick={handleRestart}
-            className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
+            className="px-4 py-2 rounded-xl btn-accent text-xs font-semibold cursor-pointer"
           >
             {isVi ? 'Chơi ván mới' : 'New round'}
           </button>
@@ -234,7 +254,7 @@ export function MemoryMatchActivity({
       )}
 
       <div
-        className={`grid gap-3 sm:gap-4 ${
+        className={`grid gap-2.5 sm:gap-3 ${
           totalPairs <= 3
             ? 'grid-cols-2 sm:grid-cols-3'
             : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
@@ -258,26 +278,26 @@ export function MemoryMatchActivity({
                     ? `Thẻ số ${index + 1}`
                     : `Card ${index + 1}`
               }
-              className={`relative min-h-[144px] sm:min-h-[164px] rounded-2xl border-2 p-3 text-center transition-colors flex flex-col items-center justify-center gap-2 cursor-pointer ${
+              className={`relative min-h-[112px] sm:min-h-[130px] rounded-2xl border-2 p-2.5 text-center transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer ${
                 isMatched
-                  ? 'border-emerald-300 bg-emerald-50/70'
+                  ? 'border-success bg-success-soft'
                   : isRevealed
-                    ? 'border-sky-400 surface-base'
-                    : 'border-hairline surface-muted hover:border-sky-300 hover:bg-sky-50/40'
+                    ? 'border-accent surface-base'
+                    : 'border-hairline glass hover:border-accent hover:bg-accent-soft'
               }`}
             >
               {!isRevealed ? (
-                <div className="flex flex-col items-center justify-center gap-1.5 text-subtle">
-                  <div className="w-10 h-10 rounded-full surface-base border border-hairline flex items-center justify-center text-sm font-bold text-sky-600 tabular-nums">
+                <div className="flex flex-col items-center justify-center gap-1 text-subtle">
+                  <div className="w-9 h-9 rounded-full surface-base border border-hairline flex items-center justify-center text-sm font-bold text-accent tabular-nums">
                     {index + 1}
                   </div>
-                  <span className="text-xs font-medium text-subtle">
+                  <span className="text-[11px] font-medium text-subtle">
                     {isVi ? 'Chạm để mở' : 'Tap to flip'}
                   </span>
                 </div>
               ) : card.variant === 'image' ? (
                 <>
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden surface-muted border border-hairline">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden surface-muted border border-hairline">
                     <AssetImage
                       assetRef={card.assetRef}
                       className="w-full h-full object-contain p-1"
@@ -290,15 +310,15 @@ export function MemoryMatchActivity({
                   )}
                 </>
               ) : (
-                <div className="space-y-1.5 px-1">
-                  <div className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-sky-50 text-sky-600">
-                    <Volume2 className="w-4 h-4" aria-hidden="true" />
+                <div className="space-y-1 px-1">
+                  <div className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-accent-soft text-accent">
+                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </div>
-                  <p className="text-lg sm:text-xl font-bold text-strong leading-tight">
+                  <p className="text-base sm:text-lg font-bold text-strong leading-tight">
                     {card.term}
                   </p>
                   {card.translation && (
-                    <p className="text-xs text-subtle">{card.translation}</p>
+                    <p className="text-[11px] text-subtle">{card.translation}</p>
                   )}
                 </div>
               )}

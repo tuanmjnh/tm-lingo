@@ -48,6 +48,15 @@ const BUILTIN_DICTIONARY: Record<string, BuiltinWordEntry> = {
     example: 'Fresh orange juice tastes sweet and bright.',
     assetRef: 'img-orange',
   },
+  grape: {
+    word: 'Grape',
+    partOfSpeech: 'noun',
+    phonetic: '/ɡreɪp/',
+    meaningVi: 'Quả nho — nhỏ tròn màu tím hoặc xanh, mọc thành chùm ngọt mọng',
+    meaningEn: 'A small, round, sweet purple or green fruit that grows in bunches',
+    example: 'I love sharing sweet purple grapes at snack time.',
+    assetRef: 'img-grape',
+  },
   cat: {
     word: 'Cat',
     partOfSpeech: 'noun',
@@ -101,6 +110,15 @@ const BUILTIN_DICTIONARY: Record<string, BuiltinWordEntry> = {
     meaningEn: 'A baby duck',
     example: 'Three little ducklings follow their mother.',
     assetRef: 'img-duck',
+  },
+  cow: {
+    word: 'Cow',
+    partOfSpeech: 'noun',
+    phonetic: '/kaʊ/',
+    meaningVi: 'Con bò sữa — bạn thú hiền lành trên đồng cỏ kêu ùm bò và cho sữa tươi',
+    meaningEn: 'A gentle farm animal that says moo and gives fresh milk',
+    example: 'The spotted cow grazes happily in the sunny meadow.',
+    assetRef: 'img-cow',
   },
   farm: {
     word: 'Farm',

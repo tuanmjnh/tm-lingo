@@ -6,6 +6,8 @@ import {
   AlertCircle,
   BookmarkPlus,
   Check,
+  CheckCheck,
+  Cpu,
   Eye,
   EyeOff,
   Loader2,
@@ -27,6 +29,13 @@ import type {
 import { apiClient } from '@/lib/apiClient';
 import { speakText, stopSpeaking } from '@/lib/audio/speechPlayer';
 import { playSuccessChime } from '@/lib/audio/soundEffects';
+import {
+  getChromeAiSystemHealth,
+  isChromeLocalAiPreferred,
+  subscribeChromeLocalAiPreference,
+  tryChromeLocalProofread,
+  tryChromeLocalRoleplayTurn,
+} from '@/lib/chromeLocalAi';
 import {
   getDefaultAccentForLocale,
   loadVoiceSelection,
@@ -50,6 +59,7 @@ interface RoleplayBubble {
   coachTip?: string;
   betterExpression?: string;
   keyVocabulary?: RoleplayVocabularyTip[];
+  localEngine?: boolean;
 }
 
 interface BrowserSpeechLike {
@@ -77,8 +87,8 @@ function getSpeechCtor(): BrowserSpeechCtor | null {
 }
 
 export function isLearnerEligibleForRoleplay(learner: LearnerProfile): boolean {
-  if (learner.ageYears >= 9) return true;
-  return ['9-11', '12-14', '15-18'].includes(learner.ageBand);
+  if (learner.ageYears >= 6) return true;
+  return ['6-8', '9-11', '12-14', '15-18'].includes(learner.ageBand);
 }
 
 export function AiRoleplayPractice({
@@ -88,13 +98,15 @@ export function AiRoleplayPractice({
   const isVi = learner.preferences.interfaceLocale === 'vi';
   const learningLocale = learner.preferences.learningLocale || 'en';
   const explanationLocale = learner.preferences.explanationLocale || 'vi';
-  const effectiveAgeBand = ['9-11', '12-14', '15-18'].includes(learner.ageBand)
+  const effectiveAgeBand = ['6-8', '9-11', '12-14', '15-18'].includes(learner.ageBand)
     ? learner.ageBand
     : learner.ageYears >= 15
       ? '15-18'
       : learner.ageYears >= 12
         ? '12-14'
-        : '9-11';
+        : learner.ageYears >= 9
+          ? '9-11'
+          : '6-8';
 
   const [scenarios, setScenarios] = useState<RoleplayScenarioInfo[]>([]);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>('');
@@ -107,9 +119,36 @@ export function AiRoleplayPractice({
   const [showTranslations, setShowTranslations] = useState(true);
   const [savedTerms, setSavedTerms] = useState<Record<string, boolean>>({});
   const [isListeningMic, setIsListeningMic] = useState(false);
+  const [proofreaderReady, setProofreaderReady] = useState(false);
+  const [proofreading, setProofreading] = useState(false);
+  const [proofreadSuggestion, setProofreadSuggestion] = useState<{
+    corrected: string;
+    hasChanges: boolean;
+  } | null>(null);
 
   const micRef = useRef<BrowserSpeechLike | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const syncProofreader = () => {
+      if (!isChromeLocalAiPreferred()) {
+        setProofreaderReady(false);
+        return;
+      }
+      void getChromeAiSystemHealth().then((health) => {
+        if (active) {
+          setProofreaderReady(Boolean(health?.tasks.proofreader?.ready));
+        }
+      });
+    };
+    syncProofreader();
+    const unsub = subscribeChromeLocalAiPreference(syncProofreader);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -206,6 +245,7 @@ export function AiRoleplayPractice({
 
     setSending(true);
     setErrorMsg(null);
+    setProofreadSuggestion(null);
     setInputText('');
 
     const userBubble: RoleplayBubble = {
@@ -221,14 +261,27 @@ export function AiRoleplayPractice({
     setMessages((prev) => [...prev, userBubble]);
 
     try {
-      const res = await apiClient.sendRoleplayTurn({
-        scenarioId: activeScenario.id,
+      // Local-first: try Chrome Built-in AI (Gemini Nano + Translator) when READY,
+      // then transparently fall back to server `/api/v1/roleplay/turn`.
+      const localRes = await tryChromeLocalRoleplayTurn({
+        scenario: activeScenario,
         ageBand: effectiveAgeBand,
         learningLocale,
         explanationLocale,
         history: historyForApi,
         userMessage: text,
       });
+
+      const res =
+        localRes ??
+        (await apiClient.sendRoleplayTurn({
+          scenarioId: activeScenario.id,
+          ageBand: effectiveAgeBand,
+          learningLocale,
+          explanationLocale,
+          history: historyForApi,
+          userMessage: text,
+        }));
 
       const assistantBubble: RoleplayBubble = {
         id: `a-${Date.now().toString(36)}`,
@@ -238,6 +291,7 @@ export function AiRoleplayPractice({
         coachTip: res.coachTip,
         betterExpression: res.betterExpression,
         keyVocabulary: res.keyVocabulary,
+        localEngine: res.providerUsed === 'chrome_local',
       };
 
       setMessages((prev) => [...prev, assistantBubble]);
@@ -258,6 +312,24 @@ export function AiRoleplayPractice({
       setErrorMsg(message);
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleProofreadDraft = async () => {
+    const trimmed = inputText.trim();
+    if (!trimmed || proofreading) return;
+    setProofreading(true);
+    try {
+      const result = await tryChromeLocalProofread(trimmed);
+      if (result) {
+        const corrected = result.correctedInput.trim() || trimmed;
+        setProofreadSuggestion({
+          corrected,
+          hasChanges: corrected.toLowerCase() !== trimmed.toLowerCase(),
+        });
+      }
+    } finally {
+      setProofreading(false);
     }
   };
 
@@ -572,6 +644,51 @@ export function AiRoleplayPractice({
             </p>
           )}
 
+          {proofreadSuggestion && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline glass px-3 py-2 text-xs">
+              <div className="min-w-0 flex items-center gap-1.5">
+                <Cpu className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+                {proofreadSuggestion.hasChanges ? (
+                  <span className="text-strong">
+                    <span className="text-muted">
+                      {isVi ? 'Gợi ý sửa câu: ' : 'Suggested fix: '}
+                    </span>
+                    <span className="font-medium">{proofreadSuggestion.corrected}</span>
+                  </span>
+                ) : (
+                  <span className="text-success font-medium">
+                    {isVi
+                      ? 'Câu tiếng Anh của bạn đã chuẩn ngữ pháp!'
+                      : 'Your English sentence looks great!'}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {proofreadSuggestion.hasChanges && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setInputText(proofreadSuggestion.corrected);
+                      setProofreadSuggestion(null);
+                    }}
+                  >
+                    {isVi ? 'Áp dụng' : 'Apply'}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setProofreadSuggestion(null)}
+                >
+                  {isVi ? 'Đóng' : 'Dismiss'}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* Composer */}
           <form
             onSubmit={(e) => {
@@ -583,7 +700,10 @@ export function AiRoleplayPractice({
             <input
               type="text"
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
+              onChange={(e) => {
+                setInputText(e.target.value);
+                if (proofreadSuggestion) setProofreadSuggestion(null);
+              }}
               maxLength={320}
               disabled={sending}
               placeholder={
@@ -594,6 +714,27 @@ export function AiRoleplayPractice({
               aria-label={isVi ? 'Nhập lời thoại hội thoại AI' : 'Type your roleplay reply'}
               className="field flex-1"
             />
+            {proofreaderReady && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                disabled={sending || proofreading || inputText.trim().length < 3}
+                onClick={() => void handleProofreadDraft()}
+                aria-label={isVi ? 'Kiểm tra ngữ pháp trên máy' : 'Proofread sentence locally'}
+                icon={
+                  proofreading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  )
+                }
+              >
+                <span className="hidden sm:inline">
+                  {isVi ? 'Sửa câu' : 'Proofread'}
+                </span>
+              </Button>
+            )}
             {speechAvailable && (
               <Button
                 type="button"

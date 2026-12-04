@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Flame,
@@ -43,9 +43,14 @@ function buildBlitzRounds(
   };
 
   const rounds: BlitzQuestion[] = [];
+  let lastPictureId: string | null = null;
   for (let i = 0; i < totalRounds; i += 1) {
-    const picIdx = (i + nextInt(items.length)) % items.length;
+    let picIdx = (i + nextInt(items.length)) % items.length;
+    if (items.length > 1 && items[picIdx].id === lastPictureId) {
+      picIdx = (picIdx + 1) % items.length;
+    }
     const pictureItem = items[picIdx];
+    lastPictureId = pictureItem.id;
     const isMatch = nextInt(2) === 0;
     let shownItem = pictureItem;
     if (!isMatch) {
@@ -119,7 +124,21 @@ export function TrueFalseBlitzActivity({
     onComplete?.(Math.max(1, correctCount));
   }, [isGameOver, completedNotified, correctCount, onComplete]);
 
-  useEffect(() => () => stopSpeaking(), []);
+  const advanceTimerRef = useRef<number | null>(null);
+
+  const clearAdvanceTimer = useCallback(() => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearAdvanceTimer();
+      stopSpeaking();
+    };
+  }, [clearAdvanceTimer]);
 
   const handleAnswer = useCallback(
     (answerIsMatch: boolean) => {
@@ -138,7 +157,6 @@ export function TrueFalseBlitzActivity({
       } else {
         playGentleTryAgain();
         setCombo(0);
-        // Pronounce the real picture word so the learner absorbs the correction
         speakText({
           text: current.pictureItem.term,
           locale: learningLocale,
@@ -149,7 +167,9 @@ export function TrueFalseBlitzActivity({
         });
       }
 
-      window.setTimeout(() => {
+      clearAdvanceTimer();
+      advanceTimerRef.current = window.setTimeout(() => {
+        advanceTimerRef.current = null;
         setOutcome(null);
         setRoundIndex((idx) => idx + 1);
       }, isRight ? 650 : 1450);
@@ -162,6 +182,7 @@ export function TrueFalseBlitzActivity({
       accent,
       audioSpeed,
       voiceProfile,
+      clearAdvanceTimer,
     ]
   );
 
@@ -181,6 +202,7 @@ export function TrueFalseBlitzActivity({
   }, [isGameOver, current, handleAnswer]);
 
   const handleRestart = () => {
+    clearAdvanceTimer();
     stopSpeaking();
     setRoundSeed((seed) => seed + 1);
     setRoundIndex(0);

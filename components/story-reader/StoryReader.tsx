@@ -15,6 +15,7 @@ import {
   Clock,
   Cloud,
   Compass,
+  Cpu,
   Download,
   Headphones,
   Infinity as InfinityIcon,
@@ -81,6 +82,13 @@ import {
   getMemoryDictionaryEntry,
   saveCachedDictionaryEntry,
 } from '@/lib/dictionaryCache';
+import {
+  getChromeAiSystemHealth,
+  isChromeLocalAiPreferred,
+  subscribeChromeLocalAiPreference,
+  tryChromeLocalDictionaryLookup,
+  tryChromeLocalStorySummary,
+} from '@/lib/chromeLocalAi';
 import { AssetImage } from '@/components/tm-ui/AssetImage';
 import { VoiceAccentControls } from '@/components/tm-ui/VoiceAccentControls';
 import {
@@ -100,6 +108,13 @@ const AudiobookPlayer = dynamic(
       (m) => m.AudiobookPlayer
     ),
   { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const StoryComprehensionQuiz = dynamic(
+  () =>
+    import('@/components/story-reader/StoryComprehensionQuiz').then(
+      (m) => m.StoryComprehensionQuiz
+    ),
+  { ssr: false }
 );
 
 const StorySourceDiscovery = dynamic(
@@ -564,6 +579,66 @@ export function StoryReader({
       cancelled = true;
     };
   }, [effectiveNarrationLocale, learner.id]);
+
+  const [chromeAiSummaryReady, setChromeAiSummaryReady] = useState(false);
+  const [summarizingStory, setSummarizingStory] = useState(false);
+  const [storySummary, setStorySummary] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const syncChromeAi = () => {
+      if (!isChromeLocalAiPreferred()) {
+        setChromeAiSummaryReady(false);
+        return;
+      }
+      void getChromeAiSystemHealth().then((health) => {
+        if (!active) return;
+        const ready = Boolean(
+          health?.tasks.summarizer?.ready ||
+            health?.tasks['language-model']?.ready
+        );
+        setChromeAiSummaryReady(ready);
+      });
+    };
+    syncChromeAi();
+    const unsub = subscribeChromeLocalAiPreference(syncChromeAi);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  useEffect(() => {
+    setStorySummary(null);
+  }, [activeStoryId]);
+
+  const handleSummarizeStory = async () => {
+    if (!story || summarizingStory) return;
+    setSummarizingStory(true);
+    try {
+      const fullText = story.segments
+        .map(
+          (seg) =>
+            seg.textByLocale.en ??
+            seg.textByLocale[effectiveNarrationLocale] ??
+            Object.values(seg.textByLocale)[0] ??
+            ''
+        )
+        .filter(Boolean)
+        .join('\n\n');
+      const res = await tryChromeLocalStorySummary({
+        title: story.titles[effectiveNarrationLocale] ?? story.titles.en ?? story.id,
+        text: fullText,
+        outputLocale: isVi ? 'vi' : 'en',
+      });
+      if (res?.summary) {
+        setStorySummary(res.summary);
+        playSuccessChime();
+      }
+    } finally {
+      setSummarizingStory(false);
+    }
+  };
 
   useEffect(() => {
     const onVoicePrefChanged = () => {
@@ -1059,6 +1134,27 @@ export function StoryReader({
       }
 
       if (starterHit && typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
+
+      // Local-first: try Chrome Built-in AI on-device lookup when READY
+      // (works offline & saves cloud quota), then fall back to server API.
+      const localEntry = await tryChromeLocalDictionaryLookup({
+        word: displayWord || normalized,
+        sentence: segmentText,
+        sourceLocale,
+        targetLocale,
+        ageBand: learner.ageBand,
+      });
+      if (localEntry) {
+        await saveCachedDictionaryEntry(localEntry, sourceLocale, targetLocale);
+        if (wordLookupSeqRef.current === seq) {
+          setPoppedWord({
+            ...localEntry,
+            word: displayWord || localEntry.word,
+            loading: false,
+          });
+        }
         return;
       }
 
@@ -1841,6 +1937,28 @@ export function StoryReader({
                 </button>
               )}
 
+              {chromeAiSummaryReady && (
+                <button
+                  type="button"
+                  disabled={summarizingStory}
+                  onClick={() => void handleSummarizeStory()}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    bedtimeMode
+                      ? 'border-stone-600 bg-stone-800 text-amber-200 hover:bg-stone-700'
+                      : 'border-hairline surface-base text-muted hover:border-accent hover:text-accent'
+                  }`}
+                >
+                  {summarizingStory ? (
+                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Cpu className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isVi ? 'Tóm tắt AI' : 'AI Recap'}
+                  </span>
+                </button>
+              )}
+
               {sleepRemainingSec > 0 && (
                 <span className="hidden sm:inline-flex items-center gap-1 text-amber-400 font-semibold">
                   <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1860,6 +1978,29 @@ export function StoryReader({
               )}
             </div>
           </div>
+
+          {storySummary && (
+            <div
+              className={`px-4 sm:px-6 py-3 border-b flex items-start justify-between gap-3 text-xs leading-relaxed ${
+                bedtimeMode
+                  ? 'bg-stone-900/80 border-stone-700 text-amber-100'
+                  : 'bg-accent-soft border-hairline text-strong'
+              }`}
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <Cpu className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="min-w-0">{storySummary}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStorySummary(null)}
+                aria-label={isVi ? 'Đóng tóm tắt' : 'Dismiss summary'}
+                className="p-1 rounded-md text-subtle hover:text-strong shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           {/* Balanced Illustration Frame so Image + Text + Play Controls stay visible together on Desktop & Mobile */}
           <div
@@ -2253,59 +2394,72 @@ export function StoryReader({
             )}
 
             {isLastPage && (
-              <div
-                className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
-                  bedtimeMode
-                    ? 'border-emerald-700/60 bg-emerald-950/60 text-emerald-100'
-                    : 'border-emerald-200 bg-emerald-50/70'
-                }`}
-              >
-                <div className="space-y-0.5">
-                  <p
-                    className={`text-sm font-bold ${
-                      bedtimeMode ? 'text-emerald-100' : 'text-emerald-950'
-                    }`}
-                  >
-                    {isVi
-                      ? 'Bé đã đọc hết cuốn truyện này rồi!'
-                      : 'You finished the story!'}
-                  </p>
-                  <p
-                    className={`text-xs ${
-                      bedtimeMode ? 'text-emerald-200/80' : 'text-emerald-800'
-                    }`}
-                  >
-                    {isVi
-                      ? 'Bé có thể đọc lại từ đầu hoặc ôn tập các từ vựng vừa gặp trong truyện.'
-                      : 'Read again from page 1 or practice the words from this story.'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => goToSegment(0)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
-                      bedtimeMode
-                        ? 'border-emerald-600 bg-stone-900 text-emerald-100'
-                        : 'border-emerald-300 surface-base text-emerald-900 hover:bg-emerald-50'
-                    }`}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isVi ? 'Đọc lại' : 'Read again'}</span>
-                  </button>
-                  {onOpenPackage && story.learningPackageId && (
+              <div className="space-y-4">
+                <div
+                  className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
+                    bedtimeMode
+                      ? 'border-emerald-700/60 bg-emerald-950/60 text-emerald-100'
+                      : 'border-emerald-200 bg-emerald-50/70'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <p
+                      className={`text-sm font-bold ${
+                        bedtimeMode ? 'text-emerald-100' : 'text-emerald-950'
+                      }`}
+                    >
+                      {isVi
+                        ? 'Bé đã đọc hết cuốn truyện này rồi!'
+                        : 'You finished the story!'}
+                    </p>
+                    <p
+                      className={`text-xs ${
+                        bedtimeMode ? 'text-emerald-200/80' : 'text-emerald-800'
+                      }`}
+                    >
+                      {isVi
+                        ? 'Bé có thể đọc lại từ đầu, làm 3 câu đọc hiểu hoặc ôn từ vựng bài học.'
+                        : 'Read again from page 1, take the 3-question quiz, or practice lesson words.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => onOpenPackage(story.learningPackageId)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
+                      onClick={() => goToSegment(0)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
+                        bedtimeMode
+                          ? 'border-emerald-600 bg-stone-900 text-emerald-100'
+                          : 'border-emerald-300 surface-base text-emerald-900 hover:bg-emerald-50'
+                      }`}
                     >
-                      <PlayCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>
-                        {isVi ? 'Ôn từ vựng bài học' : 'Practice lesson words'}
-                      </span>
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isVi ? 'Đọc lại' : 'Read again'}</span>
                     </button>
-                  )}
+                    {onOpenPackage && story.learningPackageId && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPackage(story.learningPackageId)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
+                      >
+                        <PlayCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {isVi ? 'Ôn từ vựng bài học' : 'Practice lesson words'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                <StoryComprehensionQuiz
+                  key={story.id}
+                  story={story}
+                  learnerId={learner.id}
+                  narrationLocale={effectiveNarrationLocale}
+                  explanationLocale={explanationLocale}
+                  isVi={isVi}
+                  bedtimeMode={bedtimeMode}
+                  audioSpeed={effectiveSpeed}
+                />
               </div>
             )}
           </div>

@@ -5,14 +5,17 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
+  Cpu,
   Download,
   Globe,
   HardDrive,
+  Loader2,
   LogIn,
   LogOut,
   Monitor,
   Moon,
   Palette,
+  RefreshCw,
   Settings,
   SlidersHorizontal,
   Sparkles,
@@ -23,6 +26,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import type { SystemHealthReport } from '@tuanmjnh/tm-chrome-ai';
 import type {
   AuthUserProfile,
   LocaleConfig,
@@ -38,6 +42,16 @@ import {
   playSuccessChime,
   setSoundEffectsMuted,
 } from '@/lib/audio/soundEffects';
+import {
+  downloadChromeAiTask,
+  getChromeAiSystemHealth,
+  getChromeAiTaskLabel,
+  isChromeLocalAiPreferred,
+  MANAGED_CHROME_AI_TASKS,
+  releaseChromeAiSessions,
+  setChromeLocalAiPreferred,
+  type ManagedChromeAiTask,
+} from '@/lib/chromeLocalAi';
 import {
   clearOfflineCacheBucket,
   formatStorageBytes,
@@ -87,14 +101,32 @@ export function SettingsSlideover({
   const [storageReport, setStorageReport] =
     useState<OfflineStorageReport | null>(null);
   const [clearingRuntime, setClearingRuntime] = useState(false);
+  const [chromeAiPreferred, setChromeAiPreferred] = useState(true);
+  const [chromeAiHealth, setChromeAiHealth] =
+    useState<SystemHealthReport | null>(null);
+  const [chromeAiChecking, setChromeAiChecking] = useState(false);
+  const [downloadingTask, setDownloadingTask] =
+    useState<ManagedChromeAiTask | null>(null);
+  const [downloadPercent, setDownloadPercent] = useState<number>(0);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  const refreshChromeAiHealth = async () => {
+    setChromeAiChecking(true);
+    try {
+      const report = await getChromeAiSystemHealth();
+      setChromeAiHealth(report);
+    } finally {
+      setChromeAiChecking(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     setSfxMuted(isSoundEffectsMuted());
+    setChromeAiPreferred(isChromeLocalAiPreferred());
     let active = true;
     const loadStats = () => {
       void getOfflineStorageReport().then((rep) => {
@@ -102,12 +134,41 @@ export function SettingsSlideover({
       });
     };
     loadStats();
+    setChromeAiChecking(true);
+    void getChromeAiSystemHealth().then((rep) => {
+      if (active) {
+        setChromeAiHealth(rep);
+        setChromeAiChecking(false);
+      }
+    });
     const unsub = subscribeOfflineCacheStatus(loadStats);
     return () => {
       active = false;
       unsub();
     };
   }, [open]);
+
+  const handleToggleChromeAi = () => {
+    const next = !chromeAiPreferred;
+    setChromeAiPreferred(next);
+    setChromeLocalAiPreferred(next);
+    if (!next) {
+      releaseChromeAiSessions();
+    }
+  };
+
+  const handleDownloadChromeAiTask = async (task: ManagedChromeAiTask) => {
+    if (downloadingTask) return;
+    setDownloadingTask(task);
+    setDownloadPercent(0);
+    try {
+      await downloadChromeAiTask(task, (pct) => setDownloadPercent(pct));
+      await refreshChromeAiHealth();
+    } finally {
+      setDownloadingTask(null);
+      setDownloadPercent(0);
+    }
+  };
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -618,6 +679,145 @@ export function SettingsSlideover({
                     >
                       {offlineMessages.quickClearButton}
                     </Button>
+                  </div>
+                </div>
+              </section>
+
+              {/* 6. Chrome Built-in AI (On-device Local-first) */}
+              <section className="rounded-2xl border border-hairline surface-muted p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-strong inline-flex items-center gap-2">
+                    <Cpu className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+                    <span>
+                      {isVi
+                        ? 'Chrome AI cục bộ (Trên thiết bị)'
+                        : 'Chrome Built-in AI (On-device)'}
+                    </span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={chromeAiChecking}
+                    onClick={() => void refreshChromeAiHealth()}
+                    icon={
+                      <RefreshCw
+                        className={`w-3 h-3 ${chromeAiChecking ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                    }
+                  >
+                    {isVi ? 'Kiểm tra' : 'Check'}
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-hairline glass overflow-hidden divide-y divide-hairline">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={chromeAiPreferred}
+                    onClick={handleToggleChromeAi}
+                    className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-surface transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-strong">
+                        {isVi
+                          ? 'Ưu tiên chạy AI trên Chrome (Local-first)'
+                          : 'Prefer on-device Chrome AI (Local-first)'}
+                      </p>
+                      <p className="text-[11px] text-subtle">
+                        {isVi
+                          ? 'Hội thoại, tra từ, sửa câu & tóm tắt truyện miễn phí; tự chuyển Cloud khi chưa sẵn sàng.'
+                          : 'Runs roleplay, lookup, proofreading & summaries locally; falls back to Cloud automatically.'}
+                      </p>
+                    </div>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        chromeAiPreferred ? 'bg-accent-solid' : 'track-inactive'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-soft transition-transform ${
+                          chromeAiPreferred ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  <div className="px-3.5 py-3 space-y-2.5">
+                    {chromeAiChecking && !chromeAiHealth ? (
+                      <div className="flex items-center gap-2 text-xs text-muted">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" aria-hidden="true" />
+                        <span>
+                          {isVi
+                            ? 'Đang kiểm tra khả năng Chrome AI...'
+                            : 'Checking Chrome Built-in AI support...'}
+                        </span>
+                      </div>
+                    ) : chromeAiHealth && chromeAiHealth.browserSupported ? (
+                      <div className="space-y-2">
+                        {MANAGED_CHROME_AI_TASKS.map((taskKey) => {
+                          const taskStatus = chromeAiHealth.tasks[taskKey];
+                          const labels = getChromeAiTaskLabel(taskKey, isVi);
+                          const isDownloadingThis = downloadingTask === taskKey;
+
+                          return (
+                            <div
+                              key={taskKey}
+                              className="flex items-center justify-between gap-2.5 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-strong truncate">
+                                  {labels.title}
+                                </p>
+                                <p className="text-[11px] text-subtle truncate">
+                                  {labels.subtitle}
+                                </p>
+                              </div>
+                              <div className="shrink-0">
+                                {isDownloadingThis ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent tabular-nums">
+                                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                                    {downloadPercent}%
+                                  </span>
+                                ) : taskStatus?.ready ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                                    <Check className="w-3 h-3" aria-hidden="true" />
+                                    {isVi ? 'Sẵn sàng' : 'Ready'}
+                                  </span>
+                                ) : taskStatus?.needsDownload ? (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={Boolean(downloadingTask)}
+                                    onClick={() =>
+                                      void handleDownloadChromeAiTask(taskKey)
+                                    }
+                                    icon={<Download className="w-3 h-3" aria-hidden="true" />}
+                                  >
+                                    {isVi ? 'Tải' : 'Download'}
+                                  </Button>
+                                ) : taskStatus?.downloading ? (
+                                  <span className="text-[11px] text-accent">
+                                    {isVi ? 'Đang tải...' : 'Downloading...'}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-subtle">
+                                    {isVi ? 'Chưa hỗ trợ' : 'Unavailable'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-subtle leading-relaxed">
+                        {isVi
+                          ? 'Trình duyệt hiện tại chưa bật Chrome Built-in AI (Gemini Nano). Ứng dụng vẫn tự động dùng AI đám mây khi cần.'
+                          : 'Chrome Built-in AI (Gemini Nano) is not available in this browser. The app automatically uses cloud AI providers instead.'}
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fee2e2"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="24" fill="url(#bg)"/>
+  
+    <path d="M108 158H292C292 216 254 248 200 248C146 248 108 216 108 158Z" fill="#0ea5e9" stroke="#0369a1" stroke-width="6"/>
+    <rect x="158" y="246" width="84" height="14" rx="7" fill="#0369a1"/>
+    <path d="M134 154Q160 120 186 154Q210 124 236 154Q258 130 272 154" stroke="#f59e0b" stroke-width="8" stroke-linecap="round"/>
+    <ellipse cx="238" cy="140" rx="22" ry="14" fill="#ffffff" stroke="#d97706" stroke-width="4"/>
+    <circle cx="238" cy="140" r="7" fill="#f97316"/>
+    <line x1="210" y1="62" x2="296" y2="122" stroke="#78350f" stroke-width="7" stroke-linecap="round"/>
+    <line x1="226" y1="50" x2="306" y2="108" stroke="#92400e" stroke-width="7" stroke-linecap="round"/>
+  
+</svg>

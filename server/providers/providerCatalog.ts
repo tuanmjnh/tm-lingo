@@ -530,22 +530,32 @@ const EXTRA_AI_DEFINITIONS: ProviderDefinitionView[] = [
 const BUILTIN_AI_KEY_SET = new Set(AI_PROVIDERS.map((p) => p.key));
 
 const BUILTIN_AI_DEFINITIONS: ProviderDefinitionView[] = [
-  ...AI_PROVIDERS.map((provider) => ({
-    key: provider.key,
-    kind: 'ai' as const,
-    name: provider.name,
-    description: provider.family,
-    adapter:
-      provider.key === 'google_ai' ||
-      provider.key === 'google' ||
-      provider.key === 'gemini'
-        ? 'google_ai'
-        : 'openai_compatible',
-    docsUrl: provider.docsUrl ?? undefined,
-    fields: aiFields(provider.defaultBaseUrl ?? '', Boolean(provider.keyless)),
-    defaultValues: { baseUrl: provider.defaultBaseUrl ?? '' },
-    builtIn: true,
-  })),
+  ...AI_PROVIDERS.map((provider) => {
+    const isChromeLocal = provider.key === 'chrome_local';
+    return {
+      key: provider.key,
+      kind: 'ai' as const,
+      name: provider.name,
+      description: isChromeLocal
+        ? 'Runs locally in supported Chrome browsers (Gemini Nano + Translator, zero API key; managed per browser in Settings).'
+        : provider.family,
+      adapter: isChromeLocal
+        ? 'chrome_local'
+        : provider.key === 'google_ai' ||
+            provider.key === 'google' ||
+            provider.key === 'gemini'
+          ? 'google_ai'
+          : 'openai_compatible',
+      docsUrl: provider.docsUrl ?? undefined,
+      fields: isChromeLocal
+        ? []
+        : aiFields(provider.defaultBaseUrl ?? '', Boolean(provider.keyless)),
+      defaultValues: {
+        baseUrl: isChromeLocal ? 'chrome://ai' : (provider.defaultBaseUrl ?? ''),
+      },
+      builtIn: true,
+    };
+  }),
   ...EXTRA_AI_DEFINITIONS.filter((def) => !BUILTIN_AI_KEY_SET.has(def.key)),
 ];
 

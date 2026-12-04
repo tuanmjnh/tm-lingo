@@ -140,6 +140,44 @@ export interface UiMessages {
     clozeCorrect: string;
     clozeOverTitle: string;
     clozeOverBody: string;
+    bubbleTitle: string;
+    bubbleDesc: string;
+    bubblePrompt: string;
+    bubblePopped: string;
+    bubbleCorrect: string;
+    bubbleOverTitle: string;
+    bubbleOverBody: string;
+    crosswordTitle: string;
+    crosswordDesc: string;
+    crosswordPrompt: string;
+    crosswordOverTitle: string;
+    crosswordOverBody: string;
+    mistakeTitle: string;
+    mistakeDesc: string;
+    mistakePrompt: string;
+    mistakeStepFix: string;
+    mistakeFixed: string;
+    mistakeOverTitle: string;
+    mistakeOverBody: string;
+    connectTitle: string;
+    connectDesc: string;
+    connectPrompt: string;
+    connectMatched: string;
+    connectOverTitle: string;
+    connectOverBody: string;
+    catchTitle: string;
+    catchDesc: string;
+    catchCaught: string;
+    catchOverTitle: string;
+    catchOverBody: string;
+    blocks3dTitle: string;
+    blocks3dDesc: string;
+    blocks3dOverTitle: string;
+    blocks3dOverBody: string;
+    fullscreenEnter: string;
+    fullscreenExit: string;
+    focusStage: string;
+    inlineStage: string;
     needMoreWords: string;
     greatRound: string;
   };
@@ -494,6 +532,44 @@ const VI_MESSAGES: UiMessages = {
     clozeCorrect: 'Đúng ngữ cảnh rồi! Câu hoàn chỉnh rất tự nhiên.',
     clozeOverTitle: 'Xong lượt điền từ ngữ cảnh!',
     clozeOverBody: 'Hiểu từ trong cả câu giúp nhớ lâu gấp nhiều lần. Thử vòng tiếp theo nhé!',
+    bubbleTitle: 'Chạm bong bóng phát âm',
+    bubbleDesc: 'Nghe từ được đọc to rồi chạm vỡ bong bóng mang đúng hình ảnh tương ứng.',
+    bubblePrompt: 'Lắng nghe phát âm và chạm vào bong bóng đúng',
+    bubblePopped: 'Bong bóng đã chạm',
+    bubbleCorrect: 'Bốp! Bé nghe và chọn chuẩn lắm!',
+    bubbleOverTitle: 'Chạm vỡ hết bong bóng rồi!',
+    bubbleOverBody: 'Tai nghe siêu thính luôn. Chơi vòng mới để luyện thêm từ nhé!',
+    crosswordTitle: 'Ô chữ chéo mini',
+    crosswordDesc: 'Giải các ô chữ giao nhau theo hàng ngang và hàng dọc dựa vào nghĩa và phát âm.',
+    crosswordPrompt: 'Chọn ô chữ, xem gợi ý nghĩa hoặc nghe phát âm rồi điền đủ các chữ cái',
+    crosswordOverTitle: 'Tuyệt vời! Giải trọn bảng ô chữ!',
+    crosswordOverBody: 'Khả năng nhớ mặt chữ và ghép vần của bạn rất vững. Thử bảng mới nhé!',
+    mistakeTitle: 'Sửa lỗi sai trong câu',
+    mistakeDesc: 'Đọc câu có lỗi chính tả hoặc sai từ ngữ cảnh, chạm vào từ sai và chọn cách sửa chuẩn.',
+    mistakePrompt: 'Bước 1: Chạm vào từ bị sai trong câu bên dưới',
+    mistakeStepFix: 'Bước 2: Chọn từ đúng để sửa lại câu cho chuẩn xác',
+    mistakeFixed: 'Chính xác! Bạn đã phát hiện và sửa lỗi rất tinh.',
+    mistakeOverTitle: 'Hoàn thành lượt biên tập câu!',
+    mistakeOverBody: 'Kỹ năng phát hiện lỗi chính tả và ngữ cảnh đã sắc hơn nhiều. Chơi tiếp nhé!',
+    connectTitle: 'Nối chữ với ảnh',
+    connectDesc: 'Kéo dây phát sáng nối từ tiếng Anh ở cột trái sang đúng hình minh họa ở cột phải.',
+    connectPrompt: 'Kéo dây hoặc chạm lần lượt để nối đúng cặp từ và hình ảnh',
+    connectMatched: 'Cặp đã nối',
+    connectOverTitle: 'Xuất sắc! Đã nối đúng toàn bộ!',
+    connectOverBody: 'Phản xạ ghép mặt chữ và hình ảnh của bé rất chuẩn xác. Chơi ván mới nhé!',
+    catchTitle: 'Hứng từ rơi',
+    catchDesc: 'Điều khiển giỏ di chuyển hứng đúng chiếc dù mang từ vựng mục tiêu trước khi rơi mất.',
+    catchCaught: 'Đã hứng',
+    catchOverTitle: 'Hứng đủ mục tiêu rồi!',
+    catchOverBody: 'Tay nhanh mắt tinh quá! Chơi lại để phá chuỗi combo cao hơn nhé!',
+    blocks3dTitle: 'Đảo khối 3D',
+    blocks3dDesc: 'Xoay hòn đảo 3D tương tác, quan sát các khối hình nổi và chạm vào khối khớp với từ phát âm.',
+    blocks3dOverTitle: 'Khám phá xong Đảo khối 3D!',
+    blocks3dOverBody: 'Bé quan sát không gian 3D và nghe phát âm rất tốt. Chơi vòng mới nhé!',
+    fullscreenEnter: 'Toàn màn hình',
+    fullscreenExit: 'Thoát toàn màn hình',
+    focusStage: 'Mở rộng sân chơi',
+    inlineStage: 'Thu gọn về trang',
     needMoreWords: 'Bài học cần ít nhất 2 từ vựng để chơi trò này.',
     greatRound: 'Tuyệt vời! Bé đã hoàn thành trò chơi.',
   },
@@ -865,6 +941,44 @@ const EN_MESSAGES: UiMessages = {
     clozeCorrect: 'Great context match! Natural and accurate.',
     clozeOverTitle: 'Context round complete!',
     clozeOverBody: 'Learning words inside real sentences makes them stick. Try another round!',
+    bubbleTitle: 'Audio Bubble Pop',
+    bubbleDesc: 'Hear a spoken word and pop the matching picture bubble at your own gentle pace.',
+    bubblePrompt: 'Listen closely and pop the matching bubble',
+    bubblePopped: 'Bubbles popped',
+    bubbleCorrect: 'Pop! Spot-on listening!',
+    bubbleOverTitle: 'All bubbles popped!',
+    bubbleOverBody: 'Great listening ears! Play another round to practice more words.',
+    crosswordTitle: 'Mini Crossword',
+    crosswordDesc: 'Solve intersecting Across and Down words using meaning clues, pictures, and audio.',
+    crosswordPrompt: 'Pick a clue, listen or read the meaning, and fill in the intersecting letters',
+    crosswordOverTitle: 'Crossword solved!',
+    crosswordOverBody: 'Strong spelling and word recall. Try a fresh randomized puzzle!',
+    mistakeTitle: 'Spot the Mistake',
+    mistakeDesc: 'Find the misspelled or wrong-context word in a sentence and choose the right correction.',
+    mistakePrompt: 'Step 1: Tap the word with an error in the sentence below',
+    mistakeStepFix: 'Step 2: Pick the right correction to fix the sentence',
+    mistakeFixed: 'Sharp eye! You spotted and fixed the error.',
+    mistakeOverTitle: 'Editing round complete!',
+    mistakeOverBody: 'Your proofreading and context accuracy keep getting stronger. Try another set!',
+    connectTitle: 'Wire Match: Word & Picture',
+    connectDesc: 'Drag glowing cables from English words on the left to their matching pictures on the right.',
+    connectPrompt: 'Drag a wire or tap cards in turn to connect each word with its picture',
+    connectMatched: 'Pairs linked',
+    connectOverTitle: 'All cables connected!',
+    connectOverBody: 'Sharp word-to-image matching! Play another shuffled board.',
+    catchTitle: 'Sky Parachute Catcher',
+    catchDesc: 'Steer the basket left and right to catch falling picture parachutes matching the target word.',
+    catchCaught: 'Caught',
+    catchOverTitle: 'Target goal caught!',
+    catchOverBody: 'Fast reflexes and sharp listening! Play again for a bigger combo.',
+    blocks3dTitle: '3D Word Island',
+    blocks3dDesc: 'Orbit an interactive 3D floating island and tap the illustrated 3D toy block matching the spoken word.',
+    blocks3dOverTitle: '3D Island conquered!',
+    blocks3dOverBody: 'Awesome 3D exploration and listening skills! Play a fresh round.',
+    fullscreenEnter: 'Fullscreen',
+    fullscreenExit: 'Exit fullscreen',
+    focusStage: 'Expand stage',
+    inlineStage: 'Dock to page',
     needMoreWords: 'This lesson needs at least 2 words to play.',
     greatRound: 'Wonderful! You finished the game.',
   },

@@ -283,13 +283,21 @@ export function GamesHubView({
       : lesson?.learningLocale || learningLocale;
 
   const gameLabel = (game: MiniGameId) => {
+    if (game === 'coplay')
+      return isVi ? 'Chơi cùng con (2 người)' : 'Family Co-Play (2P)';
+    if (game === 'connect') return messages.games.connectTitle;
+    if (game === 'catch') return messages.games.catchTitle;
+    if (game === 'blocks3d') return messages.games.blocks3dTitle;
+    if (game === 'bubble') return messages.games.bubbleTitle;
     if (game === 'memory') return messages.games.memoryTitle;
     if (game === 'truefalse') return messages.games.trueFalseTitle;
     if (game === 'word') return messages.games.spellTitle;
+    if (game === 'crossword') return messages.games.crosswordTitle;
     if (game === 'wordsearch') return messages.games.wordSearchTitle;
     if (game === 'sprint') return messages.games.sprintTitle;
     if (game === 'listen') return messages.games.listenTitle;
     if (game === 'fillblank') return messages.games.clozeTitle;
+    if (game === 'mistake') return messages.games.mistakeTitle;
     if (game === 'sentence') return messages.games.sentenceTitle;
     if (game === 'dictation') return messages.games.dictationTitle;
     return messages.games.guessTitle;
@@ -592,6 +600,8 @@ export function GamesHubView({
             audioSpeed={learner.preferences.audioSpeed}
             accent={accent}
             preschoolAssist={(learner.ageYears ?? 4) <= 6}
+            learnerAgeYears={learner.ageYears}
+            learnerName={learner.nickname}
             bestScores={bestScores}
             onGameComplete={(game, wordsCount) => {
               const sourceId =

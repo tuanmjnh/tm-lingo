@@ -223,6 +223,24 @@ export const VOCABULARY_CONCEPTS: Record<string, VocabularyConcept> = {
       },
     },
   },
+  'fruit.grape': {
+    conceptId: 'fruit.grape',
+    schemaVersion: 1,
+    assetRef: 'img-grape',
+    localizations: {
+      en: {
+        term: 'grape',
+        example: 'I love sweet purple grapes.',
+        explanation: 'A small, juicy purple fruit that grows in a bunch.',
+        pronunciationGuide: 'GRAYP',
+      },
+      vi: {
+        term: 'quả nho',
+        example: 'Con thích chùm nho tím ngọt lịm.',
+        explanation: 'Quả nho tím tròn nhỏ, mọc thành từng chùm mọng nước.',
+      },
+    },
+  },
 };
 
 export const LEARNING_PACKAGES: LearningPackageSummary[] = [
@@ -247,10 +265,10 @@ export const LEARNING_PACKAGES: LearningPackageSummary[] = [
       vi: 'Giờ khám phá Trái cây',
     },
     summaries: {
-      en: 'Meet apple, banana, and orange through sound, pictures, matching, and story.',
-      vi: 'Làm quen với quả táo, quả chuối và quả cam qua nghe từ, chọn hình, ghép cặp và kể chuyện.',
+      en: 'Meet apple, banana, orange, and grape through sound, pictures, matching, and story.',
+      vi: 'Làm quen với quả táo, quả chuối, quả cam và quả nho qua nghe từ, chọn hình, ghép cặp và kể chuyện.',
     },
-    conceptCount: 3,
+    conceptCount: 4,
     status: 'published',
   },
 ];
@@ -269,8 +287,8 @@ export const STORIES: StoryBook[] = [
       vi: 'Ở Khu Chợ Trái Cây',
     },
     summaries: {
-      en: 'A sunny morning walk to choose fresh red apples, yellow bananas, and juicy oranges.',
-      vi: 'Chuyến dạo chợ buổi sáng nắng ấm để chọn táo đỏ, chuối vàng và cam tươi.',
+      en: 'A sunny morning walk to choose fresh red apples, yellow bananas, juicy oranges, and sweet purple grapes.',
+      vi: 'Chuyến dạo chợ buổi sáng nắng ấm để chọn táo đỏ, chuối vàng, cam tươi và nho tím ngọt.',
     },
     status: 'published',
     segments: [
@@ -321,12 +339,26 @@ export const STORIES: StoryBook[] = [
         assetRef: 'img-orange',
         conceptRef: 'fruit.orange',
         textByLocale: {
-          en: 'And here is a round orange. Thank you, fruit market!',
-          vi: 'Và đây là quả cam tròn mọng nước. Cảm ơn khu chợ trái cây nhé!',
+          en: 'And here is a round orange, bright like the morning sun.',
+          vi: 'Và đây là quả cam tròn mọng nước, tươi sáng như mặt trời buổi sáng.',
         },
         explanationByLocale: {
           vi: 'Từ khóa: "orange" nghĩa là quả cam tròn.',
           en: 'Key word: "orange" — round, bright, and sweet.',
+        },
+      },
+      {
+        id: 'seg-05',
+        order: 5,
+        assetRef: 'img-grape',
+        conceptRef: 'fruit.grape',
+        textByLocale: {
+          en: 'Last, we pick a bunch of sweet purple grapes. Thank you, fruit market!',
+          vi: 'Cuối cùng, chúng mình chọn một chùm nho tím ngọt lịm. Cảm ơn khu chợ trái cây nhé!',
+        },
+        explanationByLocale: {
+          vi: 'Từ khóa: "grape" nghĩa là quả nho màu tím mọc thành chùm.',
+          en: 'Key word: "grape" — small, round, and sweet in a bunch.',
         },
       },
     ],
@@ -338,9 +370,11 @@ const ANSWER_KEYS: Record<string, string> = {
   'act-guided-listen-apple': 'fruit.apple',
   'act-guided-picture-banana': 'fruit.banana',
   'act-guided-listen-orange': 'fruit.orange',
+  'act-guided-picture-grape': 'fruit.grape',
   'act-listen-apple': 'fruit.apple',
   'act-listen-banana': 'fruit.banana',
   'act-listen-orange': 'fruit.orange',
+  'act-listen-grape': 'fruit.grape',
 };
 
 const DEFAULT_PARENT_ID = 'parent-demo-01';
@@ -671,7 +705,7 @@ export class LingoRepository {
       ? params.explanationLocale
       : pkg.explanationLocales[0];
 
-    const concepts = ['fruit.apple', 'fruit.banana', 'fruit.orange'].map(
+    const concepts = ['fruit.apple', 'fruit.banana', 'fruit.orange', 'fruit.grape'].map(
       (id) => VOCABULARY_CONCEPTS[id]
     );
 
@@ -722,6 +756,7 @@ export class LingoRepository {
         { id: 'act-listen-apple', conceptId: 'fruit.apple' },
         { id: 'act-listen-banana', conceptId: 'fruit.banana' },
         { id: 'act-listen-orange', conceptId: 'fruit.orange' },
+        { id: 'act-listen-grape', conceptId: 'fruit.grape' },
       ];
       listeningTargets.forEach((target) => {
         const concept = VOCABULARY_CONCEPTS[target.conceptId];
@@ -751,7 +786,7 @@ export class LingoRepository {
           explainLocale === 'vi'
             ? 'Bé chạm vào một từ tiếng Anh, rồi chạm vào bức tranh trái cây tương ứng nhé.'
             : 'Tap a fruit word, then tap its matching picture.',
-        spokenText: 'Match apple, banana, and orange.',
+        spokenText: 'Match apple, banana, orange, and grape.',
         spokenLocale: learnLocale,
         options: allOptions,
         pairs: concepts.map((c) => ({
@@ -766,6 +801,7 @@ export class LingoRepository {
       const apple = VOCABULARY_CONCEPTS['fruit.apple'];
       const banana = VOCABULARY_CONCEPTS['fruit.banana'];
       const orange = VOCABULARY_CONCEPTS['fruit.orange'];
+      const grape = VOCABULARY_CONCEPTS['fruit.grape'];
 
       activities.push(
         {
@@ -827,14 +863,27 @@ export class LingoRepository {
           options: allOptions,
         },
         {
+          id: 'act-guided-picture-grape',
+          type: 'picture-choice',
+          schemaVersion: 1,
+          promptText: `Which one is "${grape.localizations[learnLocale].term}"?`,
+          promptExplanation:
+            explainLocale === 'vi'
+              ? `Hình nào là "${grape.localizations[learnLocale].term}" (${grape.localizations[explainLocale].term})?`
+              : `Tap the picture for "${grape.localizations[learnLocale].term}".`,
+          spokenText: grape.localizations[learnLocale].term,
+          spokenLocale: learnLocale,
+          options: allOptions,
+        },
+        {
           id: 'act-guided-match-all',
           type: 'match-pair',
           schemaVersion: 1,
           promptText: 'Match the fruit words',
           promptExplanation:
             explainLocale === 'vi'
-              ? 'Ghép đủ 3 từ tiếng Anh với hình trái cây để hoàn thành bài học!'
-              : 'Match all 3 English words with their fruit pictures!',
+              ? 'Ghép đủ 4 từ tiếng Anh với hình trái cây để hoàn thành bài học!'
+              : 'Match all 4 English words with their fruit pictures!',
           spokenText: 'Let us match the fruits!',
           spokenLocale: learnLocale,
           options: allOptions,
@@ -872,7 +921,7 @@ export class LingoRepository {
   }) {
     if (input.matchedPairs && input.matchedPairs.length > 0) {
       const allCorrect =
-        input.matchedPairs.length >= 3 &&
+        input.matchedPairs.length >= 4 &&
         input.matchedPairs.every((pair) => pair.wordId === pair.imageId);
       return {
         activityId: input.activityId,

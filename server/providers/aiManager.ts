@@ -434,6 +434,11 @@ function isGoogleProvider(providerKey: string): boolean {
   );
 }
 
+function isChromeLocalProvider(providerKey: string): boolean {
+  const normalized = providerKey.toLowerCase();
+  return normalized === 'chrome_local' || normalized === 'chrome-local';
+}
+
 function isGoogleChatModel(
   modelId: string,
   supportedActions?: string[]
@@ -533,6 +538,38 @@ async function runAIConnectionTest(
       message:
         'Không thể giải mã API key đã lưu (được mã hóa bằng AI_CONFIG_SECRET cũ). Hãy bấm "Đổi khóa" để nhập lại API key cho kết nối này.',
       discoveredModels: [],
+    };
+  }
+
+  // Chrome Built-in AI runs inside the learner's Chrome browser (not over server HTTP).
+  if (isChromeLocalProvider(record.providerKey)) {
+    const now = new Date().toISOString();
+    const nanoModel: StoredAIModel[] =
+      record.models.length > 0
+        ? record.models
+        : [
+            {
+              modelId: 'gemini-nano',
+              displayName: 'Gemini Nano (Chrome Built-in Local)',
+              enabled: true,
+              isPrimary: true,
+              discoveredAt: now,
+            },
+          ];
+    if (record.models.length === 0) {
+      await store.replaceModels(record.connectionId, nanoModel);
+    }
+    return {
+      ok: true,
+      message:
+        'Chrome Built-in AI runs directly in supported Chrome browsers (zero API key). Manage model downloads per device in Settings → Chrome AI.',
+      discoveredModels: nanoModel.map((m) => ({
+        modelId: m.modelId,
+        displayName: m.displayName || m.modelId,
+        enabled: m.enabled,
+        isPrimary: m.isPrimary,
+        discoveredAt: m.discoveredAt,
+      })),
     };
   }
 
@@ -776,7 +813,10 @@ async function runTextJsonCompletion(input: {
   const store = await getStore();
   const archiveMap = await getAiArchiveMap();
   const connections = (await store.listConnections()).filter(
-    (c) => c.enabled && !archiveMap.get(c.connectionId)
+    (c) =>
+      c.enabled &&
+      !archiveMap.get(c.connectionId) &&
+      !isChromeLocalProvider(c.providerKey)
   );
 
   const chosen = input.connectionId
@@ -2160,5 +2200,132 @@ export async function generateRoleplayTurnWithAI(input: {
     modelUsed,
   };
 }
+
+const writingCoachAiSchema = z.object({
+  score: z.number().min(0).max(100),
+  cefrEstimate: z.string().min(2).max(24),
+  correctedText: z.string().min(1).max(2000),
+  summaryFeedback: z.string().min(1).max(500),
+  strengths: z.array(z.string().min(1).max(220)).max(4).default([]),
+  improvements: z.array(z.string().min(1).max(240)).max(4).default([]),
+  upgradedVocabulary: z
+    .array(
+      z.object({
+        original: z.string().min(1).max(80),
+        upgraded: z.string().min(1).max(80),
+        meaningVi: z.string().min(1).max(180),
+        meaningEn: z.string().min(1).max(180),
+      })
+    )
+    .max(5)
+    .default([]),
+});
+
+export async function reviewStudentWritingWithAI(input: {
+  promptTitle: string;
+  promptInstruction: string;
+  ageBand: string;
+  targetCefr: string;
+  explanationLocale: string;
+  studentText: string;
+  targetWords: string[];
+}): Promise<{
+  score: number;
+  cefrEstimate: string;
+  correctedText: string;
+  summaryFeedback: string;
+  strengths: string[];
+  improvements: string[];
+  upgradedVocabulary: Array<{
+    original: string;
+    upgraded: string;
+    meaningVi: string;
+    meaningEn: string;
+  }>;
+  providerUsed: string;
+  modelUsed: string;
+}> {
+  const systemPrompt = [
+    `You are an encouraging, precise bilingual English writing coach for TM-Lingo helping a learner in age band ${input.ageBand} (target ${input.targetCefr}).`,
+    `Writing topic: ${input.promptTitle}. Task: ${input.promptInstruction}.`,
+    input.targetWords.length > 0
+      ? `Suggested vocabulary for this topic: ${input.targetWords.join(', ')}.`
+      : '',
+    'STRICT CHILD-SAFETY RULES: Provide constructive, age-appropriate language coaching only. Keep tone warm and encouraging.',
+    `Write correctedText in natural, clean English matching ${input.targetCefr} while preserving the learner's ideas.`,
+    `Write summaryFeedback, strengths (1-3 bullets), and improvements (1-3 actionable tips) in "${input.explanationLocale}".`,
+    'Provide 1-3 upgradedVocabulary pairs replacing simple phrases with richer expressions, including meaningVi and meaningEn.',
+    'Output ONLY valid JSON matching the schema.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const userPrompt = `Student draft:\n"""\n${input.studentText}\n"""\n\nEvaluate and coach this short English paragraph in JSON.`;
+
+  const geminiSchema = {
+    type: Type.OBJECT,
+    properties: {
+      score: { type: Type.NUMBER },
+      cefrEstimate: { type: Type.STRING },
+      correctedText: { type: Type.STRING },
+      summaryFeedback: { type: Type.STRING },
+      strengths: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+      improvements: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+      upgradedVocabulary: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            original: { type: Type.STRING },
+            upgraded: { type: Type.STRING },
+            meaningVi: { type: Type.STRING },
+            meaningEn: { type: Type.STRING },
+          },
+          required: ['original', 'upgraded', 'meaningVi', 'meaningEn'],
+        },
+      },
+    },
+    required: [
+      'score',
+      'cefrEstimate',
+      'correctedText',
+      'summaryFeedback',
+      'strengths',
+      'improvements',
+      'upgradedVocabulary',
+    ],
+  };
+
+  const { jsonText, providerUsed, modelUsed } = await runTextJsonCompletion({
+    systemPrompt,
+    userPrompt,
+    geminiSchema,
+  });
+
+  const parsed = writingCoachAiSchema.parse(extractJsonObject(jsonText));
+  return {
+    score: Math.round(Math.min(100, Math.max(0, parsed.score))),
+    cefrEstimate: parsed.cefrEstimate.trim(),
+    correctedText: parsed.correctedText.trim(),
+    summaryFeedback: parsed.summaryFeedback.trim(),
+    strengths: parsed.strengths.map((s) => s.trim()).filter(Boolean),
+    improvements: parsed.improvements.map((s) => s.trim()).filter(Boolean),
+    upgradedVocabulary: parsed.upgradedVocabulary.map((item) => ({
+      original: item.original.trim(),
+      upgraded: item.upgraded.trim(),
+      meaningVi: item.meaningVi.trim(),
+      meaningEn: item.meaningEn.trim(),
+    })),
+    providerUsed,
+    modelUsed,
+  };
+}
+
 
 

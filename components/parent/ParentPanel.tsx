@@ -21,6 +21,7 @@ import type {
   AuthUserProfile,
   LearnerPreferences,
   LearnerProfile,
+  LearningPackageSummary,
   LessonProgressRecord,
   LocaleConfig,
   ObserverLinkRecord,
@@ -41,6 +42,7 @@ import {
   setParentalGateEnabled,
 } from '@/lib/learnerRewards';
 import { LearningDigestPanel } from '@/components/tm-ui/LearningDigestPanel';
+import { ParentWeeklyMissionsPanel } from '@/components/parent/ParentWeeklyMissionsPanel';
 import { Select } from '@/components/tm-ui/Select';
 import { ConfirmDialog } from '@/components/tm-ui/ConfirmDialog';
 
@@ -61,6 +63,7 @@ interface ParentPanelProps {
   activeLearner: LearnerProfile;
   ageGroups: AgeGroupConfig[];
   languages: LocaleConfig[];
+  packages?: LearningPackageSummary[];
   progressRecords: LessonProgressRecord[];
   messages: UiMessages;
   onSelectLearner: (learnerId: string) => void;
@@ -120,6 +123,7 @@ export function ParentPanel({
   activeLearner,
   ageGroups,
   languages,
+  packages = [],
   progressRecords,
   messages,
   onSelectLearner,
@@ -1384,6 +1388,14 @@ export function ParentPanel({
               )}
             </section>
           )}
+
+          {/* Weekly Parent Missions & Family Reward Assignment */}
+          <ParentWeeklyMissionsPanel
+            learner={activeLearner}
+            packages={packages}
+            progressRecords={progressRecords}
+            isVi={isVi}
+          />
 
           {/* 7/30-Day Learning Digest Charts & Printable A4 Report */}
           <LearningDigestPanel

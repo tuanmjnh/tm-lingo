@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ear, RotateCcw, Sparkles, Trophy, Volume2 } from 'lucide-react';
 import type { VoiceProfile } from '@/packages/contracts/types';
 import type { UiMessages } from '@/lib/i18n/messages';
@@ -50,8 +50,12 @@ function buildQuestions(
   const questions: ListenQuestion[] = [];
   if (items.length === 0) return questions;
   const maxDistractors = Math.min(3, Math.max(0, items.length - 1));
+  let lastId: string | null = null;
   for (let i = 0; i < count; i += 1) {
-    const prompt = items[Math.floor(random() * items.length)];
+    const candidates =
+      items.length > 1 ? items.filter((item) => item.id !== lastId) : items;
+    const prompt = candidates[Math.floor(random() * candidates.length)];
+    lastId = prompt.id;
     const distractors = shuffle(
       items.filter((item) => item.id !== prompt.id),
       random
@@ -120,7 +124,21 @@ export function ListenPickActivity({
     onComplete?.(Math.max(1, correctCount));
   }, [isOver, completedNotified, correctCount, onComplete]);
 
-  useEffect(() => () => stopSpeaking(), []);
+  const advanceTimerRef = useRef<number | null>(null);
+
+  const clearAdvanceTimer = () => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearAdvanceTimer();
+      stopSpeaking();
+    };
+  }, []);
 
   const speakPrompt = () => {
     if (!question) return;
@@ -149,13 +167,16 @@ export function ListenPickActivity({
       playGentleTryAgain();
       setStreak(0);
     }
-    window.setTimeout(() => {
+    clearAdvanceTimer();
+    advanceTimerRef.current = window.setTimeout(() => {
+      advanceTimerRef.current = null;
       setLastPickId(null);
       setQuestionIndex((index) => index + 1);
-    }, 750);
+    }, 850);
   };
 
   const handleRestart = () => {
+    clearAdvanceTimer();
     stopSpeaking();
     setRoundSeed((seed) => seed + 1);
     setQuestionIndex(0);
@@ -252,9 +273,11 @@ export function ListenPickActivity({
           </button>
           <div>
             <p className="text-sm font-semibold text-strong">{t.listen}</p>
-            {question.prompt.translation && (
-              <p className="text-xs text-subtle">{question.prompt.translation}</p>
-            )}
+            <p className="text-xs text-subtle">
+              {lastPickId && question.prompt.translation
+                ? question.prompt.translation
+                : t.listenPrompt}
+            </p>
           </div>
         </div>
         {lastPickId === question.prompt.id && (
@@ -289,7 +312,7 @@ export function ListenPickActivity({
               }`}
             >
               <p className="text-base font-bold text-strong">{choice.term}</p>
-              {choice.translation && (
+              {lastPickId !== null && choice.translation && (
                 <p className="text-xs text-subtle pt-0.5">{choice.translation}</p>
               )}
             </button>

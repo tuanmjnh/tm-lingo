@@ -27,6 +27,11 @@ import {
   buildPreschoolSnapshots,
   buildPreschoolStories,
 } from './preschoolCurriculum';
+import {
+  buildExtendedK12Packages,
+  buildExtendedK12Snapshots,
+  buildExtendedK12Stories,
+} from './k12Curriculum';
 
 const memoryPackages: Map<string, CmsLearningPackage> = new Map();
 const memoryStories: Map<string, StoryBook> = new Map();
@@ -40,7 +45,7 @@ function buildSeedPackage(): CmsLearningPackage {
   const now = new Date().toISOString();
   return {
     ...base,
-    concepts: ['fruit.apple', 'fruit.banana', 'fruit.orange'].map(
+    concepts: ['fruit.apple', 'fruit.banana', 'fruit.orange', 'fruit.grape'].map(
       (id) => VOCABULARY_CONCEPTS[id]
     ),
     status: 'published',
@@ -74,10 +79,10 @@ function buildSeedFarmPackage(): CmsLearningPackage {
       vi: 'Bạn nhỏ Nông trại',
     },
     summaries: {
-      en: 'Meet the friendly cat, puppy, and little yellow duck through playful sounds and pictures.',
-      vi: 'Làm quen với bạn mèo, chú cún và vịt con vàng qua âm thanh vui nhộn và hình vẽ.',
+      en: 'Meet the friendly cat, puppy, little yellow duck, and gentle spotted cow through playful sounds and pictures.',
+      vi: 'Làm quen với bạn mèo, chú cún, vịt con vàng và bạn bò sữa qua âm thanh vui nhộn và hình vẽ.',
     },
-    conceptCount: 3,
+    conceptCount: 4,
     concepts: [
       {
         conceptId: 'farm.cat',
@@ -133,6 +138,24 @@ function buildSeedFarmPackage(): CmsLearningPackage {
           },
         },
       },
+      {
+        conceptId: 'farm.cow',
+        schemaVersion: 1,
+        assetRef: 'img-cow',
+        localizations: {
+          en: {
+            term: 'cow',
+            example: 'The gentle cow says moo.',
+            explanation: 'A friendly black-and-white farm animal that gives fresh milk.',
+            pronunciationGuide: 'KOW',
+          },
+          vi: {
+            term: 'con bò sữa',
+            example: 'Bạn bò sữa hiền lành kêu ùm bò.',
+            explanation: 'Bạn bò đốm trắng đen thân thiện trên đồng cỏ, cho nguồn sữa tươi ngọt lành.',
+          },
+        },
+      },
     ],
     status: 'published',
     publishedVersion: 1,
@@ -165,8 +188,8 @@ function buildSeedFarmStory(): StoryBook {
       vi: 'Ngày Nắng Ở Nông Trại',
     },
     summaries: {
-      en: 'Say hello to the orange kitten, golden puppy, and yellow duckling on a calm sunny morning.',
-      vi: 'Cùng chào buổi sáng bạn mèo cam, cún vàng và vịt con bên khu vườn đầy nắng.',
+      en: 'Say hello to the orange kitten, golden puppy, yellow duckling, and gentle spotted cow on a calm sunny morning.',
+      vi: 'Cùng chào buổi sáng bạn mèo cam, cún vàng, vịt con và bạn bò sữa hiền lành bên khu vườn đầy nắng.',
     },
     status: 'published',
     publishedVersion: 1,
@@ -225,6 +248,20 @@ function buildSeedFarmStory(): StoryBook {
         explanationByLocale: {
           vi: 'Từ khóa: "duck" nghĩa là con vịt con màu vàng.',
           en: 'Key word: "duck" — playful by the little pond.',
+        },
+      },
+      {
+        id: 'farm-seg-05',
+        order: 5,
+        assetRef: 'img-cow',
+        conceptRef: 'farm.cow',
+        textByLocale: {
+          en: 'And in the flower meadow, a friendly spotted cow smiles at us. Moo, moo!',
+          vi: 'Và giữa đồng hoa thơm, bạn bò sữa đốm trắng đen mỉm cười chào chúng mình. Ùm bò!',
+        },
+        explanationByLocale: {
+          vi: 'Từ khóa: "cow" nghĩa là con bò sữa. Bé thử kêu "moo" cùng bạn bò nhé!',
+          en: 'Key word: "cow" — gentle and friendly in the sunny meadow.',
         },
       },
     ],
@@ -734,11 +771,14 @@ export async function ensureCmsSeeded(): Promise<void> {
   const preschoolStories = buildPreschoolStories();
 
   const k12Packages = buildSeedK12Packages();
+  const extendedK12Packages = buildExtendedK12Packages();
+  const extendedK12Stories = buildExtendedK12Stories();
   const starterPackages = [
     buildSeedPackage(),
     buildSeedFarmPackage(),
     ...preschoolPackages,
     ...k12Packages,
+    ...extendedK12Packages,
   ];
   const starterLongAudiobooks = ['tam-cam-long-audiobook', 'alice-wonderland-long']
     .map((extId) => CURATED_BILINGUAL_STORIES.find((s) => s.externalId === extId))
@@ -756,6 +796,7 @@ export async function ensureCmsSeeded(): Promise<void> {
     buildSeedStory(),
     buildSeedFarmStory(),
     ...preschoolStories,
+    ...extendedK12Stories,
   ];
 
   for (const pkg of starterPackages) {
@@ -820,6 +861,7 @@ export async function ensureCmsSeeded(): Promise<void> {
     },
     ...buildPreschoolSnapshots(preschoolPackages, preschoolStories),
     ...k12Snapshots,
+    ...buildExtendedK12Snapshots(extendedK12Packages, extendedK12Stories),
   ];
 
   for (const snap of starterSnapshots) {
@@ -884,10 +926,15 @@ export async function ensureCmsSeeded(): Promise<void> {
     for (const snap of starterSnapshots) {
       const exists = await snapCol.findOne(
         { snapshotId: snap.snapshotId },
-        { projection: { _id: 1 } }
+        { projection: { _id: 0, version: 1, publishedBy: 1 } }
       );
       if (!exists) {
         await snapCol.insertOne(snap);
+      } else if (
+        (exists.version ?? 1) <= 1 &&
+        exists.publishedBy === 'TM-Lingo Seed'
+      ) {
+        await snapCol.replaceOne({ snapshotId: snap.snapshotId }, snap);
       }
     }
   }

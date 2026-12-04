@@ -57,6 +57,24 @@ import {
   type AchievementIconKey,
 } from '@/lib/learnerRewards';
 import { Select } from '@/components/tm-ui/Select';
+import dynamic from 'next/dynamic';
+import { LearningJourneyHub } from '@/components/home/LearningJourneyHub';
+
+const ExpressStudySessionModal = dynamic(
+  () =>
+    import('@/components/experiences/ExpressStudySessionModal').then(
+      (m) => m.ExpressStudySessionModal
+    ),
+  { ssr: false }
+);
+
+const QuickPlacementModal = dynamic(
+  () =>
+    import('@/components/experiences/QuickPlacementModal').then(
+      (m) => m.QuickPlacementModal
+    ),
+  { ssr: false }
+);
 
 export type WorkspaceDestination =
   | 'home'
@@ -90,6 +108,8 @@ interface FamilyHomeDashboardProps {
   onChangeInterfaceLocale: (locale: string) => void;
   onOpenStickerBook: () => void;
   onOpenWordReview: () => void;
+  onStartPackage?: (packageId: string) => void;
+  onApplyRecommendedAgeBand?: (ageBand: string, packageId?: string) => void;
 }
 
 interface LearnerRank {
@@ -244,11 +264,17 @@ export function FamilyHomeDashboard({
   onChangeInterfaceLocale,
   onOpenStickerBook,
   onOpenWordReview,
+  onStartPackage,
+  onApplyRecommendedAgeBand,
 }: FamilyHomeDashboardProps) {
   const isVi = interfaceLocale === 'vi';
   const isStudentAccount = accountType === 'student';
   const [viewMode, setViewMode] = useState<'overview' | 'detail'>('overview');
   const [rewardsTick, setRewardsTick] = useState(0);
+  const [expressModalOpen, setExpressModalOpen] = useState(false);
+  const [expressTargetPkg, setExpressTargetPkg] =
+    useState<LearningPackageSummary | null>(null);
+  const [placementModalOpen, setPlacementModalOpen] = useState(false);
   const [progressByLearner, setProgressByLearner] = useState<
     Record<string, LessonProgressRecord[]>
   >(() => ({ [activeLearner.id]: activeLearnerProgress }));
@@ -742,6 +768,33 @@ export function FamilyHomeDashboard({
           </div>
         </section>
       )}
+
+      {/* Visual Learning Path + 5-Min Express + Quick Placement + Daily Quests */}
+      <LearningJourneyHub
+        learner={activeLearner}
+        packages={packages}
+        progressRecords={
+          progressByLearner[activeLearner.id] ?? activeLearnerProgress
+        }
+        interfaceLocale={interfaceLocale}
+        rewardsTick={rewardsTick}
+        onStartPackage={(packageId) => {
+          if (onStartPackage) {
+            onStartPackage(packageId);
+          } else {
+            onNavigateTab('learn');
+          }
+        }}
+        onOpenExpressSession={(targetPkg) => {
+          setExpressTargetPkg(targetPkg);
+          setExpressModalOpen(true);
+        }}
+        onOpenPlacementTest={() => setPlacementModalOpen(true)}
+        onOpenWordReview={onOpenWordReview}
+        onOpenStories={() => onNavigateTab('stories')}
+        onOpenGames={() => onNavigateTab('games')}
+        onOpenStickerBook={onOpenStickerBook}
+      />
 
       {viewMode === 'overview' ? (
         <motion.div
@@ -1728,6 +1781,45 @@ export function FamilyHomeDashboard({
             </div>
           </motion.div>
         )
+      )}
+
+      {expressModalOpen && (
+        <ExpressStudySessionModal
+          open={expressModalOpen}
+          learner={activeLearner}
+          targetPackage={expressTargetPkg}
+          isVi={isVi}
+          onClose={() => setExpressModalOpen(false)}
+          onStartFullPackage={(packageId) => {
+            if (onStartPackage) {
+              onStartPackage(packageId);
+            } else {
+              onNavigateTab('learn');
+            }
+          }}
+          onOpenGames={() => onNavigateTab('games')}
+          onSessionCompleted={() => setRewardsTick((v) => v + 1)}
+        />
+      )}
+
+      {placementModalOpen && (
+        <QuickPlacementModal
+          open={placementModalOpen}
+          learner={activeLearner}
+          packages={packages}
+          isVi={isVi}
+          onClose={() => setPlacementModalOpen(false)}
+          onApplyRecommendation={(ageBand, packageId) => {
+            if (onApplyRecommendedAgeBand) {
+              onApplyRecommendedAgeBand(ageBand, packageId);
+            } else if (packageId && onStartPackage) {
+              onStartPackage(packageId);
+            } else {
+              onNavigateTab('learn');
+            }
+          }}
+          onCompleted={() => setRewardsTick((v) => v + 1)}
+        />
       )}
     </div>
   );

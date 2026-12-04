@@ -24,6 +24,12 @@ export const ASSET_REGISTRY: Record<string, VisualAssetEntry> = {
     fallbackBg: 'bg-orange-50',
     fallbackText: 'Orange',
   },
+  'img-grape': {
+    src: '/images/fruit_grape_1796311534696.jpg',
+    alt: 'Plump purple grapes illustration',
+    fallbackBg: 'bg-purple-50',
+    fallbackText: 'Grape',
+  },
   'img-story-fruit-market': {
     src: '/images/story_fruit_market_1795077740922.jpg',
     alt: 'Sunny morning fruit market stall illustration',
@@ -48,9 +54,15 @@ export const ASSET_REGISTRY: Record<string, VisualAssetEntry> = {
     fallbackBg: 'bg-yellow-50',
     fallbackText: 'Duck',
   },
+  'img-cow': {
+    src: '/images/animal_cow.jpg',
+    alt: 'Friendly spotted baby cow illustration',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Cow',
+  },
   'img-story-sunny-farm': {
     src: '/images/story_sunny_farm.jpg',
-    alt: 'Sunny morning meadow farm with kitten, puppy, and duckling',
+    alt: 'Sunny morning meadow farm with kitten, puppy, duckling, and baby cow',
     fallbackBg: 'bg-emerald-50',
     fallbackText: 'Sunny Farm',
   },
@@ -396,6 +408,303 @@ export const ASSET_REGISTRY: Record<string, VisualAssetEntry> = {
     fallbackBg: 'bg-slate-100',
     fallbackText: 'Empirical',
   },
+  // Extended K-12 Curriculum Covers (6-8, 9-11, 12-14, 15-18)
+  'img-cover-food-meals': {
+    src: '/images/cover_food_meals_1796388841158.jpg',
+    alt: 'Sunny picnic table with sandwich, noodles, berry yogurt, and lemonade',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Yummy Meals',
+  },
+  'img-cover-hobbies-sports': {
+    src: '/images/cover_hobbies_sports_1796388842847.jpg',
+    alt: 'Sunny park with bicycle, soccer ball, watercolor easel, and guitar',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Hobbies & Sports',
+  },
+  'img-cover-space-planets': {
+    src: '/images/cover_space_planets_1796388845263.jpg',
+    alt: 'Observatory telescope looking up at ringed planets and friendly astronaut',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Space & Planets',
+  },
+  'img-cover-travel-city': {
+    src: '/images/cover_travel_city_1796388845109.jpg',
+    alt: 'Sunlit cultural city with arched bridge, museum dome, lanterns, and compass',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Travel & City',
+  },
+  'img-cover-digital-tech': {
+    src: '/images/cover_digital_tech_1796388845830.jpg',
+    alt: 'Creative studio with laptop network graph, robotic arm prototype, and security shield',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Digital & AI',
+  },
+  'img-cover-mindset': {
+    src: '/images/k12/cover_mindset_12_14.svg',
+    alt: 'Balanced mindfulness lotus emblem representing focus and study habits',
+    fallbackBg: 'bg-teal-50',
+    fallbackText: 'Mindset & Habits',
+  },
+  'img-cover-climate-economy': {
+    src: '/images/cover_climate_economy_1796388845567.jpg',
+    alt: 'Sustainable green city with wind turbines, solar rooftops, and clean river',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Green Economy',
+  },
+  'img-cover-career-debate': {
+    src: '/images/k12/cover_career_15_18.svg',
+    alt: 'Upward career milestone line graph representing debate and future leadership',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Debate & Careers',
+  },
+  // Food & Meals (6-8) Concept Illustrations
+  'img-food-breakfast': {
+    src: '/images/k12/food_breakfast.svg',
+    alt: 'Warm breakfast plate with sunny-side egg and toast',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Breakfast',
+  },
+  'img-food-sandwich': {
+    src: '/images/k12/food_sandwich.svg',
+    alt: 'Layered fresh vegetable and cheese sandwich',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Sandwich',
+  },
+  'img-food-noodles': {
+    src: '/images/k12/food_noodles.svg',
+    alt: 'Steaming noodle bowl with chopsticks and boiled egg',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Noodles',
+  },
+  'img-food-yogurt': {
+    src: '/images/k12/food_yogurt.svg',
+    alt: 'Cup of creamy yogurt topped with fresh berries',
+    fallbackBg: 'bg-purple-50',
+    fallbackText: 'Yogurt',
+  },
+  'img-food-lemonade': {
+    src: '/images/k12/food_lemonade.svg',
+    alt: 'Chilled glass of yellow lemonade with lemon slice and straw',
+    fallbackBg: 'bg-yellow-50',
+    fallbackText: 'Lemonade',
+  },
+  // Hobbies & Sports (6-8) Concept Illustrations
+  'img-hobby-bicycle': {
+    src: '/images/k12/hobby_bicycle.svg',
+    alt: 'Teal kid-friendly bicycle ready for a park ride',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Bicycle',
+  },
+  'img-hobby-soccer': {
+    src: '/images/k12/hobby_soccer.svg',
+    alt: 'Classic black-and-white soccer ball',
+    fallbackBg: 'bg-green-50',
+    fallbackText: 'Soccer',
+  },
+  'img-hobby-painting': {
+    src: '/images/k12/hobby_painting.svg',
+    alt: 'Wooden artist palette with colorful paints',
+    fallbackBg: 'bg-fuchsia-50',
+    fallbackText: 'Painting',
+  },
+  'img-hobby-guitar': {
+    src: '/images/k12/hobby_guitar.svg',
+    alt: 'Warm wooden acoustic guitar',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Guitar',
+  },
+  'img-hobby-swimming': {
+    src: '/images/k12/hobby_swimming.svg',
+    alt: 'Swimmer gliding across bright blue water waves',
+    fallbackBg: 'bg-cyan-50',
+    fallbackText: 'Swimming',
+  },
+  // Space & Solar System (9-11) Concept Illustrations
+  'img-space-planet': {
+    src: '/images/k12/space_planet.svg',
+    alt: 'Golden ringed planet floating among stars',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Planet',
+  },
+  'img-space-astronaut': {
+    src: '/images/k12/space_astronaut.svg',
+    alt: 'Friendly astronaut wearing a bright spacesuit helmet',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Astronaut',
+  },
+  'img-space-telescope': {
+    src: '/images/k12/space_telescope.svg',
+    alt: 'Brass astronomy telescope mounted on a tripod',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Telescope',
+  },
+  'img-space-gravity': {
+    src: '/images/k12/space_gravity.svg',
+    alt: 'Red apple drawn gently toward Earth illustrating gravity',
+    fallbackBg: 'bg-violet-50',
+    fallbackText: 'Gravity',
+  },
+  'img-space-orbit': {
+    src: '/images/k12/space_orbit.svg',
+    alt: 'Planets moving along curved orbital rings around the sun',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Orbit',
+  },
+  // Travel & City Discovery (9-11) Concept Illustrations
+  'img-travel-museum': {
+    src: '/images/k12/travel_museum.svg',
+    alt: 'Classic museum facade with tall stone columns',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Museum',
+  },
+  'img-travel-compass': {
+    src: '/images/k12/travel_compass.svg',
+    alt: 'Golden directional compass with red north needle',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Compass',
+  },
+  'img-travel-passport': {
+    src: '/images/k12/travel_passport.svg',
+    alt: 'Blue travel passport with gold globe emblem',
+    fallbackBg: 'bg-blue-50',
+    fallbackText: 'Passport',
+  },
+  'img-travel-bridge': {
+    src: '/images/k12/travel_bridge.svg',
+    alt: 'Arched bridge spanning across a calm blue river',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Bridge',
+  },
+  'img-travel-festival': {
+    src: '/images/k12/travel_festival.svg',
+    alt: 'Glowing colorful festival lanterns strung overhead',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Festival',
+  },
+  // Digital Tech & AI Literacy (12-14) Concept Illustrations
+  'img-tech-algorithm': {
+    src: '/images/k12/tech_algorithm.svg',
+    alt: 'Structured flowchart diagram representing an algorithm',
+    fallbackBg: 'bg-blue-50',
+    fallbackText: 'Algorithm',
+  },
+  'img-tech-cybersecurity': {
+    src: '/images/k12/tech_cybersecurity.svg',
+    alt: 'Blue digital shield with padlock representing cybersecurity',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Cybersecurity',
+  },
+  'img-tech-prototype': {
+    src: '/images/k12/tech_prototype.svg',
+    alt: '3D geometric wireframe cube representing a working prototype',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Prototype',
+  },
+  'img-tech-automation': {
+    src: '/images/k12/tech_automation.svg',
+    alt: 'Interlocking precision gears representing automation',
+    fallbackBg: 'bg-violet-50',
+    fallbackText: 'Automation',
+  },
+  'img-tech-privacy': {
+    src: '/images/k12/tech_privacy.svg',
+    alt: 'Protected eye symbol representing digital privacy',
+    fallbackBg: 'bg-pink-50',
+    fallbackText: 'Privacy',
+  },
+  // Mindset & Study Habits (12-14) Concept Illustrations
+  'img-mind-resilience': {
+    src: '/images/k12/mind_resilience.svg',
+    alt: 'Strong green sprout rising upward representing resilience',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Resilience',
+  },
+  'img-mind-mindfulness': {
+    src: '/images/k12/mind_mindfulness.svg',
+    alt: 'Calm circular lotus diagram representing mindfulness',
+    fallbackBg: 'bg-teal-50',
+    fallbackText: 'Mindfulness',
+  },
+  'img-mind-prioritize': {
+    src: '/images/k12/mind_prioritize.svg',
+    alt: 'Ranked task bars with top priority star',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Prioritize',
+  },
+  'img-mind-curiosity': {
+    src: '/images/k12/mind_curiosity.svg',
+    alt: 'Glowing golden lightbulb with question mark representing curiosity',
+    fallbackBg: 'bg-yellow-50',
+    fallbackText: 'Curiosity',
+  },
+  'img-mind-balance': {
+    src: '/images/k12/mind_balance.svg',
+    alt: 'Balanced scale representing study and life balance',
+    fallbackBg: 'bg-cyan-50',
+    fallbackText: 'Balance',
+  },
+  // Climate & Green Economy (15-18) Concept Illustrations
+  'img-clim-renewable': {
+    src: '/images/k12/clim_renewable.svg',
+    alt: 'Clean white wind turbine generating renewable energy',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Renewable',
+  },
+  'img-clim-mitigate': {
+    src: '/images/k12/clim_mitigate.svg',
+    alt: 'Downward emissions reduction graph representing climate mitigation',
+    fallbackBg: 'bg-teal-50',
+    fallbackText: 'Mitigate',
+  },
+  'img-clim-biodiversity': {
+    src: '/images/k12/clim_biodiversity.svg',
+    alt: 'Interconnected nature circles representing rich biodiversity',
+    fallbackBg: 'bg-green-50',
+    fallbackText: 'Biodiversity',
+  },
+  'img-clim-infrastructure': {
+    src: '/images/k12/clim_infrastructure.svg',
+    alt: 'Modern eco-friendly skyline representing sustainable infrastructure',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Infrastructure',
+  },
+  'img-clim-incentive': {
+    src: '/images/k12/clim_incentive.svg',
+    alt: 'Golden economic coin emblem representing green policy incentives',
+    fallbackBg: 'bg-yellow-50',
+    fallbackText: 'Incentive',
+  },
+  // Critical Debate & Future Careers (15-18) Concept Illustrations
+  'img-career-articulate': {
+    src: '/images/k12/career_articulate.svg',
+    alt: 'Clear speech bubble with sound waves representing articulate speaking',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Articulate',
+  },
+  'img-career-counterargument': {
+    src: '/images/k12/career_counterargument.svg',
+    alt: 'Opposing directional arrows representing structured counterargument',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Counterargument',
+  },
+  'img-career-credibility': {
+    src: '/images/k12/career_credibility.svg',
+    alt: 'Verified emerald ribbon seal representing source credibility',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Credibility',
+  },
+  'img-career-entrepreneur': {
+    src: '/images/k12/career_entrepreneur.svg',
+    alt: 'Launching rocket representing entrepreneurship and innovation',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Entrepreneur',
+  },
+  'img-career-adaptability': {
+    src: '/images/k12/career_adaptability.svg',
+    alt: 'Circular renewal arrows representing adaptability in modern careers',
+    fallbackBg: 'bg-violet-50',
+    fallbackText: 'Adaptability',
+  },
 };
 
 export function getPackageCoverAssetRef(pkgId: string, topicId?: string): string {
@@ -425,6 +734,30 @@ export function getPackageCoverAssetRef(pkgId: string, topicId?: string): string
   }
   if (id === 'lp-vehicles-3-5' || topic.includes('vehicle')) {
     return 'img-preschool-vehicles';
+  }
+  if (id === 'lp-food-meals-6-8' || topic.includes('food')) {
+    return 'img-cover-food-meals';
+  }
+  if (id === 'lp-hobbies-sports-6-8' || topic.includes('hobbies') || topic.includes('sport')) {
+    return 'img-cover-hobbies-sports';
+  }
+  if (id === 'lp-space-planets-9-11' || topic.includes('space') || topic.includes('planet')) {
+    return 'img-cover-space-planets';
+  }
+  if (id === 'lp-travel-city-9-11' || topic.includes('travel') || topic.includes('city')) {
+    return 'img-cover-travel-city';
+  }
+  if (id === 'lp-digital-tech-12-14' || topic.includes('digital') || topic.includes('tech')) {
+    return 'img-cover-digital-tech';
+  }
+  if (id === 'lp-health-mindset-12-14' || topic.includes('mindset')) {
+    return 'img-cover-mindset';
+  }
+  if (id === 'lp-climate-economy-15-18' || topic.includes('climate')) {
+    return 'img-cover-climate-economy';
+  }
+  if (id === 'lp-career-debate-15-18' || topic.includes('career') || topic.includes('debate')) {
+    return 'img-cover-career-debate';
   }
   if (id.includes('primary') || id.includes('6-8') || topic.includes('school')) {
     return 'img-k12-primary-cover';

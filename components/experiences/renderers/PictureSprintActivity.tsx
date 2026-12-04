@@ -52,8 +52,12 @@ function buildQuestions(
   const questions: SprintQuestion[] = [];
   if (items.length === 0) return questions;
   const maxDistractors = Math.min(3, Math.max(0, items.length - 1));
+  let lastId: string | null = null;
   for (let i = 0; i < count; i += 1) {
-    const prompt = items[Math.floor(random() * items.length)];
+    const candidates =
+      items.length > 1 ? items.filter((item) => item.id !== lastId) : items;
+    const prompt = candidates[Math.floor(random() * candidates.length)];
+    lastId = prompt.id;
     const distractors = shuffle(
       items.filter((item) => item.id !== prompt.id),
       random
@@ -322,7 +326,7 @@ export function PictureSprintActivity({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
         {question.choices.map((choice) => (
           <button
             key={choice.id}
@@ -335,7 +339,7 @@ export function PictureSprintActivity({
                 : 'border-hairline hover:border-accent'
             }`}
           >
-            <div className="aspect-square rounded-xl overflow-hidden glass-subtle">
+            <div className="aspect-[4/3] max-h-[156px] w-full rounded-xl overflow-hidden glass-subtle">
               <AssetImage
                 assetRef={choice.assetRef}
                 altOverride={choice.term}
