@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
   Check,
@@ -401,6 +402,29 @@ export const AdminSettingsSlideover: React.FC<AdminSettingsSlideoverProps> = ({
             </div>
           </section>
         )}
+
+        {/* 6. Legal & Compliance */}
+        <section className="space-y-2 pt-2 border-t border-hairline">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
+            {isVi ? 'Pháp lý & Bảo mật' : 'Legal & Privacy'}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Link
+              href="/privacy?from=admin"
+              onClick={onClose}
+              className="flex items-center justify-center rounded-lg border border-hairline surface-muted px-3 py-2 text-xs font-medium text-muted hover:text-accent hover:bg-surface transition-colors"
+            >
+              {isVi ? 'Chính sách bảo mật' : 'Privacy Policy'}
+            </Link>
+            <Link
+              href="/terms?from=admin"
+              onClick={onClose}
+              className="flex items-center justify-center rounded-lg border border-hairline surface-muted px-3 py-2 text-xs font-medium text-muted hover:text-accent hover:bg-surface transition-colors"
+            >
+              {isVi ? 'Điều khoản sử dụng' : 'Terms of Service'}
+            </Link>
+          </div>
+        </section>
       </div>
     </SlideOver>
   );

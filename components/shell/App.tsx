@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -2525,6 +2526,18 @@ export function App({ initialTab = 'home' }: AppProps) {
               </span>
             </span>
             <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/privacy"
+                className="font-medium text-muted hover:text-accent transition-colors"
+              >
+                {messages.footer.privacyPolicy}
+              </Link>
+              <Link
+                href="/terms"
+                className="font-medium text-muted hover:text-accent transition-colors"
+              >
+                {messages.footer.termsOfService}
+              </Link>
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}

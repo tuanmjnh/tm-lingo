@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeft, Settings } from 'lucide-react';
 import type {
@@ -404,6 +405,33 @@ export function AdminShell() {
             />
           )}
         </main>
+
+        <footer className="border-t border-hairline surface-base mt-10 transition-colors">
+          <div className="max-w-[1200px] mx-auto px-3.5 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-subtle">
+            <span className="inline-flex items-center gap-2">
+              <BrandLogo size="sm" showWordmark={false} />
+              <span>
+                {isVi
+                  ? 'TM-Lingo · Cổng Quản trị & Giáo viên'
+                  : 'TM-Lingo · Admin & Teacher Portal'}
+              </span>
+            </span>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/privacy?from=admin"
+                className="font-medium text-muted hover:text-accent transition-colors"
+              >
+                {messages.footer.privacyPolicy}
+              </Link>
+              <Link
+                href="/terms?from=admin"
+                className="font-medium text-muted hover:text-accent transition-colors"
+              >
+                {messages.footer.termsOfService}
+              </Link>
+            </div>
+          </div>
+        </footer>
       </div>
 
       {settingsOpen && (

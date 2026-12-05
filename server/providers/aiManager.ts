@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { CHROME_TASK_MODEL_CATALOG } from '@tuanmjnh/tm-chrome-ai';
 import {
   createAIClient,
   createMongoAIConfigStore,
@@ -143,13 +144,62 @@ async function getAiArchiveMap(): Promise<Map<string, string | null>> {
   return map;
 }
 
+export class DuplicateAIConnectionError extends Error {
+  readonly status = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = 'DuplicateAIConnectionError';
+  }
+}
+
+export function buildChromeLocalModels(
+  existingModels?: StoredAIModel[]
+): StoredAIModel[] {
+  const now = new Date().toISOString();
+  const existingById = new Map(
+    (existingModels ?? []).map((m) => [m.modelId, m])
+  );
+  const catalogEntries = Object.values(CHROME_TASK_MODEL_CATALOG);
+
+  const legacyPrimary = (existingModels ?? []).find((m) => m.isPrimary)?.modelId;
+  const normalizedPrimaryId =
+    legacyPrimary && legacyPrimary !== 'gemini-nano'
+      ? legacyPrimary
+      : 'language-model';
+  const hasKnownPrimary = catalogEntries.some(
+    (entry) => entry.taskType === normalizedPrimaryId
+  );
+  const primaryId = hasKnownPrimary ? normalizedPrimaryId : 'language-model';
+
+  return catalogEntries.map((entry) => {
+    const prev =
+      existingById.get(entry.taskType) ??
+      (entry.taskType === 'language-model'
+        ? existingById.get('gemini-nano')
+        : undefined);
+    return {
+      modelId: entry.taskType,
+      displayName: `${entry.apiName} · ${entry.internalModelName} (${entry.estimatedSize})`,
+      enabled: prev ? prev.enabled !== false : true,
+      isPrimary: entry.taskType === primaryId,
+      discoveredAt: prev?.discoveredAt ?? now,
+    };
+  });
+}
+
 function toPublicView(
   record: StoredAIConnection,
   archivedAt?: string | null,
   providerNameOverride?: string,
   health?: AIHealthRecord | null
 ): AIProviderConnectionView {
-  const models: AIProviderModelView[] = (record.models ?? []).map((m) => ({
+  const sourceModels =
+    isChromeLocalProvider(record.providerKey) &&
+    (record.models ?? []).length < Object.keys(CHROME_TASK_MODEL_CATALOG).length
+      ? buildChromeLocalModels(record.models)
+      : (record.models ?? []);
+
+  const models: AIProviderModelView[] = sourceModels.map((m) => ({
     modelId: m.modelId,
     displayName: m.displayName || m.modelId,
     enabled: m.enabled !== false,
@@ -227,25 +277,60 @@ export async function upsertAIConnection(input: {
   const existingList = await store.listConnections();
   const info = providerInfo(input.providerKey);
   const catalogDef = await getProviderDefinition('ai', input.providerKey);
-  const connectionId =
-    input.connectionId?.trim() ||
-    `${input.providerKey}-${Date.now().toString(36)}`;
+  const isChromeLocal = isChromeLocalProvider(input.providerKey);
+  const normalizedProviderKey = isChromeLocal
+    ? 'chrome_local'
+    : input.providerKey.trim();
+
+  const requestedConnectionId = input.connectionId?.trim() || '';
+  let connectionId =
+    requestedConnectionId ||
+    (isChromeLocal
+      ? 'chrome-local'
+      : `${input.providerKey}-${Date.now().toString(36)}`);
+  let shouldUnarchive = false;
+
+  if (isChromeLocal) {
+    const archiveMap = await getAiArchiveMap();
+    const existingChromeConnections = existingList.filter((c) =>
+      isChromeLocalProvider(c.providerKey)
+    );
+    const activeConflict = existingChromeConnections.find(
+      (c) => !archiveMap.get(c.connectionId) && c.connectionId !== requestedConnectionId
+    );
+    if (activeConflict) {
+      throw new DuplicateAIConnectionError(
+        'Kết nối Chrome Built-in AI (Gemini Nano - Local) đã tồn tại. Provider chạy cục bộ không dùng khóa API chỉ hỗ trợ 1 kết nối duy nhất.'
+      );
+    }
+    if (!requestedConnectionId) {
+      const archivedExisting = existingChromeConnections.find((c) =>
+        Boolean(archiveMap.get(c.connectionId))
+      );
+      if (archivedExisting) {
+        connectionId = archivedExisting.connectionId;
+        shouldUnarchive = true;
+      }
+    }
+  }
+
   const existing = existingList.find((c) => c.connectionId === connectionId);
 
-  let apiKeyCipher = existing?.apiKeyCipher ?? '';
-  if (input.apiKey && input.apiKey.trim()) {
+  let apiKeyCipher = isChromeLocal ? '' : (existing?.apiKeyCipher ?? '');
+  if (!isChromeLocal && input.apiKey && input.apiKey.trim()) {
     apiKeyCipher = await sealSecret(
       getMasterEncryptionKey(),
       input.apiKey.trim()
     );
   }
 
-  const resolvedBaseUrl =
-    input.baseUrl?.trim() ||
-    existing?.baseUrl ||
-    info?.defaultBaseUrl ||
-    catalogDef?.defaultValues?.baseUrl ||
-    '';
+  const resolvedBaseUrl = isChromeLocal
+    ? 'chrome://ai'
+    : input.baseUrl?.trim() ||
+      existing?.baseUrl ||
+      info?.defaultBaseUrl ||
+      catalogDef?.defaultValues?.baseUrl ||
+      '';
 
   const defaultModels: StoredAIModel[] =
     input.models && input.models.length > 0
@@ -255,28 +340,50 @@ export async function upsertAIConnection(input: {
           enabled: m.enabled ?? true,
           isPrimary: m.isPrimary ?? idx === 0,
         }))
-      : existing?.models ??
-        (input.providerKey === 'google_ai' || input.providerKey === 'gemini'
-          ? [
-              {
-                modelId: env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash',
-                displayName: 'Gemini 2.5 Flash (Text & Structured)',
-                enabled: true,
-                isPrimary: true,
-              },
-            ]
-          : []);
+      : isChromeLocal
+        ? buildChromeLocalModels(existing?.models)
+        : existing?.models && existing.models.length > 0
+          ? existing.models
+          : input.providerKey === 'google_ai' || input.providerKey === 'gemini'
+            ? [
+                {
+                  modelId: env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash',
+                  displayName: 'Gemini 2.5 Flash (Text & Structured)',
+                  enabled: true,
+                  isPrimary: true,
+                },
+              ]
+            : [];
 
   const saved = await store.upsertConnection({
     connectionId,
-    providerKey: input.providerKey.trim(),
+    providerKey: normalizedProviderKey,
     baseUrl: resolvedBaseUrl,
     apiKeyCipher,
     enabled: input.enabled ?? true,
     models: defaultModels,
   });
 
-  return toPublicView(saved);
+  if (shouldUnarchive) {
+    memoryArchivedAiMap.set(connectionId, null);
+    const db = await getMongoDb();
+    if (db) {
+      await db
+        .collection('ai_connections')
+        .updateOne(
+          { ownerId: OWNER_ID, connectionId },
+          {
+            $set: {
+              archivedAt: null,
+              enabled: true,
+              updatedAt: new Date().toISOString(),
+            },
+          }
+        );
+    }
+  }
+
+  return toPublicView(saved, null);
 }
 
 export async function rotateAIConnectionKey(
@@ -292,6 +399,11 @@ export async function rotateAIConnectionKey(
     (c) => c.connectionId === connectionId
   );
   if (!target) return null;
+  if (isChromeLocalProvider(target.providerKey)) {
+    throw new Error(
+      'Chrome Built-in AI (Gemini Nano - Local) does not use an API key.'
+    );
+  }
 
   const apiKeyCipher = await sealSecret(getMasterEncryptionKey(), trimmed);
   const saved = await store.upsertConnection({
@@ -363,7 +475,25 @@ export async function restoreAIConnection(
   const target = all.find((c) => c.connectionId === connectionId);
   if (!target) return null;
 
+  if (isChromeLocalProvider(target.providerKey)) {
+    const archiveMap = await getAiArchiveMap();
+    const activeOther = all.find(
+      (c) =>
+        isChromeLocalProvider(c.providerKey) &&
+        c.connectionId !== target.connectionId &&
+        !archiveMap.get(c.connectionId)
+    );
+    if (activeOther) {
+      throw new DuplicateAIConnectionError(
+        'Đã có kết nối Chrome Built-in AI (Gemini Nano - Local) đang hoạt động. Không thể khôi phục thêm bản trùng lặp.'
+      );
+    }
+  }
+
   const now = new Date().toISOString();
+  const restoredModels = isChromeLocalProvider(target.providerKey)
+    ? buildChromeLocalModels(target.models)
+    : target.models;
   const restored = await store.upsertConnection({
     connectionId: target.connectionId,
     providerKey: target.providerKey,
@@ -371,7 +501,7 @@ export async function restoreAIConnection(
     apiKeyCipher: target.apiKeyCipher,
     apiKeyEnv: target.apiKeyEnv,
     enabled: true,
-    models: target.models,
+    models: restoredModels,
   });
   memoryArchivedAiMap.set(connectionId, null);
   const db = await getMongoDb();
@@ -434,8 +564,8 @@ function isGoogleProvider(providerKey: string): boolean {
   );
 }
 
-function isChromeLocalProvider(providerKey: string): boolean {
-  const normalized = providerKey.toLowerCase();
+export function isChromeLocalProvider(providerKey: string): boolean {
+  const normalized = providerKey.trim().toLowerCase();
   return normalized === 'chrome_local' || normalized === 'chrome-local';
 }
 
@@ -543,27 +673,21 @@ async function runAIConnectionTest(
 
   // Chrome Built-in AI runs inside the learner's Chrome browser (not over server HTTP).
   if (isChromeLocalProvider(record.providerKey)) {
-    const now = new Date().toISOString();
-    const nanoModel: StoredAIModel[] =
-      record.models.length > 0
-        ? record.models
-        : [
-            {
-              modelId: 'gemini-nano',
-              displayName: 'Gemini Nano (Chrome Built-in Local)',
-              enabled: true,
-              isPrimary: true,
-              discoveredAt: now,
-            },
-          ];
-    if (record.models.length === 0) {
-      await store.replaceModels(record.connectionId, nanoModel);
+    const chromeModels = buildChromeLocalModels(record.models);
+    const needsSync =
+      record.models.length !== chromeModels.length ||
+      chromeModels.some(
+        (m, idx) =>
+          record.models[idx]?.modelId !== m.modelId ||
+          record.models[idx]?.displayName !== m.displayName
+      );
+    if (needsSync) {
+      await store.replaceModels(record.connectionId, chromeModels);
     }
     return {
       ok: true,
-      message:
-        'Chrome Built-in AI runs directly in supported Chrome browsers (zero API key). Manage model downloads per device in Settings → Chrome AI.',
-      discoveredModels: nanoModel.map((m) => ({
+      message: `Chrome Built-in AI (v0.3.0) synced ${chromeModels.length} on-device models (no API key needed). Manage downloads per browser in Settings → Chrome AI.`,
+      discoveredModels: chromeModels.map((m) => ({
         modelId: m.modelId,
         displayName: m.displayName || m.modelId,
         enabled: m.enabled,

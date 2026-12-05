@@ -5,6 +5,8 @@ import { recordStaffAudit } from '@/server/auth/hubClient';
 import { listProviderDefinitions } from '@/server/providers/providerCatalog';
 import { assertSafeExternalUrl } from '@/server/security/urlGuard';
 import {
+  DuplicateAIConnectionError,
+  isChromeLocalProvider,
   listAIConnections,
   upsertAIConnection,
 } from '@/server/providers/aiManager';
@@ -57,8 +59,9 @@ export async function POST(request: NextRequest) {
         return jsonError('Invalid AI provider configuration', 400);
       }
 
+      const isChromeLocal = isChromeLocalProvider(parsed.data.providerKey);
       const nextBaseUrl = parsed.data.baseUrl?.trim();
-      if (nextBaseUrl) {
+      if (!isChromeLocal && nextBaseUrl) {
         try {
           await assertSafeExternalUrl(nextBaseUrl);
         } catch {
@@ -69,8 +72,17 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      const payloadToSave = isChromeLocal
+        ? {
+            ...parsed.data,
+            providerKey: 'chrome_local',
+            baseUrl: 'chrome://ai',
+            apiKey: undefined,
+          }
+        : parsed.data;
+
       try {
-        const connection = await upsertAIConnection(parsed.data);
+        const connection = await upsertAIConnection(payloadToSave);
         await recordStaffAudit({
           action: 'provider.ai.upsert',
           modelName: 'ai_connections',
@@ -81,9 +93,10 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json({ connection }, { status: 201 });
       } catch (err) {
+        const status = err instanceof DuplicateAIConnectionError ? err.status : 400;
         return jsonError(
           err instanceof Error ? err.message : 'Failed to save AI provider',
-          400
+          status
         );
       }
     }

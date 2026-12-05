@@ -27,6 +27,7 @@ import { apiClient } from '@/lib/apiClient';
 import { formatRelativeTime } from '@/lib/formatRelativeTime';
 import { ActionMenu } from '@/components/tm-ui/ActionMenu';
 import { Button } from '@/components/tm-ui/Button';
+import { ChromeLocalAiCard } from '@/components/tm-ui/ChromeLocalAiCard';
 import { ConfirmDialog } from '@/components/tm-ui/ConfirmDialog';
 import { EmptyState } from '@/components/tm-ui/EmptyState';
 import { Modal } from '@/components/tm-ui/Modal';
@@ -98,10 +99,19 @@ export function AiProvidersPanel({
     void load();
   }, [load]);
 
+  const isChromeLocalKey = (key: string) =>
+    key === 'chrome_local' || key === 'chrome-local';
+
+  const cloudDefinitions = definitions.filter(
+    (def) => !isChromeLocalKey(def.key)
+  );
+  const cloudConnections = connections.filter(
+    (c) => !isChromeLocalKey(c.providerKey)
+  );
   const selectedDefinition = definitions.find((def) => def.key === providerKey);
 
   const openCreate = () => {
-    const first = definitions[0];
+    const first = cloudDefinitions[0] ?? definitions[0];
     setProviderKey(first?.key ?? 'google_ai');
     setValues(defaultsFor(first));
     setEditorError(null);
@@ -223,7 +233,7 @@ export function AiProvidersPanel({
       }
     });
 
-  const activeConnections = connections.filter((c) => !c.archivedAt);
+  const activeConnections = cloudConnections.filter((c) => !c.archivedAt);
   const healthyCount = activeConnections.filter((c) => c.lastTestOk === true).length;
   const failingCount = activeConnections.filter((c) => c.lastTestOk === false).length;
   const untestedCount = activeConnections.length - healthyCount - failingCount;
@@ -339,7 +349,7 @@ export function AiProvidersPanel({
     }
   };
 
-  const archivedConnections = connections.filter((c) => Boolean(c.archivedAt));
+  const archivedConnections = cloudConnections.filter((c) => Boolean(c.archivedAt));
   const scoped = view === 'active' ? activeConnections : archivedConnections;
   const query = search.trim().toLowerCase();
   const visible = query
@@ -366,6 +376,9 @@ export function AiProvidersPanel({
 
   return (
     <div className="space-y-5">
+      {/* Standalone on-device Chrome Built-in AI card (zero API key, separate from cloud providers) */}
+      <ChromeLocalAiCard interfaceLocale={interfaceLocale} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search
@@ -529,6 +542,9 @@ export function AiProvidersPanel({
           {visible.map((conn) => {
             const isArchived = Boolean(conn.archivedAt);
             const isBusy = busyId === conn.connectionId;
+            const isKeylessLocal =
+              conn.providerKey === 'chrome_local' ||
+              conn.providerKey === 'chrome-local';
             const primaryModel =
               conn.models.find((m) => m.isPrimary) ?? conn.models.find((m) => m.enabled);
             return (
@@ -554,13 +570,17 @@ export function AiProvidersPanel({
                     <p className="text-xs text-muted flex flex-wrap items-center gap-2">
                       <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
-                        {conn.hasKey
+                        {isKeylessLocal
                           ? isVi
-                            ? 'Đã lưu khóa bảo mật'
-                            : 'Key saved securely'
-                          : isVi
-                            ? 'Không cần khóa / chưa đặt khóa'
-                            : 'Keyless / no key set'}
+                            ? 'Chạy cục bộ trên trình duyệt Chrome (không cần khóa API)'
+                            : 'Runs locally in Chrome (no API key needed)'
+                          : conn.hasKey
+                            ? isVi
+                              ? 'Đã lưu khóa bảo mật'
+                              : 'Key saved securely'
+                            : isVi
+                              ? 'Không cần khóa / chưa đặt khóa'
+                              : 'Keyless / no key set'}
                       </span>
                       {conn.baseUrl && (
                         <>
@@ -600,7 +620,7 @@ export function AiProvidersPanel({
                         key: 'rotate',
                         label: isVi ? 'Đổi khóa' : 'Rotate key',
                         icon: <KeyRound className="w-3.5 h-3.5" />,
-                        hidden: isArchived,
+                        hidden: isArchived || isKeylessLocal,
                         onSelect: () => openRotate(conn),
                       },
                       {
@@ -821,11 +841,13 @@ export function AiProvidersPanel({
                       );
                     }}
                   >
-                    {definitions.map((definition) => (
-                      <option key={definition.key} value={definition.key}>
-                        {definition.name} ({definition.key})
-                      </option>
-                    ))}
+                    {(editor.mode === 'create' ? cloudDefinitions : definitions).map(
+                      (definition) => (
+                        <option key={definition.key} value={definition.key}>
+                          {definition.name} ({definition.key})
+                        </option>
+                      )
+                    )}
                   </Select>
                 </label>
 
@@ -840,13 +862,14 @@ export function AiProvidersPanel({
                   />
                 )}
 
-                {editor.mode === 'edit' && (
-                  <p className="text-[11px] text-muted">
-                    {isVi
-                      ? 'Để trống ô khóa để giữ nguyên khóa hiện tại.'
-                      : 'Leave the key blank to keep the current key.'}
-                  </p>
-                )}
+                {editor.mode === 'edit' &&
+                  (selectedDefinition?.fields.length ?? 0) > 0 && (
+                    <p className="text-[11px] text-muted">
+                      {isVi
+                        ? 'Để trống ô khóa để giữ nguyên khóa hiện tại.'
+                        : 'Leave the key blank to keep the current key.'}
+                    </p>
+                  )}
               </>
             )}
           </form>

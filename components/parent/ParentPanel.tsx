@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Archive,
   Check,
@@ -1252,6 +1253,26 @@ export function ParentPanel({
                     </span>
                   </button>
                 </form>
+
+                <p className="text-[11px] text-subtle leading-relaxed pt-2 border-t border-hairline">
+                  {messages.footer.legalConsentPrefix}{' '}
+                  <Link
+                    href="/terms"
+                    className="text-muted underline underline-offset-2 hover:text-accent transition-colors"
+                  >
+                    {messages.footer.termsOfService}
+                  </Link>{' '}
+                  {messages.footer.legalConsentAnd}{' '}
+                  <Link
+                    href="/privacy"
+                    className="text-muted underline underline-offset-2 hover:text-accent transition-colors"
+                  >
+                    {messages.footer.privacyPolicy}
+                  </Link>
+                  {messages.footer.legalConsentSuffix
+                    ? ` ${messages.footer.legalConsentSuffix}`
+                    : ''}
+                </p>
               </div>
             )}
 

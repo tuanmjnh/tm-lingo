@@ -27,7 +27,7 @@
     "@mintplex-labs/piper-tts-web": "^1.0.5",
     "@tailwindcss/postcss": "^4.3.5",
     "@tuanmjnh/tm-ai-client": "0.6.0",
-    "@tuanmjnh/tm-chrome-ai": "0.2.0",
+    "@tuanmjnh/tm-chrome-ai": "0.3.0",
     "@tuanmjnh/tm-hub-client": "^1.2.2",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",

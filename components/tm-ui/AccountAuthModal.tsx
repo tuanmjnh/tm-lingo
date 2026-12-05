@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, CheckCircle2, Loader2, Mail, User, X } from 'lucide-react';
+import { getUiMessages } from '@/lib/i18n/messages';
 import { BrandLogo } from '@/components/tm-ui/BrandLogo';
 import { PasswordInput } from '@/components/tm-ui/PasswordInput';
 
@@ -36,6 +38,7 @@ export function AccountAuthModal({
   onSignUpEmail,
 }: AccountAuthModalProps) {
   const isVi = interfaceLocale === 'vi';
+  const legalLabels = getUiMessages(interfaceLocale).footer;
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -274,6 +277,26 @@ export function AccountAuthModal({
                   </span>
                 </button>
               </form>
+
+              <p className="text-[11px] text-subtle text-center leading-relaxed pt-1 border-t border-hairline">
+                {legalLabels.legalConsentPrefix}{' '}
+                <Link
+                  href="/terms"
+                  onClick={onClose}
+                  className="text-muted underline underline-offset-2 hover:text-accent transition-colors"
+                >
+                  {legalLabels.termsOfService}
+                </Link>{' '}
+                {legalLabels.legalConsentAnd}{' '}
+                <Link
+                  href="/privacy"
+                  onClick={onClose}
+                  className="text-muted underline underline-offset-2 hover:text-accent transition-colors"
+                >
+                  {legalLabels.privacyPolicy}
+                </Link>
+                {legalLabels.legalConsentSuffix ? ` ${legalLabels.legalConsentSuffix}` : ''}
+              </p>
             </div>
           </motion.div>
         </div>

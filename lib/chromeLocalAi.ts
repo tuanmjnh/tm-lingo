@@ -1,18 +1,32 @@
 'use client';
 
 import {
+  CHROME_AI_ERROR_CODES,
+  CHROME_TASK_MODEL_CATALOG,
   checkSystemHealth,
+  detectLanguage,
   disposeAll,
+  downloadModelById,
   ensureModelReady,
   extractJSON,
   generateText,
+  getAllModelsStatus,
   proofread,
+  rewriteText,
   summarize,
+  toChromeAIError,
   translateObject,
+  type AllModelsStatusReport,
+  type ChromeAIError,
+  type ChromeAIErrorCode,
   type ChromeAITaskType,
+  type LanguageDetectionResult,
+  type ModelStatusEntry,
   type ProofreadResult,
+  type RewriterTone,
   type SystemHealthReport,
 } from '@tuanmjnh/tm-chrome-ai';
+import { getUiMessages } from '@/lib/i18n/messages';
 import type {
   DictionaryLookupResult,
   RoleplayMessage,
@@ -24,18 +38,21 @@ import type {
 const PREF_STORAGE_KEY = 'tm-lingo:chrome-local-ai:preferred';
 const PREF_EVENT = 'tm-lingo:chrome-local-ai:change';
 
-export type ManagedChromeAiTask =
-  | 'language-model'
-  | 'translator'
-  | 'summarizer'
-  | 'proofreader';
+export type ManagedChromeAiTask = ChromeAITaskType;
 
 export const MANAGED_CHROME_AI_TASKS: readonly ManagedChromeAiTask[] = [
   'language-model',
   'translator',
+  'language-detector',
   'summarizer',
+  'writer',
+  'rewriter',
   'proofreader',
 ] as const;
+
+export type ChromeAiDownloadResult =
+  | { ok: true; entry?: ModelStatusEntry }
+  | { ok: false; code: ChromeAIErrorCode; error: ChromeAIError };
 
 export function isChromeLocalAiPreferred(): boolean {
   if (typeof window === 'undefined') return false;
@@ -80,56 +97,131 @@ export async function getChromeAiSystemHealth(): Promise<SystemHealthReport | nu
   }
 }
 
+export async function getChromeAiAllModelsStatus(): Promise<AllModelsStatusReport | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    return await getAllModelsStatus();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Maps a `ChromeAIError` (or any thrown error) via its structured `code` and
+ * `messageParams` into the active TM-Lingo UI locale (`vi` or `en`).
+ */
+export function formatChromeAiError(
+  err: unknown,
+  interfaceLocale: string,
+  fallbackApiName?: string
+): string {
+  const aiError = toChromeAIError(err);
+  const messages = getUiMessages(interfaceLocale).chromeAi;
+  const code = aiError.code as keyof typeof messages.errors;
+  const template =
+    messages.errors[code] ?? messages.errors[CHROME_AI_ERROR_CODES.UNKNOWN];
+
+  const params: Record<string, string | number> = {
+    apiName: fallbackApiName || 'Chrome AI',
+    ...(aiError.messageParams ?? {}),
+  };
+
+  return template.replace(/\{(\w+)\}/g, (_match, key: string) =>
+    params[key] !== undefined ? String(params[key]) : ''
+  );
+}
+
 export async function downloadChromeAiTask(
   taskType: ManagedChromeAiTask,
-  onProgress?: (percent: number) => void
-): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
+  onProgress?: (percent: number) => void,
+  options?: { signal?: AbortSignal }
+): Promise<ChromeAiDownloadResult> {
+  if (typeof window === 'undefined') {
+    const error = toChromeAIError(
+      new Error('Browser runtime is unavailable.'),
+      CHROME_AI_ERROR_CODES.UNSUPPORTED
+    );
+    return { ok: false, code: error.code, error };
+  }
+
+  const signal = options?.signal;
   try {
     if (taskType === 'language-model') {
-      await ensureModelReady(
+      const entry = await downloadModelById(
         'language-model',
-        { expectedOutputs: [{ type: 'text', languages: ['en'] }] },
+        { expectedOutputs: [{ type: 'text', languages: ['en'] }], signal },
         (percent) => onProgress?.(percent)
       );
-      return true;
+      return { ok: true, entry };
     }
 
     if (taskType === 'translator') {
       await ensureModelReady(
         'translator',
-        { sourceLanguage: 'en', targetLanguage: 'vi' },
+        { sourceLanguage: 'en', targetLanguage: 'vi', signal },
         (percent) => onProgress?.(Math.round(percent * 0.5))
       );
-      await ensureModelReady(
+      const entry = await downloadModelById(
         'translator',
-        { sourceLanguage: 'vi', targetLanguage: 'en' },
+        { sourceLanguage: 'vi', targetLanguage: 'en', signal },
         (percent) => onProgress?.(50 + Math.round(percent * 0.5))
       );
-      return true;
+      return { ok: true, entry };
+    }
+
+    if (taskType === 'language-detector') {
+      const entry = await downloadModelById(
+        'language-detector',
+        { expectedInputLanguages: ['en', 'vi'], signal },
+        (percent) => onProgress?.(percent)
+      );
+      return { ok: true, entry };
     }
 
     if (taskType === 'summarizer') {
-      await ensureModelReady(
+      const entry = await downloadModelById(
         'summarizer',
-        { type: 'tldr', length: 'short', format: 'plain-text' },
+        { type: 'tldr', length: 'short', format: 'plain-text', signal },
         (percent) => onProgress?.(percent)
       );
-      return true;
+      return { ok: true, entry };
+    }
+
+    if (taskType === 'writer') {
+      const entry = await downloadModelById(
+        'writer',
+        { tone: 'neutral', format: 'plain-text', length: 'short', signal },
+        (percent) => onProgress?.(percent)
+      );
+      return { ok: true, entry };
+    }
+
+    if (taskType === 'rewriter') {
+      const entry = await downloadModelById(
+        'rewriter',
+        { tone: 'as-is', format: 'plain-text', length: 'as-is', signal },
+        (percent) => onProgress?.(percent)
+      );
+      return { ok: true, entry };
     }
 
     if (taskType === 'proofreader') {
-      await ensureModelReady(
+      const entry = await downloadModelById(
         'proofreader',
-        { expectedInputLanguages: ['en'] },
+        { expectedInputLanguages: ['en'], signal },
         (percent) => onProgress?.(percent)
       );
-      return true;
+      return { ok: true, entry };
     }
 
-    return false;
-  } catch {
-    return false;
+    const error = toChromeAIError(
+      new Error(`Unknown Chrome AI model: ${String(taskType)}`),
+      CHROME_AI_ERROR_CODES.INVALID_INPUT
+    );
+    return { ok: false, code: error.code, error };
+  } catch (err) {
+    const error = toChromeAIError(err);
+    return { ok: false, code: error.code, error };
   }
 }
 
@@ -468,40 +560,70 @@ export async function tryChromeLocalStorySummary(input: {
   return null;
 }
 
-export function getChromeAiTaskLabel(
-  task: ChromeAITaskType,
-  isVi: boolean
-): { title: string; subtitle: string } {
-  switch (task) {
-    case 'language-model':
-      return {
-        title: 'Gemini Nano',
-        subtitle: isVi
-          ? 'Hội thoại nhập vai & tra từ ngoại tuyến'
-          : 'Offline roleplay & contextual lookup',
-      };
-    case 'translator':
-      return {
-        title: isVi ? 'Dịch Việt ↔ Anh' : 'Vietnamese ↔ English Translator',
-        subtitle: isVi
-          ? 'Dịch nhanh câu chuyện & giải thích song ngữ'
-          : 'Fast on-device bilingual translation',
-      };
-    case 'summarizer':
-      return {
-        title: isVi ? 'Tóm tắt truyện' : 'Story Summarizer',
-        subtitle: isVi
-          ? 'Mô hình nhẹ tóm tắt nhanh nội dung truyện'
-          : 'Lightweight model for quick story recaps',
-      };
-    case 'proofreader':
-      return {
-        title: isVi ? 'Sửa lỗi ngữ pháp' : 'Grammar Proofreader',
-        subtitle: isVi
-          ? 'Kiểm tra câu viết tiếng Anh trước khi gửi'
-          : 'Check English sentences before sending',
-      };
-    default:
-      return { title: task, subtitle: '' };
+/**
+ * Identifies input language on-device using Chrome's lightweight LanguageDetector
+ * (`TranslateKit`, ~20-40 MB).
+ */
+export async function tryChromeLocalDetectLanguage(
+  text: string
+): Promise<LanguageDetectionResult[] | null> {
+  const trimmed = text.trim();
+  if (!trimmed || !isChromeLocalAiPreferred()) return null;
+  const health = await getChromeAiSystemHealth();
+  if (!health?.tasks['language-detector']?.ready) return null;
+  try {
+    return await detectLanguage(trimmed);
+  } catch {
+    return null;
   }
 }
+
+/**
+ * Rewrites/polishes an English sentence on-device using Chrome's lightweight
+ * Rewriter LoRA adapter (`laya_en_wint8 / laya_ml_wint8`).
+ */
+export async function tryChromeLocalRewrite(
+  text: string,
+  tone: RewriterTone = 'as-is'
+): Promise<string | null> {
+  const trimmed = text.trim();
+  if (!trimmed || !isChromeLocalAiPreferred()) return null;
+  const health = await getChromeAiSystemHealth();
+  if (!health?.tasks.rewriter?.ready) return null;
+  try {
+    const rewritten = await rewriteText(trimmed, {
+      tone,
+      format: 'plain-text',
+    });
+    const clean = rewritten.trim();
+    return clean || null;
+  } catch {
+    return null;
+  }
+}
+
+export function getChromeAiTaskMeta(task: ChromeAITaskType) {
+  return CHROME_TASK_MODEL_CATALOG[task];
+}
+
+export function getChromeAiTaskLabel(
+  task: ChromeAITaskType,
+  localeOrIsVi: string | boolean
+): { title: string; shortTitle: string; subtitle: string; note: string } {
+  const locale =
+    typeof localeOrIsVi === 'boolean'
+      ? localeOrIsVi
+        ? 'vi'
+        : 'en'
+      : localeOrIsVi;
+  const localized = getUiMessages(locale).chromeAi.models[task];
+  if (localized) return localized;
+  const fallback = CHROME_TASK_MODEL_CATALOG[task];
+  return {
+    title: fallback?.apiName ?? task,
+    shortTitle: fallback?.apiName ?? task,
+    subtitle: fallback?.modelHint ?? '',
+    note: fallback?.purpose ?? '',
+  };
+}
+

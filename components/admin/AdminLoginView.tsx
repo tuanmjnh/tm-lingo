@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { ArrowLeft, LogIn, ShieldCheck } from 'lucide-react';
+import { getUiMessages } from '@/lib/i18n/messages';
 import { BrandLogo } from '@/components/tm-ui/BrandLogo';
 import { PasswordInput } from '@/components/tm-ui/PasswordInput';
 
@@ -23,6 +25,7 @@ export function AdminLoginView({
   onBackToLearn,
 }: AdminLoginViewProps) {
   const isVi = interfaceLocale === 'vi';
+  const legalLabels = getUiMessages(interfaceLocale).footer;
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
@@ -129,11 +132,32 @@ export function AdminLoginView({
             </span>
           </button>
 
-          <p className="text-xs text-muted leading-relaxed pt-1 border-t border-hairline">
-            {isVi
-              ? 'Sử dụng tài khoản nhân sự được cấp phép (username hoặc email) để truy cập khu vực quản trị.'
-              : 'Sign in with your authorized staff account (username or email) to access the administration workspace.'}
-          </p>
+          <div className="pt-3 border-t border-hairline space-y-2">
+            <p className="text-xs text-muted leading-relaxed">
+              {isVi
+                ? 'Sử dụng tài khoản nhân sự được cấp phép (username hoặc email) để truy cập khu vực quản trị.'
+                : 'Sign in with your authorized staff account (username or email) to access the administration workspace.'}
+            </p>
+            <p className="text-[11px] text-subtle leading-relaxed">
+              {legalLabels.legalConsentPrefix}{' '}
+              <Link
+                href="/terms?from=admin"
+                className="text-muted underline underline-offset-2 hover:text-accent transition-colors"
+              >
+                {legalLabels.termsOfService}
+              </Link>{' '}
+              {legalLabels.legalConsentAnd}{' '}
+              <Link
+                href="/privacy?from=admin"
+                className="text-muted underline underline-offset-2 hover:text-accent transition-colors"
+              >
+                {legalLabels.privacyPolicy}
+              </Link>
+              {legalLabels.legalConsentSuffix
+                ? ` ${legalLabels.legalConsentSuffix}`
+                : ''}
+            </p>
+          </div>
         </form>
       </section>
     </div>

@@ -380,8 +380,83 @@ export interface UiMessages {
     loadMoreAction: string;
     noSearchMatches: string;
   };
+  chromeAi: {
+    sectionTitle: string;
+    cardTitle: string;
+    cardSubtitle: string;
+    checkButton: string;
+    recheckButton: string;
+    checkingLabel: string;
+    preferTitle: string;
+    preferSubtitle: string;
+    readyBadge: string;
+    badgeReady: string;
+    badgeNeedsDownload: string;
+    badgeDownloading: string;
+    badgeUnsupported: string;
+    downloadButton: string;
+    downloadPendingButton: string;
+    downloadingLabel: string;
+    downloadingModelProgress: string;
+    statusNeedsDownload: string;
+    statusDeviceUnsupported: string;
+    unavailableBadge: string;
+    unsupportedBadge: string;
+    clickToDownloadHint: string;
+    toggleNotesLabel: string;
+    hideNotesLabel: string;
+    detailsButtonLabel: string;
+    detailStatusLabel: string;
+    detailCategoryLabel: string;
+    detailSizeLabel: string;
+    detailApiLabel: string;
+    detailInternalModelLabel: string;
+    detailPurposeLabel: string;
+    detailTranslatorPairsLabel: string;
+    detailParamsLabel: string;
+    downloadThisModelButton: string;
+    closeButton: string;
+    categoryFoundation: string;
+    categorySmallExpert: string;
+    categorySystemReserved: string;
+    systemModelsHeading: string;
+    systemModelsHint: string;
+    browserUnsupportedNote: string;
+    downloadSuccessNotice: string;
+    languagesLabel: string;
+    models: {
+      'language-model': { title: string; shortTitle: string; subtitle: string; note: string };
+      translator: { title: string; shortTitle: string; subtitle: string; note: string };
+      'language-detector': { title: string; shortTitle: string; subtitle: string; note: string };
+      summarizer: { title: string; shortTitle: string; subtitle: string; note: string };
+      writer: { title: string; shortTitle: string; subtitle: string; note: string };
+      rewriter: { title: string; shortTitle: string; subtitle: string; note: string };
+      proofreader: { title: string; shortTitle: string; subtitle: string; note: string };
+    };
+    systemModelNotes: {
+      gemma4_cpu_model: { title: string; note: string };
+    };
+    errors: {
+      'chrome-ai.unsupported': string;
+      'chrome-ai.unavailable': string;
+      'chrome-ai.needs-download': string;
+      'chrome-ai.downloading': string;
+      'chrome-ai.aborted': string;
+      'chrome-ai.quota-exceeded': string;
+      'chrome-ai.translation-failed': string;
+      'chrome-ai.json-parse-failed': string;
+      'chrome-ai.extension-popup-blocked': string;
+      'chrome-ai.invalid-input': string;
+      'chrome-ai.unknown': string;
+    };
+  };
   footer: {
     adminPortal: string;
+    privacyPolicy: string;
+    termsOfService: string;
+    legalConsentPrefix: string;
+    legalConsentAnd: string;
+    legalConsentSuffix: string;
   };
 }
 
@@ -789,8 +864,135 @@ const VI_MESSAGES: UiMessages = {
     loadMoreAction: 'Xem thêm',
     noSearchMatches: 'Không tìm thấy gói phù hợp với từ khóa.',
   },
+  chromeAi: {
+    sectionTitle: 'Chrome AI cục bộ (Trên thiết bị)',
+    cardTitle: 'Chrome Built-in AI (Gemini Nano cục bộ trên máy)',
+    cardSubtitle:
+      'Không cần API key, miễn phí hoàn toàn, dữ liệu học tập không rời khỏi máy. Hỗ trợ tự động vi ↔ en, tóm tắt truyện, viết lại, soát lỗi chính tả và chạy dự phòng khi mất mạng.',
+    checkButton: 'Kiểm tra',
+    recheckButton: 'Kiểm tra lại',
+    checkingLabel: 'Đang kiểm tra các mô hình Chrome AI...',
+    preferTitle: 'Ưu tiên chạy AI trên Chrome (Local-first)',
+    preferSubtitle:
+      'Chạy hội thoại, dịch, tra từ, sửa câu & tóm tắt ngay trên máy; tự chuyển Cloud khi chưa sẵn sàng.',
+    readyBadge: 'Sẵn sàng',
+    badgeReady: 'Sẵn sàng trên máy',
+    badgeNeedsDownload: 'Cần tải model về máy',
+    badgeDownloading: 'Đang tải model',
+    badgeUnsupported: 'Chưa hỗ trợ trên máy này',
+    downloadButton: 'Tải',
+    downloadPendingButton: 'Tải model',
+    downloadingLabel: 'Đang tải...',
+    downloadingModelProgress: 'Đang tải mô hình {name} ({size})...',
+    statusNeedsDownload: 'Có thể tải',
+    statusDeviceUnsupported: 'Không hỗ trợ cho máy này',
+    unavailableBadge: 'Không hỗ trợ cho máy này',
+    unsupportedBadge: 'Chưa hỗ trợ',
+    clickToDownloadHint: 'Bấm để tải riêng mô hình này',
+    toggleNotesLabel: 'Xem ghi chú & mô hình nội bộ',
+    hideNotesLabel: 'Ẩn ghi chú kỹ thuật',
+    detailsButtonLabel: 'Xem chi tiết mô hình',
+    detailStatusLabel: 'Trạng thái trên máy',
+    detailCategoryLabel: 'Phân loại',
+    detailSizeLabel: 'Dung lượng ước tính',
+    detailApiLabel: 'Web API',
+    detailInternalModelLabel: 'Mã mô hình Chrome',
+    detailPurposeLabel: 'Công dụng & ghi chú',
+    detailTranslatorPairsLabel: 'Cặp ngôn ngữ dịch',
+    detailParamsLabel: 'Tham số mô hình',
+    downloadThisModelButton: 'Tải mô hình này',
+    closeButton: 'Đóng',
+    categoryFoundation: 'Mô hình nền',
+    categorySmallExpert: 'Chuyên biệt nhẹ',
+    categorySystemReserved: 'Nội bộ Chrome',
+    systemModelsHeading: 'Mô hình hệ thống Chrome',
+    systemModelsHint: 'Dành riêng cho trình duyệt, chưa mở Web API công khai.',
+    browserUnsupportedNote:
+      'Trình duyệt hiện tại chưa bật Chrome Built-in AI (Gemini Nano). Ứng dụng vẫn tự động dùng AI đám mây khi cần.',
+    downloadSuccessNotice: 'Đã tải xong mô hình và sẵn sàng sử dụng ngoại tuyến.',
+    languagesLabel: 'Ngôn ngữ',
+    models: {
+      'language-model': {
+        title: 'Gemini Nano (LanguageModel)',
+        shortTitle: 'Gemini Nano',
+        subtitle: 'Hội thoại nhập vai, giải thích & tra từ ngoại tuyến',
+        note: 'Mô hình đa năng chính (nặng nhất); hỗ trợ luồng Việt ↔ Anh tự động khi có Translator.',
+      },
+      translator: {
+        title: 'Dịch Việt ↔ Anh (Translator)',
+        shortTitle: 'Dịch vi ↔ en',
+        subtitle: 'Dịch hai chiều nhanh & hỗ trợ song ngữ ngoại tuyến',
+        note: 'Gói dịch gọn nhẹ trên máy, rất nhanh cho Việt ↔ Anh và giải thích từ vựng.',
+      },
+      'language-detector': {
+        title: 'Nhận diện ngôn ngữ (LanguageDetector)',
+        shortTitle: 'Nhận diện ngôn ngữ',
+        subtitle: 'Tự động phát hiện ngôn ngữ câu nhập của người học',
+        note: 'Mô hình siêu nhẹ giúp phân loại ngôn ngữ trước khi dịch hoặc phản hồi.',
+      },
+      summarizer: {
+        title: 'Tóm tắt truyện (Summarizer)',
+        shortTitle: 'Tóm tắt nhanh',
+        subtitle: 'Tóm tắt nhanh nội dung truyện kể & bài đọc',
+        note: 'Chuyên biệt và nhẹ hơn nhiều so với tải toàn bộ Gemini Nano 4 GB.',
+      },
+      writer: {
+        title: 'Gợi ý viết câu (Writer)',
+        shortTitle: 'Soạn thảo',
+        subtitle: 'Soạn nhanh đoạn văn mẫu theo giọng điệu & độ dài',
+        note: 'Adapter LoRA nhẹ hỗ trợ tạo bản nháp tiếng Anh có kiểm soát văn phong.',
+      },
+      rewriter: {
+        title: 'Viết lại câu tự nhiên (Rewriter)',
+        shortTitle: 'Viết lại văn phong',
+        subtitle: 'Điều chỉnh câu mượt hơn, ngắn gọn hoặc trang trọng hơn',
+        note: 'Adapter LoRA nhẹ giúp nâng cấp diễn đạt mà không cần mô hình 4 GB.',
+      },
+      proofreader: {
+        title: 'Sửa lỗi ngữ pháp (Proofreader)',
+        shortTitle: 'Soát lỗi chính tả',
+        subtitle: 'Kiểm tra chính tả & ngữ pháp tiếng Anh trước khi gửi',
+        note: 'Mô hình chuyên biệt sửa câu tiếng Anh trong khi giữ nguyên ý của người học.',
+      },
+    },
+    systemModelNotes: {
+      gemma4_cpu_model: {
+        title: 'Gemma 4 (Hệ thống nội bộ Chrome)',
+        note: 'Mô hình thế hệ mới được Chrome giữ riêng cho tính năng bảo vệ trình duyệt và lịch sử thông minh; chưa mở API cho ứng dụng web.',
+      },
+    },
+    errors: {
+      'chrome-ai.unsupported':
+        'Trình duyệt hiện tại chưa hỗ trợ API {apiName} của Chrome Built-in AI.',
+      'chrome-ai.unavailable':
+        'Thiết bị chưa đáp ứng phần cứng hoặc dung lượng trống (~22 GB) để chạy {apiName}.',
+      'chrome-ai.needs-download':
+        'Mô hình {apiName} cần được tải về thiết bị trước khi sử dụng.',
+      'chrome-ai.downloading':
+        'Mô hình {apiName} đang được Chrome tải xuống trong nền, vui lòng đợi hoàn tất.',
+      'chrome-ai.aborted':
+        'Đã hủy thao tác tải hoặc xử lý Chrome Built-in AI.',
+      'chrome-ai.quota-exceeded':
+        'Nội dung đầu vào vượt quá giới hạn ngữ cảnh của Gemini Nano.',
+      'chrome-ai.translation-failed':
+        'Không thể dịch nội dung bằng Chrome Translator trên thiết bị.',
+      'chrome-ai.json-parse-failed':
+        'Mô hình cục bộ trả về dữ liệu chưa đúng cấu trúc, hệ thống sẽ tự dự phòng.',
+      'chrome-ai.extension-popup-blocked':
+        'Trình duyệt chặn tải mô hình trong ngữ cảnh hiện tại; hãy mở trong tab chính và bấm lại.',
+      'chrome-ai.invalid-input':
+        'Dữ liệu đầu vào cho Chrome AI chưa hợp lệ.',
+      'chrome-ai.unknown':
+        'Không thể thực hiện yêu cầu Chrome Built-in AI lúc này. Ứng dụng sẽ dùng AI đám mây dự phòng.',
+    },
+  },
   footer: {
     adminPortal: 'Cổng quản trị',
+    privacyPolicy: 'Chính sách bảo mật',
+    termsOfService: 'Điều khoản sử dụng',
+    legalConsentPrefix: 'Khi tiếp tục, bạn đồng ý với',
+    legalConsentAnd: 'và',
+    legalConsentSuffix: 'của TM-Lingo.',
   },
 };
 
@@ -1198,8 +1400,135 @@ const EN_MESSAGES: UiMessages = {
     loadMoreAction: 'Load more',
     noSearchMatches: 'No packs match your search.',
   },
+  chromeAi: {
+    sectionTitle: 'Chrome Built-in AI (On-device)',
+    cardTitle: 'Chrome Built-in AI (On-device Gemini Nano)',
+    cardSubtitle:
+      'No API key required, completely free, and learning data never leaves your device. Supports automatic vi ↔ en translation, quick recaps, rewriting, proofreading, and offline fallback.',
+    checkButton: 'Check',
+    recheckButton: 'Recheck',
+    checkingLabel: 'Checking Chrome Built-in AI models...',
+    preferTitle: 'Prefer on-device Chrome AI (Local-first)',
+    preferSubtitle:
+      'Runs roleplay, translation, lookup, proofreading & summaries locally; falls back to Cloud automatically.',
+    readyBadge: 'Ready',
+    badgeReady: 'Ready on-device',
+    badgeNeedsDownload: 'Models need download',
+    badgeDownloading: 'Downloading models',
+    badgeUnsupported: 'Unsupported on this device',
+    downloadButton: 'Download',
+    downloadPendingButton: 'Download models',
+    downloadingLabel: 'Downloading...',
+    downloadingModelProgress: 'Downloading {name} ({size})...',
+    statusNeedsDownload: 'Downloadable',
+    statusDeviceUnsupported: 'Not supported on this device',
+    unavailableBadge: 'Not supported on this device',
+    unsupportedBadge: 'Not supported',
+    clickToDownloadHint: 'Click to download this model',
+    toggleNotesLabel: 'Show model notes & system models',
+    hideNotesLabel: 'Hide technical notes',
+    detailsButtonLabel: 'View model details',
+    detailStatusLabel: 'Device status',
+    detailCategoryLabel: 'Category',
+    detailSizeLabel: 'Estimated size',
+    detailApiLabel: 'Web API',
+    detailInternalModelLabel: 'Chrome internal model',
+    detailPurposeLabel: 'Purpose & notes',
+    detailTranslatorPairsLabel: 'Translator pairs',
+    detailParamsLabel: 'Model parameters',
+    downloadThisModelButton: 'Download this model',
+    closeButton: 'Close',
+    categoryFoundation: 'Foundation',
+    categorySmallExpert: 'Small Expert',
+    categorySystemReserved: 'Chrome Internal',
+    systemModelsHeading: 'Chrome System-Reserved Models',
+    systemModelsHint: 'Reserved for browser internals; no public Web API exposed yet.',
+    browserUnsupportedNote:
+      'Chrome Built-in AI (Gemini Nano) is not enabled in this browser. The app automatically uses cloud AI providers instead.',
+    downloadSuccessNotice: 'Model downloaded and ready for offline use.',
+    languagesLabel: 'Languages',
+    models: {
+      'language-model': {
+        title: 'Gemini Nano (LanguageModel)',
+        shortTitle: 'Gemini Nano',
+        subtitle: 'Offline roleplay, coaching & contextual word lookup',
+        note: 'Primary general-purpose model (largest footprint); pairs with Translator for automatic vi ↔ en.',
+      },
+      translator: {
+        title: 'Vietnamese ↔ English Translator',
+        shortTitle: 'Translate vi ↔ en',
+        subtitle: 'Fast bidirectional on-device translation',
+        note: 'Lightweight TranslateKit packs for instant bilingual translations and explanations.',
+      },
+      'language-detector': {
+        title: 'Language Detector',
+        shortTitle: 'Language Detector',
+        subtitle: 'Auto-detect learner input language on-device',
+        note: 'Ultra-lightweight model returning ranked language codes before translation or coaching.',
+      },
+      summarizer: {
+        title: 'Story Summarizer',
+        shortTitle: 'Quick Summary',
+        subtitle: 'Quick recaps for stories & reading passages',
+        note: 'Dedicated small expert model — much faster and lighter than the 4 GB LanguageModel.',
+      },
+      writer: {
+        title: 'Writing Assistant (Writer)',
+        shortTitle: 'Writer',
+        subtitle: 'Draft practice examples by tone & length',
+        note: 'Lightweight LoRA adapter for structured English drafting with tone and length controls.',
+      },
+      rewriter: {
+        title: 'Sentence Polisher (Rewriter)',
+        shortTitle: 'Rewriter',
+        subtitle: 'Make sentences clearer, shorter, or more formal',
+        note: 'Lightweight LoRA adapter for refining phrasing without loading the 4 GB foundation model.',
+      },
+      proofreader: {
+        title: 'Grammar Proofreader',
+        shortTitle: 'Proofreader',
+        subtitle: 'Check English spelling & grammar before sending',
+        note: 'Dedicated small expert model that fixes mistakes while preserving the learner’s voice.',
+      },
+    },
+    systemModelNotes: {
+      gemma4_cpu_model: {
+        title: 'Gemma 4 (Chrome Internal System)',
+        note: 'Next-generation model reserved for Chrome internal browser features (anti-scam protection, smart history). No public Web API is exposed yet.',
+      },
+    },
+    errors: {
+      'chrome-ai.unsupported':
+        'This browser does not support Chrome Built-in AI ({apiName}).',
+      'chrome-ai.unavailable':
+        'This device does not meet hardware or free storage (~22 GB) requirements for {apiName}.',
+      'chrome-ai.needs-download':
+        '{apiName} must be downloaded to this device before use.',
+      'chrome-ai.downloading':
+        '{apiName} is currently downloading in Chrome. Please wait until it completes.',
+      'chrome-ai.aborted':
+        'Chrome Built-in AI download or request was canceled.',
+      'chrome-ai.quota-exceeded':
+        'Input exceeds Gemini Nano context window quota.',
+      'chrome-ai.translation-failed':
+        'On-device translation failed via Chrome Translator.',
+      'chrome-ai.json-parse-failed':
+        'Local model returned unstructured output; falling back automatically.',
+      'chrome-ai.extension-popup-blocked':
+        'Download is blocked in this surface; please trigger it from a standard browser tab.',
+      'chrome-ai.invalid-input':
+        'Invalid input provided to Chrome Built-in AI.',
+      'chrome-ai.unknown':
+        'Chrome Built-in AI could not complete this request. Cloud AI fallback will be used instead.',
+    },
+  },
   footer: {
     adminPortal: 'Admin Portal',
+    privacyPolicy: 'Privacy Policy',
+    termsOfService: 'Terms of Service',
+    legalConsentPrefix: 'By continuing, you agree to TM-Lingo’s',
+    legalConsentAnd: 'and',
+    legalConsentSuffix: '',
   },
 };
 
