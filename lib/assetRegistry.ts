@@ -705,6 +705,518 @@ export const ASSET_REGISTRY: Record<string, VisualAssetEntry> = {
     fallbackBg: 'bg-violet-50',
     fallbackText: 'Adaptability',
   },
+  // Expanded Randomized Concept Pool Assets — Fruits (8 new -> 12 total)
+  'img-strawberry': {
+    src: '/images/fruit_strawberry_1796399349584.jpg',
+    alt: 'Plump bright red strawberry with fresh green leaf crown',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Strawberry',
+  },
+  'img-watermelon': {
+    src: '/images/fruit_watermelon_1796399351030.jpg',
+    alt: 'Juicy red watermelon slice with green rind and dark seeds',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Watermelon',
+  },
+  'img-mango': {
+    src: '/images/fruit_mango_1796399350621.jpg',
+    alt: 'Ripe golden-orange tropical mango with green leaf',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Mango',
+  },
+  'img-pineapple': {
+    src: '/images/pool/fruit_pineapple.svg',
+    alt: 'Cheerful golden pineapple with green leafy crown',
+    fallbackBg: 'bg-yellow-50',
+    fallbackText: 'Pineapple',
+  },
+  'img-peach': {
+    src: '/images/pool/fruit_peach.svg',
+    alt: 'Soft rosy-orange peach fruit illustration',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Peach',
+  },
+  'img-pear': {
+    src: '/images/pool/fruit_pear.svg',
+    alt: 'Crisp green pear illustration with leaf',
+    fallbackBg: 'bg-lime-50',
+    fallbackText: 'Pear',
+  },
+  'img-cherry': {
+    src: '/images/pool/fruit_cherry.svg',
+    alt: 'Pair of bright red cherries on green stems',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Cherry',
+  },
+  'img-kiwi': {
+    src: '/images/pool/fruit_kiwi.svg',
+    alt: 'Fresh sliced green kiwi fruit with tiny black seeds',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Kiwi',
+  },
+  // Expanded Randomized Concept Pool Assets — Animals (8 new -> 12 total)
+  'img-rabbit': {
+    src: '/images/animal_rabbit_1796399353142.jpg',
+    alt: 'Fluffy cream baby rabbit with long ears on sunny meadow grass',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Rabbit',
+  },
+  'img-elephant': {
+    src: '/images/animal_elephant_1796399352204.jpg',
+    alt: 'Friendly smiling baby blue-gray elephant with playful trunk',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Elephant',
+  },
+  'img-lion': {
+    src: '/images/animal_lion_1796399352310.jpg',
+    alt: 'Cheerful friendly baby lion cub with fluffy golden mane',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Lion',
+  },
+  'img-pig': {
+    src: '/images/pool/animal_pig.svg',
+    alt: 'Happy pink piglet illustration',
+    fallbackBg: 'bg-pink-50',
+    fallbackText: 'Pig',
+  },
+  'img-sheep': {
+    src: '/images/pool/animal_sheep.svg',
+    alt: 'Fluffy white woolly sheep illustration',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Sheep',
+  },
+  'img-chicken': {
+    src: '/images/pool/animal_chicken.svg',
+    alt: 'Cheerful farm chicken illustration',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Chicken',
+  },
+  'img-horse': {
+    src: '/images/pool/animal_horse.svg',
+    alt: 'Friendly brown farm horse illustration',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Horse',
+  },
+  'img-monkey': {
+    src: '/images/pool/animal_monkey.svg',
+    alt: 'Playful smiling brown monkey illustration',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Monkey',
+  },
+  // Expanded Colors (6 new -> 10 total)
+  'img-color-orange': {
+    src: '/images/pool/color_orange.svg',
+    alt: 'Bright orange balloon color illustration',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Orange',
+  },
+  'img-color-purple': {
+    src: '/images/pool/color_purple.svg',
+    alt: 'Vibrant purple balloon color illustration',
+    fallbackBg: 'bg-purple-50',
+    fallbackText: 'Purple',
+  },
+  'img-color-pink': {
+    src: '/images/pool/color_pink.svg',
+    alt: 'Soft pink balloon color illustration',
+    fallbackBg: 'bg-pink-50',
+    fallbackText: 'Pink',
+  },
+  'img-color-brown': {
+    src: '/images/pool/color_brown.svg',
+    alt: 'Warm brown balloon color illustration',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Brown',
+  },
+  'img-color-white': {
+    src: '/images/pool/color_white.svg',
+    alt: 'Pure white balloon color illustration',
+    fallbackBg: 'bg-slate-50',
+    fallbackText: 'White',
+  },
+  'img-color-black': {
+    src: '/images/pool/color_black.svg',
+    alt: 'Deep black balloon color illustration',
+    fallbackBg: 'bg-slate-100',
+    fallbackText: 'Black',
+  },
+  // Expanded Numbers (6-10 -> 10 total)
+  'img-number-six': {
+    src: '/images/pool/number_six.svg',
+    alt: 'Number six with six purple stars',
+    fallbackBg: 'bg-purple-50',
+    fallbackText: 'Six',
+  },
+  'img-number-seven': {
+    src: '/images/pool/number_seven.svg',
+    alt: 'Number seven with seven cyan stars',
+    fallbackBg: 'bg-cyan-50',
+    fallbackText: 'Seven',
+  },
+  'img-number-eight': {
+    src: '/images/pool/number_eight.svg',
+    alt: 'Number eight with eight pink stars',
+    fallbackBg: 'bg-pink-50',
+    fallbackText: 'Eight',
+  },
+  'img-number-nine': {
+    src: '/images/pool/number_nine.svg',
+    alt: 'Number nine with nine indigo stars',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Nine',
+  },
+  'img-number-ten': {
+    src: '/images/pool/number_ten.svg',
+    alt: 'Number ten with ten emerald stars',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Ten',
+  },
+  // Expanded Family (4 new -> 8 total)
+  'img-family-grandpa': {
+    src: '/images/pool/family_grandpa.svg',
+    alt: 'Kind smiling grandfather portrait illustration',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Grandpa',
+  },
+  'img-family-sister': {
+    src: '/images/pool/family_sister.svg',
+    alt: 'Cheerful smiling sister portrait illustration',
+    fallbackBg: 'bg-pink-50',
+    fallbackText: 'Sister',
+  },
+  'img-family-brother': {
+    src: '/images/pool/family_brother.svg',
+    alt: 'Playful smiling brother portrait illustration',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Brother',
+  },
+  'img-family-aunt': {
+    src: '/images/pool/family_aunt.svg',
+    alt: 'Warm smiling aunt portrait illustration',
+    fallbackBg: 'bg-purple-50',
+    fallbackText: 'Aunt',
+  },
+  // Expanded Body (4 new -> 8 total)
+  'img-body-ears': {
+    src: '/images/pool/body_ears.svg',
+    alt: 'Two listening ears with sound waves illustration',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Ears',
+  },
+  'img-body-mouth': {
+    src: '/images/pool/body_mouth.svg',
+    alt: 'Big happy smiling mouth illustration',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Mouth',
+  },
+  'img-body-hair': {
+    src: '/images/pool/body_hair.svg',
+    alt: 'Happy child with neat brown hair illustration',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Hair',
+  },
+  'img-body-knees': {
+    src: '/images/pool/body_knees.svg',
+    alt: 'Pair of child knees highlighted illustration',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Knees',
+  },
+  // Expanded Weather (4 new -> 8 total)
+  'img-weather-moon': {
+    src: '/images/pool/weather_moon.svg',
+    alt: 'Glowing golden crescent moon in night sky',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Moon',
+  },
+  'img-weather-rainbow': {
+    src: '/images/pool/weather_rainbow.svg',
+    alt: 'Colorful rainbow arching between two soft clouds',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Rainbow',
+  },
+  'img-weather-wind': {
+    src: '/images/pool/weather_wind.svg',
+    alt: 'Swirling cool blue wind breeze with a floating leaf',
+    fallbackBg: 'bg-cyan-50',
+    fallbackText: 'Wind',
+  },
+  'img-weather-snow': {
+    src: '/images/pool/weather_snow.svg',
+    alt: 'Sparkling crisp winter snowflake illustration',
+    fallbackBg: 'bg-blue-50',
+    fallbackText: 'Snow',
+  },
+  // Expanded Vehicles (4 new -> 8 total)
+  'img-vehicle-airplane': {
+    src: '/images/pool/vehicle_airplane.svg',
+    alt: 'Friendly blue and white airplane flying in the sky',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Airplane',
+  },
+  'img-vehicle-bicycle': {
+    src: '/images/pool/vehicle_bicycle.svg',
+    alt: 'Bright green two-wheel bicycle illustration',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Bicycle',
+  },
+  'img-vehicle-truck': {
+    src: '/images/pool/vehicle_truck.svg',
+    alt: 'Sturdy orange cargo truck illustration',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Truck',
+  },
+  'img-vehicle-helicopter': {
+    src: '/images/pool/vehicle_helicopter.svg',
+    alt: 'Indigo spinning helicopter illustration',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Helicopter',
+  },
+  // Expanded K-12 School (6-8)
+  'img-school-pencil': {
+    src: '/images/pool/school_pencil.svg',
+    alt: 'Sharpened yellow wooden pencil with pink eraser',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Pencil',
+  },
+  'img-school-eraser': {
+    src: '/images/pool/school_eraser.svg',
+    alt: 'Pink and blue classroom rubber eraser',
+    fallbackBg: 'bg-pink-50',
+    fallbackText: 'Eraser',
+  },
+  'img-school-teacher': {
+    src: '/images/pool/school_teacher.svg',
+    alt: 'Friendly teacher beside a classroom chalkboard',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Teacher',
+  },
+  'img-school-playground': {
+    src: '/images/pool/school_playground.svg',
+    alt: 'Sunny school playground swing set on green grass',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Playground',
+  },
+  // Expanded K-12 Food (6-8)
+  'img-food-pizza': {
+    src: '/images/pool/food_pizza.svg',
+    alt: 'Warm triangular slice of cheesy pizza',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Pizza',
+  },
+  'img-food-soup': {
+    src: '/images/pool/food_soup.svg',
+    alt: 'Steaming warm bowl of vegetable soup',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Soup',
+  },
+  'img-food-salad': {
+    src: '/images/pool/food_salad.svg',
+    alt: 'Crisp bowl of fresh green garden salad',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Salad',
+  },
+  'img-food-milk': {
+    src: '/images/pool/food_milk.svg',
+    alt: 'Fresh blue and white milk carton',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Milk',
+  },
+  // Expanded K-12 Hobbies (6-8)
+  'img-hobby-basketball': {
+    src: '/images/pool/hobby_basketball.svg',
+    alt: 'Classic orange striped basketball',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Basketball',
+  },
+  'img-hobby-chess': {
+    src: '/images/pool/hobby_chess.svg',
+    alt: 'Knight chess piece illustration',
+    fallbackBg: 'bg-slate-100',
+    fallbackText: 'Chess',
+  },
+  'img-hobby-dancing': {
+    src: '/images/pool/hobby_dancing.svg',
+    alt: 'Joyful dancer moving to upbeat music',
+    fallbackBg: 'bg-pink-50',
+    fallbackText: 'Dancing',
+  },
+  'img-hobby-reading': {
+    src: '/images/pool/hobby_reading.svg',
+    alt: 'Open storybook ready for reading',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Reading',
+  },
+  // Expanded K-12 Science (9-11)
+  'img-science-precipitation': {
+    src: '/images/pool/science_precipitation.svg',
+    alt: 'Rain cloud releasing water droplets representing precipitation',
+    fallbackBg: 'bg-blue-50',
+    fallbackText: 'Precipitation',
+  },
+  'img-science-erosion': {
+    src: '/images/pool/science_erosion.svg',
+    alt: 'Flowing river shaping hillside rocks representing erosion',
+    fallbackBg: 'bg-amber-50',
+    fallbackText: 'Erosion',
+  },
+  'img-science-pollination': {
+    src: '/images/pool/science_pollination.svg',
+    alt: 'Busy bee visiting a blooming flower representing pollination',
+    fallbackBg: 'bg-yellow-50',
+    fallbackText: 'Pollination',
+  },
+  // Expanded K-12 Space (9-11)
+  'img-space-comet': {
+    src: '/images/pool/space_comet.svg',
+    alt: 'Glowing icy comet with bright tail across space',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Comet',
+  },
+  'img-space-galaxy': {
+    src: '/images/pool/space_galaxy.svg',
+    alt: 'Swirling spiral galaxy shining in deep space',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Galaxy',
+  },
+  'img-space-satellite': {
+    src: '/images/pool/space_satellite.svg',
+    alt: 'Orbiting space satellite with solar panels',
+    fallbackBg: 'bg-slate-100',
+    fallbackText: 'Satellite',
+  },
+  // Expanded K-12 Travel (9-11)
+  'img-travel-itinerary': {
+    src: '/images/pool/travel_itinerary.svg',
+    alt: 'Travel checklist clipboard representing an itinerary',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Itinerary',
+  },
+  'img-travel-landmark': {
+    src: '/images/pool/travel_landmark.svg',
+    alt: 'Iconic towering city landmark silhouette',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Landmark',
+  },
+  'img-travel-souvenir': {
+    src: '/images/pool/travel_souvenir.svg',
+    alt: 'Wrapped souvenir gift box with golden ribbon',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Souvenir',
+  },
+  // Expanded K-12 Communication (12-14)
+  'img-comm-negotiate': {
+    src: '/images/pool/comm_negotiate.svg',
+    alt: 'Two speech bubbles exchanging constructive ideas',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Negotiate',
+  },
+  'img-comm-compromise': {
+    src: '/images/pool/comm_compromise.svg',
+    alt: 'Two overlapping circles meeting in balanced common ground',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Compromise',
+  },
+  'img-comm-diplomacy': {
+    src: '/images/pool/comm_diplomacy.svg',
+    alt: 'Global communication sphere representing diplomacy',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Diplomacy',
+  },
+  // Expanded K-12 Digital Tech (12-14)
+  'img-tech-encryption': {
+    src: '/images/pool/tech_encryption.svg',
+    alt: 'Locked cyan security padlock representing encryption',
+    fallbackBg: 'bg-cyan-50',
+    fallbackText: 'Encryption',
+  },
+  'img-tech-dataset': {
+    src: '/images/pool/tech_dataset.svg',
+    alt: 'Structured database cylinder representing a dataset',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Dataset',
+  },
+  'img-tech-bandwidth': {
+    src: '/images/pool/tech_bandwidth.svg',
+    alt: 'High-speed network gauge representing bandwidth',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Bandwidth',
+  },
+  // Expanded K-12 Mindset (12-14)
+  'img-mind-discipline': {
+    src: '/images/pool/mind_discipline.svg',
+    alt: 'Crisp green checkmark badge representing daily discipline',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Discipline',
+  },
+  'img-mind-gratitude': {
+    src: '/images/pool/mind_gratitude.svg',
+    alt: 'Warm rose heart representing gratitude',
+    fallbackBg: 'bg-rose-50',
+    fallbackText: 'Gratitude',
+  },
+  'img-mind-focus': {
+    src: '/images/pool/mind_focus.svg',
+    alt: 'Concentric target rings representing deep focus',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Focus',
+  },
+  // Expanded K-12 Academic (15-18)
+  'img-acad-corroborate': {
+    src: '/images/pool/acad_corroborate.svg',
+    alt: 'Two verified documents linked by a confirmation seal',
+    fallbackBg: 'bg-slate-100',
+    fallbackText: 'Corroborate',
+  },
+  'img-acad-paradigm': {
+    src: '/images/pool/acad_paradigm.svg',
+    alt: 'Conceptual diamond framework representing a paradigm',
+    fallbackBg: 'bg-purple-50',
+    fallbackText: 'Paradigm',
+  },
+  'img-acad-methodology': {
+    src: '/images/pool/acad_methodology.svg',
+    alt: 'Sequential three-step research blocks representing methodology',
+    fallbackBg: 'bg-sky-50',
+    fallbackText: 'Methodology',
+  },
+  // Expanded K-12 Climate (15-18)
+  'img-clim-decarbonize': {
+    src: '/images/pool/clim_decarbonize.svg',
+    alt: 'Fresh green leaf representing clean decarbonization',
+    fallbackBg: 'bg-emerald-50',
+    fallbackText: 'Decarbonize',
+  },
+  'img-clim-circular': {
+    src: '/images/pool/clim_circular.svg',
+    alt: 'Continuous recycling loop representing circular economy',
+    fallbackBg: 'bg-teal-50',
+    fallbackText: 'Circular',
+  },
+  'img-clim-subsidy': {
+    src: '/images/pool/clim_subsidy.svg',
+    alt: 'Golden economic support coin representing policy subsidy',
+    fallbackBg: 'bg-yellow-50',
+    fallbackText: 'Subsidy',
+  },
+  // Expanded K-12 Career & Debate (15-18)
+  'img-career-consensus': {
+    src: '/images/pool/career_consensus.svg',
+    alt: 'Three connected perspectives forming shared consensus',
+    fallbackBg: 'bg-indigo-50',
+    fallbackText: 'Consensus',
+  },
+  'img-career-pragmatic': {
+    src: '/images/pool/career_pragmatic.svg',
+    alt: 'Step-by-step practical progress bars representing pragmatic thinking',
+    fallbackBg: 'bg-slate-100',
+    fallbackText: 'Pragmatic',
+  },
+  'img-career-mentorship': {
+    src: '/images/pool/career_mentorship.svg',
+    alt: 'Experienced mentor guiding a younger learner',
+    fallbackBg: 'bg-orange-50',
+    fallbackText: 'Mentorship',
+  },
 };
 
 export function getPackageCoverAssetRef(pkgId: string, topicId?: string): string {

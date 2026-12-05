@@ -99,7 +99,7 @@ export function AdminDashboardOverview({
   const pendingReviewCount = reviewPackages.length + reviewStories.length;
 
   const missingAudioPackages = activePackages.filter((pkg) =>
-    pkg.concepts.some((c) => !c.localizations.en?.audioUrl)
+    (pkg.concepts ?? []).some((c) => !c?.localizations?.en?.audioUrl)
   ).length;
 
   const metrics: Array<{
@@ -289,10 +289,10 @@ export function AdminDashboardOverview({
           <div className="divide-y divide-hairline text-sm">
             {enabledAgeGroups.map((group) => {
               const pkgCount = activePackages.filter((p) =>
-                p.ageBand.includes(group.id)
+                Array.isArray(p.ageBand) && p.ageBand.includes(group.id)
               ).length;
               const storyCount = activeStories.filter((s) =>
-                s.ageBands.includes(group.id)
+                Array.isArray(s.ageBands) && s.ageBands.includes(group.id)
               ).length;
               return (
                 <div

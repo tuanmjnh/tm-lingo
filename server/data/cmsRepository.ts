@@ -32,6 +32,7 @@ import {
   buildExtendedK12Snapshots,
   buildExtendedK12Stories,
 } from './k12Curriculum';
+import { enrichPackagesWithConceptPools } from './expandedConceptPools';
 
 const memoryPackages: Map<string, CmsLearningPackage> = new Map();
 const memoryStories: Map<string, StoryBook> = new Map();
@@ -75,12 +76,12 @@ function buildSeedFarmPackage(): CmsLearningPackage {
       'story',
     ],
     titles: {
-      en: 'Farm Friends',
-      vi: 'Bạn nhỏ Nông trại',
+      en: 'Animal Friends',
+      vi: 'Thế giới Động vật',
     },
     summaries: {
-      en: 'Meet the friendly cat, puppy, little yellow duck, and gentle spotted cow through playful sounds and pictures.',
-      vi: 'Làm quen với bạn mèo, chú cún, vịt con vàng và bạn bò sữa qua âm thanh vui nhộn và hình vẽ.',
+      en: 'Meet 12 friendly animals from farm to meadow — each lesson picks a fresh random group of 4!',
+      vi: 'Khám phá 12 bạn động vật thân thiện (mèo, cún, vịt, bò sữa, thỏ, voi, sư tử, heo, cừu...) — mỗi lượt học tự động đổi nhóm 4 bạn mới!',
     },
     conceptCount: 4,
     concepts: [
@@ -773,13 +774,24 @@ export async function ensureCmsSeeded(): Promise<void> {
   const k12Packages = buildSeedK12Packages();
   const extendedK12Packages = buildExtendedK12Packages();
   const extendedK12Stories = buildExtendedK12Stories();
-  const starterPackages = [
+  const starterPackages = enrichPackagesWithConceptPools([
     buildSeedPackage(),
     buildSeedFarmPackage(),
     ...preschoolPackages,
     ...k12Packages,
     ...extendedK12Packages,
-  ];
+  ]).map((pkg) => {
+    if (pkg.id === 'lp-fruits-a1') {
+      return {
+        ...pkg,
+        summaries: {
+          en: 'Explore 12 colorful fruits — each lesson randomly picks a fresh group of 4 fruits to hear, match, and play!',
+          vi: 'Khám phá 12 loại trái cây tươi ngon (táo, chuối, cam, nho, dâu tây, dưa hấu, xoài, dứa...) — mỗi lượt học tự động đổi nhóm 4 quả mới!',
+        },
+      };
+    }
+    return pkg;
+  });
   const starterLongAudiobooks = ['tam-cam-long-audiobook', 'alice-wonderland-long']
     .map((extId) => CURATED_BILINGUAL_STORIES.find((s) => s.externalId === extId))
     .filter((bp): bp is NonNullable<typeof bp> => Boolean(bp))
@@ -940,6 +952,56 @@ export async function ensureCmsSeeded(): Promise<void> {
   }
 }
 
+function normalizeStringList(value: unknown, fallback: string[]): string[] {
+  if (Array.isArray(value)) {
+    const cleaned = value.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0
+    );
+    return cleaned.length > 0 ? cleaned : fallback;
+  }
+  if (typeof value === 'string' && value.trim().length > 0) {
+    return [value.trim()];
+  }
+  return fallback;
+}
+
+function normalizePackageRecord(raw: CmsLearningPackage): CmsLearningPackage {
+  const legacy = raw as CmsLearningPackage & { ageBands?: unknown };
+  const concepts = Array.isArray(raw.concepts) ? raw.concepts : [];
+  return {
+    ...raw,
+    ageBand: normalizeStringList(raw.ageBand ?? legacy.ageBands, ['3-5']),
+    learningLocales: normalizeStringList(raw.learningLocales, ['en']),
+    explanationLocales: normalizeStringList(raw.explanationLocales, ['vi', 'en']),
+    availableExperienceModes:
+      Array.isArray(raw.availableExperienceModes) && raw.availableExperienceModes.length > 0
+        ? raw.availableExperienceModes
+        : ['guided', 'flashcards', 'listening', 'game', 'explore', 'story'],
+    titles: raw.titles && typeof raw.titles === 'object' ? raw.titles : { en: raw.id, vi: raw.id },
+    summaries: raw.summaries && typeof raw.summaries === 'object' ? raw.summaries : { en: '', vi: '' },
+    concepts,
+    conceptCount:
+      typeof raw.conceptCount === 'number' ? raw.conceptCount : concepts.length,
+  };
+}
+
+function normalizeStoryRecord(raw: StoryBook): StoryBook {
+  const legacy = raw as StoryBook & { ageBand?: unknown };
+  const segments = Array.isArray(raw.segments) ? raw.segments : [];
+  return {
+    ...raw,
+    ageBands: normalizeStringList(raw.ageBands ?? legacy.ageBand, ['3-5']),
+    availableLocales: normalizeStringList(raw.availableLocales, ['en', 'vi']),
+    availableExplanationLocales: normalizeStringList(
+      raw.availableExplanationLocales,
+      ['vi', 'en']
+    ),
+    titles: raw.titles && typeof raw.titles === 'object' ? raw.titles : { en: raw.id, vi: raw.id },
+    summaries: raw.summaries && typeof raw.summaries === 'object' ? raw.summaries : { en: '', vi: '' },
+    segments,
+  };
+}
+
 export async function listCmsPackages(options?: {
   publishedOnly?: boolean;
   includeArchived?: boolean;
@@ -960,13 +1022,14 @@ export async function listCmsPackages(options?: {
             status: { $ne: 'archived' },
             $or: [{ archivedAt: null }, { archivedAt: { $exists: false } }],
           };
-    return col
+    const docs = await col
       .find(filter, { projection: { _id: 0 } })
       .sort({ updatedAt: -1 })
       .toArray();
+    return docs.map(normalizePackageRecord);
   }
 
-  const items = Array.from(memoryPackages.values());
+  const items = Array.from(memoryPackages.values()).map(normalizePackageRecord);
   if (options?.publishedOnly) {
     return items.filter((p) => p.status === 'published' && !p.archivedAt);
   }
@@ -988,9 +1051,11 @@ export async function getCmsPackageById(
   await ensureCmsSeeded();
   const col = await getMongoCollection<CmsLearningPackage>('learning_packages');
   if (col) {
-    return col.findOne({ id: packageId }, { projection: { _id: 0 } });
+    const doc = await col.findOne({ id: packageId }, { projection: { _id: 0 } });
+    return doc ? normalizePackageRecord(doc) : null;
   }
-  return memoryPackages.get(packageId) ?? null;
+  const found = memoryPackages.get(packageId);
+  return found ? normalizePackageRecord(found) : null;
 }
 
 export async function upsertCmsPackage(
@@ -1140,12 +1205,13 @@ export async function listCmsStories(options?: {
             status: { $ne: 'archived' },
             $or: [{ archivedAt: null }, { archivedAt: { $exists: false } }],
           };
-    return col
+    const docs = await col
       .find(filter, { projection: { _id: 0 } })
       .sort({ updatedAt: -1 })
       .toArray();
+    return docs.map(normalizeStoryRecord);
   }
-  const items = Array.from(memoryStories.values());
+  const items = Array.from(memoryStories.values()).map(normalizeStoryRecord);
   if (options?.publishedOnly) {
     return items.filter((s) => s.status === 'published' && !s.archivedAt);
   }
@@ -1158,9 +1224,11 @@ export async function getCmsStoryById(storyId: string): Promise<StoryBook | null
   await ensureCmsSeeded();
   const col = await getMongoCollection<StoryBook>('stories');
   if (col) {
-    return col.findOne({ id: storyId }, { projection: { _id: 0 } });
+    const doc = await col.findOne({ id: storyId }, { projection: { _id: 0 } });
+    return doc ? normalizeStoryRecord(doc) : null;
   }
-  return memoryStories.get(storyId) ?? null;
+  const found = memoryStories.get(storyId);
+  return found ? normalizeStoryRecord(found) : null;
 }
 
 export async function upsertCmsStory(story: StoryBook): Promise<StoryBook> {
@@ -1490,11 +1558,117 @@ const dynamicAnswerKeys = new Map<
   { conceptId: string; packageId: string }
 >();
 
+const MAX_DYNAMIC_ANSWER_KEYS = 4000;
+
+function storeDynamicAnswerKey(
+  activityId: string,
+  entry: { conceptId: string; packageId: string }
+) {
+  if (dynamicAnswerKeys.size >= MAX_DYNAMIC_ANSWER_KEYS) {
+    const oldestKey = dynamicAnswerKeys.keys().next().value;
+    if (oldestKey) dynamicAnswerKeys.delete(oldestKey);
+  }
+  dynamicAnswerKeys.set(activityId, entry);
+}
+
+function hashSeedString(input: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function createMulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function seededShuffle<T>(items: readonly T[], seedInput: string): T[] {
+  const arr = [...items];
+  const rand = createMulberry32(hashSeedString(seedInput));
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function sanitizeSeed(raw?: string): string {
+  const cleaned = (raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 32);
+  if (cleaned) return cleaned;
+  const randomEpoch = Math.floor(10000 + Math.random() * 89999);
+  return `${randomEpoch}-0`;
+}
+
+function parseEpochAndSlot(seed: string): { epoch: string; slot: number } {
+  const match = /^([a-zA-Z0-9_]+)-(\d+)$/.exec(seed);
+  if (match) {
+    return { epoch: match[1], slot: Math.max(0, Number.parseInt(match[2], 10) || 0) };
+  }
+  return { epoch: seed, slot: 0 };
+}
+
+function selectConceptGroupForSession<T>(params: {
+  pkgId: string;
+  pool: readonly T[];
+  defaultGroupSize: number;
+  seed: string;
+  includeAll?: boolean;
+}): {
+  selected: T[];
+  groupIndex: number;
+  totalGroups: number;
+} {
+  const { pkgId, pool, defaultGroupSize, seed, includeAll } = params;
+  if (includeAll || pool.length <= defaultGroupSize) {
+    return {
+      selected: [...pool],
+      groupIndex: 0,
+      totalGroups: 1,
+    };
+  }
+
+  const { epoch, slot } = parseEpochAndSlot(seed);
+  const shuffledPool = seededShuffle(pool, `${pkgId}:epoch:${epoch}`);
+  const totalGroups = Math.max(1, Math.ceil(shuffledPool.length / defaultGroupSize));
+  const groupIndex = ((slot % totalGroups) + totalGroups) % totalGroups;
+  const start = groupIndex * defaultGroupSize;
+  const chunk = shuffledPool.slice(start, start + defaultGroupSize);
+
+  // If the final chunk is shorter than defaultGroupSize (e.g. 10 items / 4 = [4, 4, 2]),
+  // top it up smoothly from the beginning of the shuffled pool so every round stays balanced.
+  if (chunk.length < defaultGroupSize) {
+    const needed = defaultGroupSize - chunk.length;
+    chunk.push(...shuffledPool.slice(0, needed));
+  }
+
+  return {
+    selected: chunk,
+    groupIndex,
+    totalGroups,
+  };
+}
+
 export async function resolveLessonFromCms(params: {
   lessonId: string;
   mode: ExperienceMode;
   learningLocale: string;
   explanationLocale: string;
+  seed?: string;
+  groupSize?: number;
+  includeAll?: boolean;
 }): Promise<ResolvedLessonPayload | null> {
   const published = await listCmsPackages({ publishedOnly: true });
   // Map legacy 'lesson-fruits-01' -> 'lp-fruits-a1', or resolve by exact package id
@@ -1515,7 +1689,19 @@ export async function resolveLessonFromCms(params: {
     ? params.explanationLocale
     : pkg.explanationLocales[0] || 'vi';
 
-  const concepts = pkg.concepts;
+  const isPreschool = pkg.ageBand.includes('3-5');
+  const defaultGroupSize = params.groupSize ?? (isPreschool ? 4 : 5);
+  const sessionSeed = sanitizeSeed(params.seed);
+
+  const { selected: concepts, groupIndex, totalGroups } =
+    selectConceptGroupForSession({
+      pkgId: pkg.id,
+      pool: pkg.concepts,
+      defaultGroupSize,
+      seed: sessionSeed,
+      includeAll: params.includeAll,
+    });
+
   const getLoc = (c: (typeof concepts)[number], loc: string) =>
     c.localizations[loc] ??
     c.localizations.en ??
@@ -1535,6 +1721,8 @@ export async function resolveLessonFromCms(params: {
     };
   });
 
+  // Compact seed tag embedded in activity IDs allows stateless re-hydration across restarts
+  const idPrefix = `act-${pkg.id}--${sessionSeed}--`;
   const activities: PublicActivity[] = [];
 
   if (params.mode === 'flashcards') {
@@ -1542,7 +1730,7 @@ export async function resolveLessonFromCms(params: {
       const learnLoc = getLoc(concept, learnLocale);
       const explainLoc = getLoc(concept, explainLocale);
       activities.push({
-        id: `act-${pkg.id}-flashcard-${idx + 1}`,
+        id: `${idPrefix}flashcard-${idx + 1}`,
         type: 'flashcard',
         schemaVersion: 1,
         conceptId: concept.conceptId,
@@ -1568,7 +1756,7 @@ export async function resolveLessonFromCms(params: {
       const learnLoc = getLoc(concept, learnLocale);
       const explainLoc = getLoc(concept, explainLocale);
       activities.push({
-        id: `act-${pkg.id}-repeat-${idx + 1}`,
+        id: `${idPrefix}repeat-${idx + 1}`,
         type: 'repeat-after-me',
         schemaVersion: 1,
         conceptId: concept.conceptId,
@@ -1592,11 +1780,12 @@ export async function resolveLessonFromCms(params: {
   } else if (params.mode === 'listening') {
     concepts.forEach((concept, idx) => {
       const learnLoc = getLoc(concept, learnLocale);
-      const actId = `act-${pkg.id}-listen-${idx + 1}`;
-      dynamicAnswerKeys.set(actId, {
+      const actId = `${idPrefix}listen-${idx + 1}`;
+      storeDynamicAnswerKey(actId, {
         conceptId: concept.conceptId,
         packageId: pkg.id,
       });
+      const shuffledOptions = seededShuffle(allOptions, `${actId}:opts`);
       activities.push({
         id: actId,
         type: 'listen-and-select',
@@ -1612,12 +1801,12 @@ export async function resolveLessonFromCms(params: {
         spokenText: learnLoc.term,
         spokenLocale: learnLocale,
         spokenAudioUrl: learnLoc.audioUrl,
-        options: allOptions,
+        options: shuffledOptions,
       });
     });
   } else if (params.mode === 'game') {
     activities.push({
-      id: `act-${pkg.id}-match-all`,
+      id: `${idPrefix}match-all`,
       type: 'match-pair',
       schemaVersion: 1,
       promptText:
@@ -1639,41 +1828,47 @@ export async function resolveLessonFromCms(params: {
       })),
     });
   } else {
-    // Guided mode blends flashcard intro, listen-and-select, picture-choice, and match-pair
-    const first = concepts[0];
-    const firstLearn = getLoc(first, learnLocale);
-    const firstExplain = getLoc(first, explainLocale);
-    activities.push({
-      id: `act-${pkg.id}-guided-card-1`,
-      type: 'flashcard',
-      schemaVersion: 1,
-      conceptId: first.conceptId,
-      promptText: firstLearn.term,
-      promptExplanation: `${firstExplain.term} — ${firstExplain.explanation}`,
-      pronunciationGuide: firstLearn.pronunciationGuide,
-      spokenText: `${firstLearn.term}. ${firstLearn.example}`,
-      spokenLocale: learnLocale,
-      spokenAudioUrl: firstLearn.audioUrl,
-      options: [
-        {
-          id: first.conceptId,
-          conceptId: first.conceptId,
-          label: firstLearn.example,
-          explanationLabel: firstExplain.example,
-          assetRef: first.assetRef,
-        },
-      ],
-    });
+    // Guided mode blends warm-up flashcards, listen-and-select, picture-choice, speaking practice, and match-pair
+    const introCount = Math.min(2, concepts.length);
+    for (let i = 0; i < introCount; i++) {
+      const intro = concepts[i];
+      const introLearn = getLoc(intro, learnLocale);
+      const introExplain = getLoc(intro, explainLocale);
+      activities.push({
+        id: `${idPrefix}guided-card-${i + 1}`,
+        type: 'flashcard',
+        schemaVersion: 1,
+        conceptId: intro.conceptId,
+        promptText: introLearn.term,
+        promptExplanation: `${introExplain.term} — ${introExplain.explanation}`,
+        pronunciationGuide: introLearn.pronunciationGuide,
+        spokenText: `${introLearn.term}. ${introLearn.example}`,
+        spokenLocale: learnLocale,
+        spokenAudioUrl: introLearn.audioUrl,
+        options: [
+          {
+            id: intro.conceptId,
+            conceptId: intro.conceptId,
+            label: introLearn.example,
+            explanationLabel: introExplain.example,
+            assetRef: intro.assetRef,
+          },
+        ],
+      });
+    }
 
-    concepts.forEach((concept, idx) => {
+    // Quiz each concept in a fresh shuffled question order with varied interaction types
+    const quizOrder = seededShuffle(concepts, `${idPrefix}quiz-order`);
+    quizOrder.forEach((concept, idx) => {
       const learnLoc = getLoc(concept, learnLocale);
       const explainLoc = getLoc(concept, explainLocale);
-      const isPictureChoice = idx % 2 === 1;
-      const actId = `act-${pkg.id}-guided-${isPictureChoice ? 'picture' : 'listen'}-${idx + 1}`;
-      dynamicAnswerKeys.set(actId, {
+      const isPictureChoice = (idx + groupIndex) % 2 === 1;
+      const actId = `${idPrefix}guided-${isPictureChoice ? 'picture' : 'listen'}-${idx + 1}`;
+      storeDynamicAnswerKey(actId, {
         conceptId: concept.conceptId,
         packageId: pkg.id,
       });
+      const shuffledOptions = seededShuffle(allOptions, `${actId}:opts`);
 
       activities.push({
         id: actId,
@@ -1692,18 +1887,46 @@ export async function resolveLessonFromCms(params: {
         spokenText: learnLoc.term,
         spokenLocale: learnLocale,
         spokenAudioUrl: learnLoc.audioUrl,
-        options: allOptions,
+        options: shuffledOptions,
       });
     });
 
+    // Include one quick speaking spotlight before the final match-pair round
+    const speakTarget = concepts[concepts.length - 1];
+    if (speakTarget) {
+      const speakLearn = getLoc(speakTarget, learnLocale);
+      const speakExplain = getLoc(speakTarget, explainLocale);
+      activities.push({
+        id: `${idPrefix}guided-speak-1`,
+        type: 'repeat-after-me',
+        schemaVersion: 1,
+        conceptId: speakTarget.conceptId,
+        promptText: speakLearn.term,
+        promptExplanation: `${speakExplain.term} — ${speakExplain.explanation}`,
+        pronunciationGuide: speakLearn.pronunciationGuide,
+        spokenText: `${speakLearn.term}. ${speakLearn.example}`,
+        spokenLocale: learnLocale,
+        spokenAudioUrl: speakLearn.audioUrl,
+        options: [
+          {
+            id: speakTarget.conceptId,
+            conceptId: speakTarget.conceptId,
+            label: speakLearn.example,
+            explanationLabel: speakExplain.example,
+            assetRef: speakTarget.assetRef,
+          },
+        ],
+      });
+    }
+
     activities.push({
-      id: `act-${pkg.id}-guided-match-all`,
+      id: `${idPrefix}guided-match-all`,
       type: 'match-pair',
       schemaVersion: 1,
       promptText: 'Match the words',
       promptExplanation:
         explainLocale === 'vi'
-          ? `Ghép đủ ${concepts.length} từ với hình tương ứng để hoàn thành bài học!`
+          ? `Ghép đủ ${concepts.length} từ với hình tương ứng để hoàn thành nhóm từ này!`
           : `Match all ${concepts.length} words with their pictures!`,
       spokenText: 'Let us match the words!',
       spokenLocale: learnLocale,
@@ -1725,7 +1948,11 @@ export async function resolveLessonFromCms(params: {
     preset,
     learningLocale: learnLocale,
     explanationLocale: explainLocale,
-    title: pkg.titles[learnLocale] ?? pkg.titles.en ?? Object.values(pkg.titles)[0] ?? pkg.id,
+    title:
+      pkg.titles[learnLocale] ??
+      pkg.titles.en ??
+      Object.values(pkg.titles)[0] ??
+      pkg.id,
     explanationSummary:
       pkg.summaries[explainLocale] ??
       pkg.summaries.vi ??
@@ -1733,7 +1960,20 @@ export async function resolveLessonFromCms(params: {
       '',
     availableExperienceModes: pkg.availableExperienceModes,
     activities,
+    sessionMeta: {
+      seed: sessionSeed,
+      poolSize: pkg.concepts.length,
+      activeCount: concepts.length,
+      groupIndex,
+      totalGroups,
+      activeConceptIds: concepts.map((c) => c.conceptId),
+    },
   };
+}
+
+function extractSeedFromActivityId(activityId: string): string | undefined {
+  const match = /--([a-zA-Z0-9_-]+)--/.exec(activityId);
+  return match?.[1];
 }
 
 export async function evaluateCmsActivity(input: {
@@ -1757,22 +1997,25 @@ export async function evaluateCmsActivity(input: {
 
   const keyInfo = dynamicAnswerKeys.get(input.activityId);
   if (!keyInfo) {
-    // Re-hydrate dynamic answer keys from package if server restarted between load and submit
+    // Re-hydrate dynamic answer keys deterministically from the seed embedded in activityId
     const pkg = await getCmsPackageById(
       input.lessonId === 'lesson-fruits-01' ? 'lp-fruits-a1' : input.lessonId
     );
+    const parsedSeed = extractSeedFromActivityId(input.activityId);
     if (pkg) {
       await resolveLessonFromCms({
         lessonId: pkg.id,
         mode: 'guided',
         learningLocale: input.learningLocale,
         explanationLocale: input.explanationLocale,
+        seed: parsedSeed,
       });
       await resolveLessonFromCms({
         lessonId: pkg.id,
         mode: 'listening',
         learningLocale: input.learningLocale,
         explanationLocale: input.explanationLocale,
+        seed: parsedSeed,
       });
     }
   }

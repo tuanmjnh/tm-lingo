@@ -202,12 +202,20 @@ export const apiClient = {
     mode: ExperienceMode;
     learningLocale: string;
     explanationLocale: string;
+    seed?: string;
+    groupSize?: number;
+    includeAll?: boolean;
   }) => {
     const qs = new URLSearchParams({
       mode: params.mode,
       learningLocale: params.learningLocale,
       explanationLocale: params.explanationLocale,
     });
+    if (params.seed) qs.set('seed', params.seed);
+    if (typeof params.groupSize === 'number') {
+      qs.set('groupSize', String(params.groupSize));
+    }
+    if (params.includeAll) qs.set('includeAll', 'true');
     return apiFetch<{ lesson: ResolvedLessonPayload }>(
       `/api/v1/lessons/${encodeURIComponent(params.lessonId)}?${qs.toString()}`
     );

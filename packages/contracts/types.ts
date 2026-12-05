@@ -214,6 +214,15 @@ export interface CmsLearningPackage extends LearningPackageSummary {
   publishedSnapshotId?: string | null;
 }
 
+export interface LessonSessionMeta {
+  seed: string;
+  poolSize: number;
+  activeCount: number;
+  groupIndex: number;
+  totalGroups: number;
+  activeConceptIds: string[];
+}
+
 export interface ResolvedLessonPayload {
   lessonId: string;
   learningPackageId: string;
@@ -225,6 +234,7 @@ export interface ResolvedLessonPayload {
   explanationSummary: string;
   availableExperienceModes: ExperienceMode[];
   activities: PublicActivity[];
+  sessionMeta?: LessonSessionMeta;
 }
 
 export interface ActivityAnswerRequest {

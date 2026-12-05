@@ -24,12 +24,22 @@ export async function GET(request: NextRequest, context: RouteContext) {
     : 'guided';
   const learningLocale = searchParams.get('learningLocale') || 'en';
   const explanationLocale = searchParams.get('explanationLocale') || 'vi';
+  const rawSeed = searchParams.get('seed')?.trim() || undefined;
+  const rawGroupSize = Number(searchParams.get('groupSize') || '');
+  const groupSize =
+    Number.isFinite(rawGroupSize) && rawGroupSize >= 3 && rawGroupSize <= 20
+      ? Math.floor(rawGroupSize)
+      : undefined;
+  const includeAll = searchParams.get('includeAll') === 'true';
 
   const lesson = await resolveLessonFromCms({
     lessonId,
     mode,
     learningLocale,
     explanationLocale,
+    seed: rawSeed,
+    groupSize,
+    includeAll,
   });
 
   if (!lesson) {

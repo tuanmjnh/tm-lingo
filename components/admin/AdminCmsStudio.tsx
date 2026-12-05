@@ -623,12 +623,13 @@ export function AdminCmsStudio({
     if (pkgView === 'active' && pkgStatusFilter !== 'all' && pkg.status !== pkgStatusFilter) {
       return false;
     }
-    if (pkgAgeFilter !== 'all' && !pkg.ageBand.includes(pkgAgeFilter)) {
+    const pkgAgeBands = Array.isArray(pkg.ageBand) ? pkg.ageBand : [];
+    if (pkgAgeFilter !== 'all' && !pkgAgeBands.includes(pkgAgeFilter)) {
       return false;
     }
     const q = pkgSearch.trim().toLowerCase();
     if (q) {
-      const hay = `${Object.values(pkg.titles).join(' ')} ${pkg.topicId} ${pkg.ageBand.join(' ')}`.toLowerCase();
+      const hay = `${Object.values(pkg.titles ?? {}).join(' ')} ${pkg.topicId ?? ''} ${pkgAgeBands.join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -641,12 +642,13 @@ export function AdminCmsStudio({
     if (storyView === 'active' && storyStatusFilter !== 'all' && story.status !== storyStatusFilter) {
       return false;
     }
-    if (storyAgeFilter !== 'all' && !story.ageBands.includes(storyAgeFilter)) {
+    const storyAgeBands = Array.isArray(story.ageBands) ? story.ageBands : [];
+    if (storyAgeFilter !== 'all' && !storyAgeBands.includes(storyAgeFilter)) {
       return false;
     }
     const q = storySearch.trim().toLowerCase();
     if (q) {
-      const hay = `${Object.values(story.titles).join(' ')} ${story.ageBands.join(' ')}`.toLowerCase();
+      const hay = `${Object.values(story.titles ?? {}).join(' ')} ${storyAgeBands.join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -654,7 +656,7 @@ export function AdminCmsStudio({
 
   const getPackageWarnings = (pkg: CmsLearningPackage): string[] => {
     const warnings: string[] = [];
-    const missingVi = pkg.concepts.some((c) => !c.localizations.vi?.term?.trim());
+    const missingVi = (pkg.concepts ?? []).some((c) => !c?.localizations?.vi?.term?.trim());
     if (missingVi) warnings.push(isVi ? 'Thiếu dịch tiếng Việt' : 'Missing VI text');
     const missingAudio = pkg.concepts.some((c) => !c.localizations.en?.audioUrl);
     if (missingAudio) warnings.push(isVi ? 'Chưa có giọng thu sẵn' : 'No recorded audio');

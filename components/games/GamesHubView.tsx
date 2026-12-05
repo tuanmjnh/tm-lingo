@@ -119,6 +119,7 @@ export function GamesHubView({
         mode: 'game',
         learningLocale,
         explanationLocale,
+        includeAll: true,
       })
       .then((res) => {
         if (cancelled) return;
@@ -180,6 +181,7 @@ export function GamesHubView({
             mode: 'game',
             learningLocale,
             explanationLocale,
+            includeAll: true,
           });
           void cacheContent(cacheKey, res.lesson);
           return res.lesson;

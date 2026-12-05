@@ -17,6 +17,7 @@ import {
   Maximize2,
   Minimize2,
   RotateCcw,
+  Shuffle,
   Sparkles,
   Volume2,
   VolumeX,
@@ -146,6 +147,8 @@ export function LessonPlayer({
   const [checkpointSavedAt, setCheckpointSavedAt] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const activeSeedRef = useRef<string | undefined>(undefined);
+  const lastLoadedPkgRef = useRef<string>('');
 
   // Feature upgrades state: Sound Effects mute, Sticker unlock, Hold-to-exit Focus Mode
   const [sfxMuted, setSfxMuted] = useState(false);
@@ -273,6 +276,10 @@ export function LessonPlayer({
     stopSpeaking();
 
     const lessonId = activePackageId || 'lp-fruits-a1';
+    if (lastLoadedPkgRef.current !== lessonId) {
+      lastLoadedPkgRef.current = lessonId;
+      activeSeedRef.current = undefined;
+    }
     const cacheKey = `lesson:${lessonId}:${mode}:${learner.preferences.learningLocale}:${learner.preferences.explanationLocale}`;
 
     apiClient
@@ -281,9 +288,13 @@ export function LessonPlayer({
         mode,
         learningLocale: learner.preferences.learningLocale,
         explanationLocale: learner.preferences.explanationLocale,
+        seed: activeSeedRef.current,
       })
       .then((res) => {
         if (cancelled) return;
+        if (res.lesson.sessionMeta?.seed) {
+          activeSeedRef.current = res.lesson.sessionMeta.seed;
+        }
         setLesson(res.lesson);
         setShowExplanation(res.lesson.preset.showCaptions);
         void cacheContent(cacheKey, res.lesson);
@@ -588,6 +599,25 @@ export function LessonPlayer({
     setUnlockedSticker(null);
   };
 
+  const handleShuffleWordGroup = () => {
+    stopSpeaking();
+    const meta = lesson?.sessionMeta;
+    let nextSeed: string;
+    if (meta && meta.totalGroups > 1 && meta.groupIndex + 1 < meta.totalGroups) {
+      const epochPart = meta.seed.split('-')[0] || String(Math.floor(10000 + Math.random() * 89999));
+      nextSeed = `${epochPart}-${meta.groupIndex + 1}`;
+    } else {
+      const freshEpoch = Math.floor(10000 + Math.random() * 89999);
+      nextSeed = `${freshEpoch}-0`;
+    }
+    activeSeedRef.current = nextSeed;
+    setReloadNonce((n) => n + 1);
+  };
+
+  const hasMultipleWordGroups =
+    Boolean(lesson?.sessionMeta) &&
+    (lesson?.sessionMeta?.poolSize ?? 0) > (lesson?.sessionMeta?.activeCount ?? 0);
+
   const modeLabels: Record<ExperienceMode, string> = {
     guided: messages.modes.guided,
     flashcards: messages.modes.flashcards,
@@ -692,6 +722,11 @@ export function LessonPlayer({
               {lesson.explanationLocale.toUpperCase()} · {messages.player.stepOf}{' '}
               {Math.min(currentIndex + 1, lesson.activities.length)}/
               {lesson.activities.length}
+              {hasMultipleWordGroups && lesson.sessionMeta
+                ? isVi
+                  ? ` · Nhóm ${lesson.sessionMeta.groupIndex + 1}/${lesson.sessionMeta.totalGroups} (${lesson.sessionMeta.activeCount}/${lesson.sessionMeta.poolSize} từ)`
+                  : ` · Group ${lesson.sessionMeta.groupIndex + 1}/${lesson.sessionMeta.totalGroups} (${lesson.sessionMeta.activeCount}/${lesson.sessionMeta.poolSize} words)`
+                : ''}
               {activeAgeGroup
                 ? ` · ${isVi ? activeAgeGroup.shortLabels.vi : activeAgeGroup.shortLabels.en}`
                 : ''}
@@ -752,6 +787,24 @@ export function LessonPlayer({
                     : messages.offline.saveLessonOffline}
               </span>
             </button>
+
+            {hasMultipleWordGroups && (
+              <button
+                type="button"
+                onClick={handleShuffleWordGroup}
+                title={
+                  isVi
+                    ? `Đổi sang nhóm từ ngẫu nhiên khác trong kho ${lesson.sessionMeta?.poolSize ?? 0} từ`
+                    : `Switch to another random word group from ${lesson.sessionMeta?.poolSize ?? 0} words`
+                }
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-accent bg-accent-soft text-xs font-semibold text-accent hover:bg-surface cursor-pointer transition-colors"
+              >
+                <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="whitespace-nowrap">
+                  {isVi ? 'Đổi nhóm từ' : 'New group'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -945,6 +998,20 @@ export function LessonPlayer({
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              {hasMultipleWordGroups && (
+                <button
+                  type="button"
+                  onClick={handleShuffleWordGroup}
+                  className="inline-flex items-center gap-2 px-5 py-3 min-h-[38px] rounded-xl btn-accent text-sm font-semibold cursor-pointer"
+                >
+                  <Shuffle className="w-4 h-4" aria-hidden="true" />
+                  <span className="whitespace-nowrap">
+                    {isVi
+                      ? `Học nhóm từ mới (${lesson.sessionMeta?.poolSize ?? 0} từ)`
+                      : `Practice new group (${lesson.sessionMeta?.poolSize ?? 0} words)`}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleRestart}
@@ -1212,7 +1279,7 @@ export function LessonPlayer({
             <p className="text-sm text-muted leading-relaxed">
               {lesson.explanationSummary}
             </p>
-            <div className="pt-2 border-t border-hairline text-xs text-subtle">
+            <div className="pt-2 border-t border-hairline text-xs text-subtle space-y-2.5">
               <div>
                 {messages.hero.learningMeta}:{' '}
                 <span className="font-semibold text-muted">
@@ -1223,6 +1290,23 @@ export function LessonPlayer({
                   {lesson.explanationLocale.toUpperCase()}
                 </span>
               </div>
+              {hasMultipleWordGroups && lesson.sessionMeta && (
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-hairline">
+                  <span className="tabular-nums text-muted">
+                    {isVi
+                      ? `Nhóm ${lesson.sessionMeta.groupIndex + 1}/${lesson.sessionMeta.totalGroups} · ${lesson.sessionMeta.activeCount}/${lesson.sessionMeta.poolSize} từ`
+                      : `Group ${lesson.sessionMeta.groupIndex + 1}/${lesson.sessionMeta.totalGroups} · ${lesson.sessionMeta.activeCount}/${lesson.sessionMeta.poolSize} words`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleShuffleWordGroup}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline glass text-xs font-medium text-strong hover:bg-surface cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Shuffle className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+                    <span>{isVi ? 'Đổi nhóm từ' : 'Shuffle group'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </aside>
