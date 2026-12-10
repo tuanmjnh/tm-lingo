@@ -1,5 +1,11 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  type Auth,
+} from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
@@ -63,12 +69,25 @@ const forceDefaultAuthDomain =
     .trim()
     .toLowerCase() === 'true';
 
+const firstPartyAuthHostsRaw = (
+  process.env.NEXT_PUBLIC_FIREBASE_FIRST_PARTY_AUTH_HOSTS || ''
+).trim();
+
+const allowedFirstPartyAuthHosts = new Set(
+  firstPartyAuthHostsRaw
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean)
+);
+
 /**
- * Resolves Firebase authDomain dynamically in the browser:
- * - On HTTPS non-localhost hosts, uses window.location.host so Firebase Auth
- *   flows through our same-origin /__/auth/* reverse proxy and bypasses Safari ITP.
- * - On localhost / HTTP / SSR (or when NEXT_PUBLIC_FIREBASE_USE_DEFAULT_AUTH_DOMAIN=true),
- *   falls back to the configured authDomain or <projectId>.firebaseapp.com.
+ * Resolves Firebase authDomain safely:
+ * - Uses current window.location.host ONLY when explicitly allowlisted via
+ *   FIREBASE_FIRST_PARTY_AUTH_HOSTS / NEXT_PUBLIC_FIREBASE_FIRST_PARTY_AUTH_HOSTS
+ *   (or when configuredAuthDomain already matches window.location.host) so hosts
+ *   whose /__/auth/handler is NOT registered in GCP OAuth Credentials (such as
+ *   AI Studio *.run.app preview/shared URLs) never fail with redirect_uri_mismatch.
+ * - Otherwise uses configuredAuthDomain or <projectId>.firebaseapp.com.
  */
 export function resolveClientAuthDomain(
   configuredAuthDomain: string,
@@ -83,14 +102,21 @@ export function resolveClientAuthDomain(
   }
 
   const hostname = window.location.hostname.toLowerCase();
+  const host = window.location.host.toLowerCase();
   const isLocalHost =
     hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
     hostname === '::1' ||
     hostname.endsWith('.local');
 
-  if (!isLocalHost && window.location.protocol === 'https:' && window.location.host) {
-    return window.location.host;
+  if (!isLocalHost && window.location.protocol === 'https:' && host) {
+    if (
+      allowedFirstPartyAuthHosts.has(hostname) ||
+      allowedFirstPartyAuthHosts.has(host) ||
+      fallback.toLowerCase() === host
+    ) {
+      return window.location.host;
+    }
   }
 
   return fallback;
@@ -119,6 +145,15 @@ let runtimeInitPromise: Promise<boolean> | null = null;
 
 export function getActiveFirebaseAuthDomain(): string {
   return activeAuthDomain;
+}
+
+/**
+ * Returns true when Firebase Auth is initialized with the current origin's host
+ * (meaning the same-origin /__/auth/* reverse proxy is active and whitelisted).
+ */
+export function isUsingFirstPartyAuthDomain(): boolean {
+  if (typeof window === 'undefined' || !activeAuthDomain) return false;
+  return activeAuthDomain.toLowerCase() === window.location.host.toLowerCase();
 }
 
 function initFirebaseInstances(cfg: {
@@ -158,6 +193,11 @@ function initFirebaseInstances(cfg: {
       ? getFirestore(app, dbId)
       : getFirestore(app);
   auth = getAuth(app);
+  if (typeof window !== 'undefined') {
+    // Configure local persistence upfront so signInWithPopup can run
+    // synchronously inside user tap gestures on iOS Safari / PWA.
+    void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
+  }
   if (cfg.vapidKey?.trim()) {
     runtimeVapidKey = cfg.vapidKey.trim();
   }

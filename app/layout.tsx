@@ -47,6 +47,7 @@ export const metadata: Metadata = {
     title: 'TM-Lingo',
   },
   other: {
+    'apple-mobile-web-app-capable': 'yes',
     'mobile-web-app-capable': 'yes',
   },
 };

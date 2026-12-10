@@ -1,12 +1,10 @@
 'use client';
 
 import {
-  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
-  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -20,6 +18,7 @@ import {
   ensureFirebaseClientReady,
   googleProvider,
   isFirebaseConfigured,
+  isUsingFirstPartyAuthDomain,
 } from '@/lib/firebase';
 import {
   getPlatformInfo,
@@ -172,8 +171,8 @@ export function formatFirebaseAuthError(
 
   if (combined.includes('auth/popup-blocked')) {
     return isVi
-      ? 'Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép pop-up cho trang này hoặc thử lại.'
-      : 'The browser blocked the Google sign-in pop-up. Please allow pop-ups for this site and try again.';
+      ? 'Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng bấm "Cho phép" (Allow) khi Safari/trình duyệt hỏi mở cửa sổ đăng nhập rồi thử lại, hoặc đăng nhập bằng Email/Mật khẩu bên dưới.'
+      : 'The browser blocked the Google sign-in window. Please tap "Allow" when Safari or your browser asks to open the sign-in window and try again, or sign in with Email/Password below.';
   }
 
   if (
@@ -249,8 +248,12 @@ export async function getParentIdToken(
 /**
  * Adaptive Google OAuth sign-in:
  * - Embedded iframe: rejects cleanly with actionable top-level tab instruction.
- * - iOS / iPadOS / Android / mobile / standalone PWA: uses signInWithRedirect.
- * - Top-level desktop browsers: uses signInWithPopup.
+ * - First-party /__/auth/* proxy domain on iOS / mobile / standalone PWA:
+ *   uses signInWithRedirect + getRedirectResult (same-origin, ITP-proof).
+ * - Default <projectId>.firebaseapp.com (e.g. AI Studio managed *.run.app)
+ *   or top-level desktop browser: calls signInWithPopup synchronously inside
+ *   the click/tap gesture (no prior await when auth is ready), avoiding both
+ *   redirect_uri_mismatch and Safari ITP third-party redirect cookie drops.
  */
 export async function signInParentWithGoogle(
   returnPath?: string
@@ -264,9 +267,12 @@ export async function signInParentWithGoogle(
     throw err;
   }
 
-  await ensureFirebaseClientReady();
+  // Only await runtime init if auth is not ready yet — preserving Safari's
+  // synchronous user-gesture token for signInWithPopup on iPhone & iOS PWA.
+  if (!auth) {
+    await ensureFirebaseClientReady();
+  }
   const authInstance = requireAuth();
-  await setPersistence(authInstance, browserLocalPersistence);
 
   const triggerRedirect = async (): Promise<GoogleSignInOutcome> => {
     const currentPath =
@@ -279,7 +285,10 @@ export async function signInParentWithGoogle(
     return { mode: 'redirect', user: null };
   };
 
-  if (platform.shouldUseRedirectAuth) {
+  const useFirstPartyRedirect =
+    platform.shouldUseRedirectAuth && isUsingFirstPartyAuthDomain();
+
+  if (useFirstPartyRedirect) {
     return triggerRedirect();
   }
 
@@ -291,7 +300,10 @@ export async function signInParentWithGoogle(
       typeof err === 'object' && err !== null && 'code' in err
         ? String((err as { code?: unknown }).code ?? '')
         : '';
-    if (code === 'auth/popup-blocked') {
+    // On non-iOS browsers, fall back to redirect if a popup blocker intervened.
+    // On iOS with cross-origin firebaseapp.com, redirect is blocked by Safari ITP,
+    // so we surface the actionable Allow-popup guidance instead.
+    if (code === 'auth/popup-blocked' && !platform.isIOS) {
       return triggerRedirect();
     }
     throw err;

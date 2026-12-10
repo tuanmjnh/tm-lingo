@@ -61,25 +61,20 @@ function resolveFirstPartyAuthDomain(
 
   const reqHost = extractRequestHostname(request);
   const allowlistRaw = (
-    process.env.FIREBASE_FIRST_PARTY_AUTH_HOSTS || ''
+    process.env.FIREBASE_FIRST_PARTY_AUTH_HOSTS ||
+    process.env.NEXT_PUBLIC_FIREBASE_FIRST_PARTY_AUTH_HOSTS ||
+    ''
   ).trim();
-  if (allowlistRaw) {
+  if (allowlistRaw && reqHost && !isLocalHostname(reqHost) && isHttpsRequest(request)) {
     const allowedHosts = new Set(
       allowlistRaw
         .split(',')
         .map((h) => h.trim().toLowerCase())
         .filter((h) => VALID_HOSTNAME_RE.test(h))
     );
-    if (reqHost && allowedHosts.has(reqHost)) {
+    if (allowedHosts.has(reqHost)) {
       return reqHost;
     }
-    return fallback;
-  }
-
-  // Default for HTTPS production/preview hosts: use current first-party host
-  // paired with our /__/auth/* reverse proxy so iOS Safari / PWA bypasses ITP.
-  if (reqHost && !isLocalHostname(reqHost) && isHttpsRequest(request)) {
-    return reqHost;
   }
 
   return fallback;
