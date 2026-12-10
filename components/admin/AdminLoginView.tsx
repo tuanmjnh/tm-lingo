@@ -46,7 +46,7 @@ export function AdminLoginView({
         <span>{isVi ? 'Quay về trang chủ' : 'Back to home'}</span>
       </button>
 
-      <section className="rounded-2xl border border-hairline glass p-6 sm:p-8 space-y-6">
+      <section className="rounded-2xl border border-hairline glass p-5 sm:p-8 space-y-5 sm:space-y-6">
         <div className="space-y-3">
           <BrandLogo size="md" />
           <div className="flex items-center gap-2 text-xs font-semibold text-accent pt-1">
@@ -57,7 +57,7 @@ export function AdminLoginView({
                 : 'Admin & Teacher Portal'}
             </span>
           </div>
-          <h1 className="text-2xl font-bold text-strong">
+          <h1 className="text-xl sm:text-2xl font-bold text-strong">
             {isVi
               ? 'Đăng nhập quản trị hệ thống'
               : 'System Administration Sign-In'}

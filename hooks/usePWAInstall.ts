@@ -1,10 +1,30 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { getPlatformInfo } from '@/lib/platform';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+const DISMISS_STORAGE_KEY = 'tm_lingo_pwa_install_dismissed_v1';
+const DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readDismissed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem(DISMISS_STORAGE_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts) || Date.now() - ts > DISMISS_TTL_MS) {
+      window.localStorage.removeItem(DISMISS_STORAGE_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function usePWAInstall() {
@@ -14,35 +34,20 @@ export function usePWAInstall() {
   const [isIOS, setIsIOS] = useState(false);
   const [isMacSafari, setIsMacSafari] = useState(false);
   const [isInIframe, setIsInIframe] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone ===
-        true;
-    setIsInstalled(isStandalone);
-
-    let embedded = false;
-    try {
-      embedded = window.self !== window.top;
-    } catch {
-      embedded = true;
-    }
-    setIsInIframe(embedded);
+    const info = getPlatformInfo();
+    setIsInstalled(info.isStandalone);
+    setIsInIframe(info.isEmbedded);
+    setIsIOS(info.isIOS);
+    setDismissed(readDismissed());
 
     const ua = window.navigator.userAgent.toLowerCase();
-    // Covers iPhone, iPod, older iPad, AND iPadOS 13+ which reports Macintosh UA with touch points
-    const isIPadOS =
-      window.navigator.platform === 'MacIntel' &&
-      window.navigator.maxTouchPoints > 1;
-    const isIOSDevice = /iphone|ipad|ipod/.test(ua) || isIPadOS;
-    setIsIOS(isIOSDevice);
-
-    // Desktop macOS Safari (Sonoma 14+ supports File / Share -> Add to Dock)
     const isSafariEngine =
       /safari/.test(ua) &&
       !/chrome|crios|crmo|fxios|edg|edgios|opr|opera|android|firefox/.test(ua);
-    setIsMacSafari(!isIOSDevice && isSafariEngine && /macintosh|mac os x/.test(ua));
+    setIsMacSafari(!info.isIOS && isSafariEngine && /macintosh|mac os x/.test(ua));
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -78,6 +83,15 @@ export function usePWAInstall() {
     return false;
   };
 
+  const dismiss = useCallback(() => {
+    setDismissed(true);
+    try {
+      window.localStorage.setItem(DISMISS_STORAGE_KEY, String(Date.now()));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   return {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
@@ -85,6 +99,8 @@ export function usePWAInstall() {
     isMacSafari,
     isSafari: isIOS || isMacSafari,
     isInIframe,
+    dismissed,
+    dismiss,
     install,
   };
 }

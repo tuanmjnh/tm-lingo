@@ -100,12 +100,12 @@ export function AccountAuthModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-md rounded-2xl glass border border-hairline shadow-overlay overflow-hidden"
+            className="relative z-10 w-full max-w-md max-h-[92dvh] flex flex-col rounded-2xl glass border border-hairline shadow-overlay overflow-hidden"
           >
-            <div className="px-6 pt-6 pb-4 flex items-start justify-between gap-4">
-              <div className="space-y-1.5">
+            <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-3.5 sm:pb-4 flex items-start justify-between gap-4 shrink-0">
+              <div className="space-y-1.5 min-w-0">
                 <BrandLogo size="sm" />
-                <h2 className="font-display text-xl font-bold text-strong pt-1">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-strong pt-1">
                   {mode === 'signup'
                     ? isVi
                       ? 'Tạo tài khoản học tập'
@@ -128,13 +128,13 @@ export function AccountAuthModal({
                 type="button"
                 onClick={onClose}
                 aria-label={isVi ? 'Đóng' : 'Close'}
-                className="p-1.5 rounded-lg text-subtle hover:text-strong hover:bg-surface-strong cursor-pointer"
+                className="p-1.5 rounded-lg text-subtle hover:text-strong hover:bg-surface-strong cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="px-6 pb-6 space-y-5">
+            <div className="px-5 sm:px-6 pb-5 sm:pb-6 space-y-4 sm:space-y-5 overflow-y-auto overscroll-contain min-h-0">
               {/* Mode Switcher */}
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl surface-muted-strong">
                 <button

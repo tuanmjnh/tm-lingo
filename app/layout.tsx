@@ -23,13 +23,18 @@ export const metadata: Metadata = {
   manifest: '/manifest.json',
   icons: {
     icon: [
+      { url: '/icons/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icons/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
       { url: '/favicon.ico' },
       { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
-      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
     ],
     shortcut: '/favicon.ico',
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    apple: [
+      { url: '/icons/apple-touch-icon-180x180.png', type: 'image/png' },
+      { url: '/icons/apple-touch-icon-152x152.png', sizes: '152x152', type: 'image/png' },
+      { url: '/icons/apple-touch-icon-167x167.png', sizes: '167x167', type: 'image/png' },
+      { url: '/icons/apple-touch-icon-180x180.png', sizes: '180x180', type: 'image/png' },
+    ],
   },
   openGraph: {
     title: 'TM-Lingo',
@@ -38,21 +43,24 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'default',
+    statusBarStyle: 'black-translucent',
     title: 'TM-Lingo',
+  },
+  other: {
+    'mobile-web-app-capable': 'yes',
   },
 };
 
 export const viewport: Viewport = {
-  // Browser chrome follows the active scheme; keep these in sync with
-  // --accent-600 and the dark app background in app/globals.css.
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#0284C7' },
-    { media: '(prefers-color-scheme: dark)', color: '#080A0F' },
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
   ],
   colorScheme: 'light dark',
   width: 'device-width',
   initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: 'cover',
 };
 

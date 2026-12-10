@@ -70,10 +70,58 @@ const nextConfig = {
       NEXT_PUBLIC_FIREBASE_VAPID_KEY:
         process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
         process.env.VITE_FIREBASE_VAPID_KEY,
+      NEXT_PUBLIC_FIREBASE_USE_DEFAULT_AUTH_DOMAIN:
+        process.env.NEXT_PUBLIC_FIREBASE_USE_DEFAULT_AUTH_DOMAIN ||
+        process.env.FIREBASE_USE_DEFAULT_AUTH_DOMAIN,
     }).filter(([, v]) => Boolean(v && v.trim()))
   ),
+  async rewrites() {
+    const rawProjectId = (
+      process.env.FIREBASE_PROJECT_ID ||
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+      process.env.VITE_FIREBASE_PROJECT_ID ||
+      ''
+    ).trim();
+    const validProjectId = /^[a-z0-9-]+$/.test(rawProjectId) ? rawProjectId : '';
+
+    // Reverse proxy /__/auth/* and /__/firebase/* to Firebase Hosting helper domain
+    // so iOS Safari / iPhone PWA OAuth redirects stay same-origin and bypass ITP.
+    // Falls back to runtime API route proxy when projectId is injected only at runtime.
+    return [
+      {
+        source: '/__/auth/:path*',
+        destination: validProjectId
+          ? `https://${validProjectId}.firebaseapp.com/__/auth/:path*`
+          : '/api/v1/auth/firebase-proxy/auth/:path*',
+      },
+      {
+        source: '/__/firebase/:path*',
+        destination: validProjectId
+          ? `https://${validProjectId}.firebaseapp.com/__/firebase/:path*`
+          : '/api/v1/auth/firebase-proxy/firebase/:path*',
+      },
+    ];
+  },
   async headers() {
     return [
+      {
+        source: '/__/auth/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'private, no-store, max-age=0',
+          },
+        ],
+      },
+      {
+        source: '/__/firebase/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'private, no-store, max-age=0',
+          },
+        ],
+      },
       {
         source: '/(dev-sw|sw|push-sw).js',
         headers: [

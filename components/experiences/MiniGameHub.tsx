@@ -703,7 +703,7 @@ export function MiniGameHub({
         <div
           role="group"
           aria-label={isVi ? 'Lọc trò chơi theo kỹ năng' : 'Filter games by skill'}
-          className="flex flex-wrap items-center gap-1 p-1 rounded-xl surface-muted-strong"
+          className="flex items-center gap-1 p-1 rounded-xl surface-muted-strong max-w-full overflow-x-auto no-scrollbar sm:flex-wrap"
         >
           {categories.map((cat) => {
             const active = category === cat.id;

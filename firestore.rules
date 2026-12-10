@@ -280,6 +280,68 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidLearnerGoalsDoc(data, parentId, learnerId) {
+      return data.keys().hasAll([
+          'learnerId',
+          'parentId',
+          'primaryGoalId',
+          'proficiencyLevel',
+          'goals',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'learnerId',
+          'parentId',
+          'primaryGoalId',
+          'proficiencyLevel',
+          'goals',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.parentId == request.auth.uid
+        && data.parentId == parentId
+        && data.learnerId == learnerId
+        && isValidShortId(data.learnerId)
+        && (data.primaryGoalId == null || (data.primaryGoalId is string && data.primaryGoalId in ['ielts', 'school_english', 'communication', 'toeic', 'academic_english', 'other_languages']))
+        && data.proficiencyLevel is string
+        && data.proficiencyLevel in ['starter', 'foundation', 'elementary', 'intermediate', 'upper_intermediate', 'advanced']
+        && data.goals is list
+        && data.goals.size() <= 6
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyPlanDoc(data, parentId, learnerId) {
+      return data.keys().hasAll([
+          'learnerId',
+          'parentId',
+          'weeklyMinutesTarget',
+          'tasks',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'learnerId',
+          'parentId',
+          'weeklyMinutesTarget',
+          'tasks',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.parentId == request.auth.uid
+        && data.parentId == parentId
+        && data.learnerId == learnerId
+        && isValidShortId(data.learnerId)
+        && data.weeklyMinutesTarget is int
+        && data.weeklyMinutesTarget >= 30
+        && data.weeklyMinutesTarget <= 1200
+        && data.tasks is list
+        && data.tasks.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidFamilyInvite(data, inviteCode) {
       return data.keys().hasAll([
           'inviteCode',
@@ -595,6 +657,77 @@ service cloud.firestore {
             'trickyWords',
             'goalMetDates',
             'longestGoalStreak',
+            'updatedAt'
+          ])
+          && parentExists(parentId);
+        allow delete: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && parentExists(parentId);
+      }
+
+      match /learningGoals/{learnerId} {
+        allow get: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && parentExists(parentId);
+        allow list: if isVerifiedOwner(parentId)
+          && resource.data.parentId == request.auth.uid;
+        allow create: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && isValidLearnerGoalsDoc(incoming(), parentId, learnerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentExists(parentId)
+          && exists(/databases/$(database)/documents/parents/$(parentId)/learners/$(learnerId));
+        allow update: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && isValidLearnerGoalsDoc(incoming(), parentId, learnerId)
+          && incoming().parentId == existing().parentId
+          && incoming().learnerId == existing().learnerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'primaryGoalId',
+            'proficiencyLevel',
+            'goals',
+            'updatedAt'
+          ])
+          && parentExists(parentId);
+        allow delete: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && parentExists(parentId);
+      }
+
+      match /studyPlans/{learnerId} {
+        allow get: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && parentExists(parentId);
+        allow list: if isVerifiedOwner(parentId)
+          && resource.data.parentId == request.auth.uid;
+        allow create: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && isValidStudyPlanDoc(incoming(), parentId, learnerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentExists(parentId)
+          && exists(/databases/$(database)/documents/parents/$(parentId)/learners/$(learnerId));
+        allow update: if isVerifiedOwner(parentId)
+          && isValidId(parentId)
+          && isValidShortId(learnerId)
+          && isValidStudyPlanDoc(incoming(), parentId, learnerId)
+          && incoming().parentId == existing().parentId
+          && incoming().learnerId == existing().learnerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'weeklyMinutesTarget',
+            'tasks',
             'updatedAt'
           ])
           && parentExists(parentId);

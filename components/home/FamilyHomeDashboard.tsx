@@ -568,7 +568,7 @@ export function FamilyHomeDashboard({
               )}
             </span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-strong leading-tight">
+          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-strong leading-tight break-words">
             {isStudentAccount
               ? isVi
                 ? `Xin chào, ${activeLearner.nickname}`
@@ -588,25 +588,25 @@ export function FamilyHomeDashboard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 max-w-full">
           {/* Segmented View Toggle: Tổng hợp vs Chi tiết */}
           <div
             role="tablist"
             aria-label={isVi ? 'Chế độ hiển thị trang chủ' : 'Dashboard view mode'}
-            className="inline-flex items-center p-1 rounded-xl border border-hairline surface-muted-strong gap-1"
+            className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 rounded-xl border border-hairline surface-muted-strong gap-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={viewMode === 'overview'}
               onClick={() => setViewMode('overview')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 viewMode === 'overview'
                   ? 'surface-base text-strong shadow-soft'
                   : 'text-muted hover:text-strong'
               }`}
             >
-              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{isVi ? 'Tổng hợp gia đình' : 'Family Summary'}</span>
             </button>
             <button
@@ -614,13 +614,13 @@ export function FamilyHomeDashboard({
               role="tab"
               aria-selected={viewMode === 'detail'}
               onClick={() => setViewMode('detail')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 viewMode === 'detail'
                   ? 'surface-base text-strong shadow-soft'
                   : 'text-muted hover:text-strong'
               }`}
             >
-              <ListChecks className="w-3.5 h-3.5" aria-hidden="true" />
+              <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{isVi ? 'Chi tiết từng bé' : 'Child Details'}</span>
             </button>
           </div>
@@ -1373,9 +1373,9 @@ export function FamilyHomeDashboard({
             </section>
 
             {/* Two-Column Analytics: 7-Day Activity Chart + Separate Time Budgets */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <section className="lg:col-span-7 surface-card rounded-2xl p-6 flex flex-col justify-between gap-5">
-                <div className="flex items-center justify-between gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch min-w-0">
+              <section className="lg:col-span-7 min-w-0 surface-card rounded-2xl p-4 sm:p-6 flex flex-col justify-between gap-4 sm:gap-5">
+                <div className="flex items-center justify-between gap-3 sm:gap-4">
                   <div>
                     <h3 className="text-base font-bold text-strong">
                       {isVi
@@ -1391,7 +1391,7 @@ export function FamilyHomeDashboard({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-7 gap-2.5 items-end h-40 pt-4">
+                <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 items-end h-36 sm:h-40 pt-4">
                   {activeSnapshot.last7.days.map((day) => {
                     const score = day.lessons * 3 + day.stories * 3 + day.words;
                     const heightPct =

@@ -58,9 +58,47 @@ export const isFirebaseConfigured = Boolean(apiKey && projectId);
 export const firebaseProjectId = projectId;
 export const firebaseDatabaseId = firestoreDatabaseId;
 
+const forceDefaultAuthDomain =
+  (process.env.NEXT_PUBLIC_FIREBASE_USE_DEFAULT_AUTH_DOMAIN || '')
+    .trim()
+    .toLowerCase() === 'true';
+
+/**
+ * Resolves Firebase authDomain dynamically in the browser:
+ * - On HTTPS non-localhost hosts, uses window.location.host so Firebase Auth
+ *   flows through our same-origin /__/auth/* reverse proxy and bypasses Safari ITP.
+ * - On localhost / HTTP / SSR (or when NEXT_PUBLIC_FIREBASE_USE_DEFAULT_AUTH_DOMAIN=true),
+ *   falls back to the configured authDomain or <projectId>.firebaseapp.com.
+ */
+export function resolveClientAuthDomain(
+  configuredAuthDomain: string,
+  configuredProjectId: string
+): string {
+  const fallback =
+    configuredAuthDomain.trim() ||
+    (configuredProjectId.trim() ? `${configuredProjectId.trim()}.firebaseapp.com` : '');
+
+  if (typeof window === 'undefined' || forceDefaultAuthDomain) {
+    return fallback;
+  }
+
+  const hostname = window.location.hostname.toLowerCase();
+  const isLocalHost =
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname.endsWith('.local');
+
+  if (!isLocalHost && window.location.protocol === 'https:' && window.location.host) {
+    return window.location.host;
+  }
+
+  return fallback;
+}
+
 const firebaseConfig = {
   apiKey,
-  authDomain: authDomain || (projectId ? `${projectId}.firebaseapp.com` : ''),
+  authDomain: resolveClientAuthDomain(authDomain, projectId),
   projectId,
   storageBucket: storageBucket || (projectId ? `${projectId}.firebasestorage.app` : ''),
   messagingSenderId,
@@ -71,12 +109,17 @@ const firebaseConfig = {
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 let auth: Auth | null = null;
+let activeAuthDomain = firebaseConfig.authDomain;
 let runtimeVapidKey = (
   process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
   process.env.VITE_FIREBASE_VAPID_KEY ||
   ''
 ).trim();
 let runtimeInitPromise: Promise<boolean> | null = null;
+
+export function getActiveFirebaseAuthDomain(): string {
+  return activeAuthDomain;
+}
 
 function initFirebaseInstances(cfg: {
   apiKey: string;
@@ -92,9 +135,15 @@ function initFirebaseInstances(cfg: {
   if (!cfg.apiKey || !cfg.projectId) return false;
   if (app && auth && db) return true;
 
+  const resolvedDomain = resolveClientAuthDomain(
+    cfg.authDomain || '',
+    cfg.projectId
+  );
+  activeAuthDomain = resolvedDomain;
+
   const options = {
     apiKey: cfg.apiKey,
-    authDomain: cfg.authDomain || `${cfg.projectId}.firebaseapp.com`,
+    authDomain: resolvedDomain,
     projectId: cfg.projectId,
     storageBucket: cfg.storageBucket || `${cfg.projectId}.firebasestorage.app`,
     messagingSenderId: cfg.messagingSenderId || '',

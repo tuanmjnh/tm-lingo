@@ -37,8 +37,8 @@ export function FlashcardRenderer({
   };
 
   return (
-    <div className="flex flex-col items-center gap-6">
-      <div className="w-full max-w-sm aspect-square rounded-2xl overflow-hidden border border-hairline glass">
+    <div className="flex flex-col items-center gap-4 sm:gap-6 w-full min-w-0">
+      <div className="w-full max-w-[240px] sm:max-w-sm aspect-square rounded-2xl overflow-hidden border border-hairline glass">
         {cardOption && (
           <AssetImage
             assetRef={cardOption.assetRef}
@@ -48,22 +48,22 @@ export function FlashcardRenderer({
         )}
       </div>
 
-      <div className="text-center space-y-2 max-w-md">
-        <h3 className="text-4xl font-bold tracking-tight text-strong">
+      <div className="text-center space-y-1.5 sm:space-y-2 w-full max-w-md px-1 min-w-0">
+        <h3 className="text-2xl sm:text-4xl font-bold tracking-tight text-strong break-words">
           {activity.promptText}
         </h3>
         {cardOption && (
-          <p className="text-lg font-medium text-muted">
+          <p className="text-base sm:text-lg font-medium text-muted break-words">
             {cardOption.label}
           </p>
         )}
         {activity.pronunciationGuide && (
-          <p className="text-xs font-mono tracking-wide text-accent">
+          <p className="text-xs font-mono tracking-wide text-accent break-words">
             /{activity.pronunciationGuide}/
           </p>
         )}
         {showExplanation && (
-          <p className="text-sm text-subtle">
+          <p className="text-xs sm:text-sm text-subtle leading-relaxed break-words">
             {activity.promptExplanation}
           </p>
         )}
@@ -72,9 +72,9 @@ export function FlashcardRenderer({
       <button
         type="button"
         onClick={handleListen}
-        className="inline-flex items-center gap-2.5 px-6 py-3.5 min-h-[48px] rounded-xl btn-accent font-semibold text-base transition-colors cursor-pointer"
+        className="inline-flex items-center justify-center gap-2.5 px-5 sm:px-6 py-3 min-h-[46px] rounded-xl btn-accent font-semibold text-sm sm:text-base transition-colors cursor-pointer"
       >
-        <Volume2 className="w-5 h-5" aria-hidden="true" />
+        <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
         <span className="whitespace-nowrap">
           {isSpeaking
             ? messages.player.replayButton
@@ -108,8 +108,8 @@ export function RepeatAfterMeRenderer({
   };
 
   return (
-    <div className="flex flex-col items-center gap-6">
-      <div className="w-full max-w-sm aspect-square rounded-2xl overflow-hidden border border-hairline glass">
+    <div className="flex flex-col items-center gap-4 sm:gap-6 w-full min-w-0">
+      <div className="w-full max-w-[240px] sm:max-w-sm aspect-square rounded-2xl overflow-hidden border border-hairline glass">
         {cardOption && (
           <AssetImage
             assetRef={cardOption.assetRef}
@@ -119,37 +119,37 @@ export function RepeatAfterMeRenderer({
         )}
       </div>
 
-      <div className="text-center space-y-2 max-w-md">
+      <div className="text-center space-y-1.5 sm:space-y-2 w-full max-w-md px-1 min-w-0">
         <p className="text-xs font-medium text-accent">
           {messages.player.repeatPrompt}
         </p>
-        <h3 className="text-4xl font-bold tracking-tight text-strong">
+        <h3 className="text-2xl sm:text-4xl font-bold tracking-tight text-strong break-words">
           {activity.promptText}
         </h3>
         {activity.pronunciationGuide && (
-          <p className="text-sm font-mono font-medium text-muted">
+          <p className="text-xs sm:text-sm font-mono font-medium text-muted break-words">
             /{activity.pronunciationGuide}/
           </p>
         )}
         {cardOption && (
-          <p className="text-base font-medium text-muted">
+          <p className="text-sm sm:text-base font-medium text-muted break-words">
             {cardOption.label}
           </p>
         )}
         {showExplanation && (
-          <p className="text-sm text-subtle">
+          <p className="text-xs sm:text-sm text-subtle leading-relaxed break-words">
             {activity.promptExplanation}
           </p>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 w-full">
         <button
           type="button"
           onClick={handleListen}
-          className="inline-flex items-center gap-2.5 px-6 py-3.5 min-h-[48px] rounded-xl btn-accent font-semibold text-base transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 min-h-[46px] rounded-xl btn-accent font-semibold text-sm sm:text-base transition-colors cursor-pointer"
         >
-          <Volume2 className="w-5 h-5" aria-hidden="true" />
+          <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
           <span className="whitespace-nowrap">
             {isSpeaking
               ? messages.player.replayButton
@@ -160,16 +160,16 @@ export function RepeatAfterMeRenderer({
         <button
           type="button"
           onClick={handleConfirmSpoken}
-          className={`inline-flex items-center gap-2.5 px-6 py-3.5 min-h-[48px] rounded-xl border font-semibold text-base transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 min-h-[46px] rounded-xl border font-semibold text-sm sm:text-base transition-colors cursor-pointer ${
             saidAloud
               ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200'
               : 'border-hairline glass text-strong hover:border-accent hover:bg-surface'
           }`}
         >
           {saidAloud ? (
-            <Check className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <Check className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
           ) : (
-            <MessageCircle className="w-5 h-5 text-accent" aria-hidden="true" />
+            <MessageCircle className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
           )}
           <span className="whitespace-nowrap">
             {saidAloud
@@ -198,14 +198,14 @@ export function ListenAndSelectRenderer({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-hairline">
-        <div className="space-y-1">
-          <h3 className="text-2xl font-bold text-strong">
+    <div className="space-y-5 sm:space-y-6 w-full min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-hairline min-w-0">
+        <div className="space-y-1 min-w-0">
+          <h3 className="text-xl sm:text-2xl font-bold text-strong break-words">
             {activity.promptText}
           </h3>
           {showExplanation && (
-            <p className="text-sm text-muted">
+            <p className="text-xs sm:text-sm text-muted break-words">
               {activity.promptExplanation}
             </p>
           )}
@@ -213,14 +213,14 @@ export function ListenAndSelectRenderer({
         <button
           type="button"
           onClick={() => onSpeak(activity.spokenText, activity.spokenLocale)}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[48px] rounded-xl btn-accent font-semibold transition-colors shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[46px] rounded-xl btn-accent font-semibold transition-colors shrink-0 cursor-pointer w-full sm:w-auto"
         >
-          <Volume2 className="w-5 h-5" aria-hidden="true" />
+          <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
           <span className="whitespace-nowrap">{messages.player.listenButton}</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
         {activity.options.map((option) => {
           const isChosen = selectedId === option.id;
           const isCorrectChoice = isChosen && feedback?.correct;
@@ -317,14 +317,14 @@ export function MatchPairRenderer({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-hairline">
-        <div className="space-y-1">
-          <h3 className="text-2xl font-bold text-strong">
+    <div className="space-y-5 sm:space-y-6 w-full min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-hairline min-w-0">
+        <div className="space-y-1 min-w-0">
+          <h3 className="text-xl sm:text-2xl font-bold text-strong break-words">
             {activity.promptText}
           </h3>
           {showExplanation && (
-            <p className="text-sm text-muted">
+            <p className="text-xs sm:text-sm text-muted break-words">
               {activity.promptExplanation}
             </p>
           )}
@@ -346,12 +346,12 @@ export function MatchPairRenderer({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+        <div className="space-y-2.5 sm:space-y-3 min-w-0">
           <p className="text-sm font-semibold text-muted">
             {messages.player.matchWordPrompt}
           </p>
-          <div className="space-y-3">
+          <div className="space-y-2.5 sm:space-y-3">
             {pairs.map((pair) => {
               const isMatched = matchedIds.includes(pair.id);
               const isSelected = selectedWordId === pair.id;
@@ -361,7 +361,7 @@ export function MatchPairRenderer({
                   type="button"
                   disabled={isMatched}
                   onClick={() => handleWordClick(pair.id, pair.term)}
-                  className={`w-full flex items-center justify-between px-5 py-4 min-h-[56px] rounded-xl border text-left font-semibold text-lg transition-colors cursor-pointer disabled:cursor-default ${
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 sm:px-5 py-3 sm:py-4 min-h-[50px] sm:min-h-[56px] rounded-xl border text-left font-semibold text-base sm:text-lg transition-colors cursor-pointer disabled:cursor-default ${
                     isMatched
                       ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
                       : isSelected
@@ -369,11 +369,11 @@ export function MatchPairRenderer({
                         : 'glass border-hairline text-strong hover:border-accent'
                   }`}
                 >
-                  <span>{pair.term}</span>
+                  <span className="break-words min-w-0">{pair.term}</span>
                   {isMatched ? (
-                    <Check className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <Check className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                   ) : (
-                    <Volume2 className="w-5 h-5 text-subtle" aria-hidden="true" />
+                    <Volume2 className="w-5 h-5 text-subtle shrink-0" aria-hidden="true" />
                   )}
                 </button>
               );
@@ -381,11 +381,11 @@ export function MatchPairRenderer({
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2.5 sm:space-y-3 min-w-0">
           <p className="text-sm font-semibold text-muted">
             {messages.player.matchPicPrompt}
           </p>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
             {orderedImages.map((pair) => {
               const isMatched = matchedIds.includes(pair.id);
               const isWrong = wrongFlashId === pair.id;

@@ -1,6 +1,10 @@
 'use client';
 
-import type { ExperienceMode } from '@/packages/contracts/types';
+import type {
+  ExperienceMode,
+  LearnerGoalPreferences,
+  LearnerStudyPlan,
+} from '@/packages/contracts/types';
 import type { LearnerRewardState } from '@/lib/learnerRewards';
 
 export type OfflineMutation =
@@ -35,6 +39,20 @@ export type OfflineMutation =
       kind: 'learner_rewards';
       learnerId: string;
       payload: LearnerRewardState;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      kind: 'learner_goals';
+      learnerId: string;
+      payload: LearnerGoalPreferences;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      kind: 'study_plan';
+      learnerId: string;
+      payload: LearnerStudyPlan;
       createdAt: string;
     };
 
@@ -89,18 +107,24 @@ function openDb(): Promise<IDBDatabase | null> {
 export type OfflineMutationInput =
   | Omit<Extract<OfflineMutation, { kind: 'lesson_progress' }>, 'id' | 'createdAt'>
   | Omit<Extract<OfflineMutation, { kind: 'story_position' }>, 'id' | 'createdAt'>
-  | Omit<Extract<OfflineMutation, { kind: 'learner_rewards' }>, 'id' | 'createdAt'>;
+  | Omit<Extract<OfflineMutation, { kind: 'learner_rewards' }>, 'id' | 'createdAt'>
+  | Omit<Extract<OfflineMutation, { kind: 'learner_goals' }>, 'id' | 'createdAt'>
+  | Omit<Extract<OfflineMutation, { kind: 'study_plan' }>, 'id' | 'createdAt'>;
 
 export async function enqueueOfflineMutation(
   mutation: OfflineMutationInput
 ): Promise<void> {
   const db = await openDb();
   if (!db) return;
-  // Coalesce learner_rewards updates per learnerId so repeated offline actions stay compact
+  // Coalesce learner-level snapshots per learnerId so repeated offline actions stay compact
   const recordId =
     mutation.kind === 'learner_rewards'
       ? `rewards:${mutation.learnerId}`
-      : `mut-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      : mutation.kind === 'learner_goals'
+        ? `goals:${mutation.learnerId}`
+        : mutation.kind === 'study_plan'
+          ? `study_plan:${mutation.learnerId}`
+          : `mut-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const record = {
     ...mutation,
     id: recordId,
@@ -231,6 +255,14 @@ export async function flushOfflineQueue(handlers: {
     learnerId: string,
     payload: LearnerRewardState
   ) => Promise<unknown>;
+  syncLearnerGoals?: (
+    learnerId: string,
+    payload: LearnerGoalPreferences
+  ) => Promise<unknown>;
+  syncStudyPlan?: (
+    learnerId: string,
+    payload: LearnerStudyPlan
+  ) => Promise<unknown>;
 }): Promise<{ synced: number; remaining: number }> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     const pending = await getPendingQueueCount();
@@ -254,6 +286,20 @@ export async function flushOfflineQueue(handlers: {
           continue;
         }
         await handlers.syncLearnerRewards(item.learnerId, item.payload);
+      } else if (item.kind === 'learner_goals') {
+        if (!handlers.syncLearnerGoals) {
+          await removeOfflineMutation(item.id);
+          dropped += 1;
+          continue;
+        }
+        await handlers.syncLearnerGoals(item.learnerId, item.payload);
+      } else if (item.kind === 'study_plan') {
+        if (!handlers.syncStudyPlan) {
+          await removeOfflineMutation(item.id);
+          dropped += 1;
+          continue;
+        }
+        await handlers.syncStudyPlan(item.learnerId, item.payload);
       }
       await removeOfflineMutation(item.id);
       synced += 1;

@@ -192,7 +192,7 @@ export function LegalPageView({ doc }: LegalPageViewProps) {
         data-scroll-behavior="smooth"
         className="flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain"
       >
-        <main className="max-w-[1200px] w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-9 space-y-6">
+        <main className="max-w-[1200px] w-full min-w-0 mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-9 space-y-5 sm:space-y-6">
           {/* Mobile Document Switcher */}
           <div className="md:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl border border-hairline surface-muted">
             <Link
@@ -282,8 +282,8 @@ export function LegalPageView({ doc }: LegalPageViewProps) {
           </BentoGrid>
 
           {/* Table of Contents + Full Legal Sections */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <aside className="lg:col-span-4 lg:sticky lg:top-5 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start w-full min-w-0">
+            <aside className="lg:col-span-4 min-w-0 w-full lg:sticky lg:top-5 space-y-4">
               <nav
                 aria-label={content.tocTitle}
                 className="glass rounded-2xl p-4 sm:p-5 space-y-3"
@@ -323,7 +323,7 @@ export function LegalPageView({ doc }: LegalPageViewProps) {
               </div>
             </aside>
 
-            <article className="lg:col-span-8 space-y-4">
+            <article className="lg:col-span-8 min-w-0 w-full space-y-4">
               {content.sections.map((section) => (
                 <section
                   key={section.id}

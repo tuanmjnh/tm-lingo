@@ -376,9 +376,9 @@ export function AdminWorkspace({
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-5 lg:gap-6 items-start w-full min-w-0">
       {/* Desktop Sticky Sidebar (248px) & Mobile Horizontal Strip */}
-      <aside className="lg:sticky lg:top-4 rounded-2xl border border-hairline glass-strong p-3.5 space-y-3.5">
+      <aside className="min-w-0 w-full lg:sticky lg:top-4 rounded-2xl border border-hairline glass-strong p-3.5 space-y-3.5">
         <div className="pb-3 border-b border-hairline">
           <button
             type="button"

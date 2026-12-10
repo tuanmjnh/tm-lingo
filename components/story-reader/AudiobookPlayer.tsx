@@ -748,7 +748,7 @@ export function AudiobookPlayer({
   );
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-24 md:pb-20 lg:pb-0">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start pb-24 md:pb-20 lg:pb-0 w-full min-w-0">
       {/* Hidden native HTML5 audio element for direct MP3 chapters */}
       {hasDirectMp3 && directAudioUrl && (
         <audio
@@ -1407,7 +1407,7 @@ export function AudiobookPlayer({
             />
           </div>
 
-          <div className="max-w-3xl mx-auto px-2.5 sm:px-4 py-2 flex items-center gap-2">
+          <div className="max-w-3xl mx-auto px-2 sm:px-4 py-2 flex items-center gap-2">
             <button
               type="button"
               onClick={handleTogglePlay}
@@ -1420,7 +1420,7 @@ export function AudiobookPlayer({
                     ? 'Nghe sách nói'
                     : 'Play audiobook'
               }
-              className={`inline-flex items-center justify-center w-11 h-11 rounded-xl text-white shrink-0 cursor-pointer transition-colors shadow-soft ${
+              className={`inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-white shrink-0 cursor-pointer transition-colors shadow-soft ${
                 bedtimeMode ? 'bg-amber-600 hover:bg-amber-700' : 'btn-accent'
               }`}
             >
@@ -1450,7 +1450,7 @@ export function AudiobookPlayer({
                 type="button"
                 onClick={() => handleSeekBy(-15)}
                 aria-label={hasDirectMp3 ? (isVi ? 'Lùi 15 giây' : 'Back 15s') : isVi ? 'Đoạn trước' : 'Previous paragraph'}
-                className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border cursor-pointer transition-colors ${
                   bedtimeMode
                     ? 'border-stone-700 bg-stone-800/80 text-stone-200'
                     : 'border-hairline surface-muted text-muted'
@@ -1463,7 +1463,7 @@ export function AudiobookPlayer({
                 type="button"
                 onClick={() => handleSeekBy(15)}
                 aria-label={hasDirectMp3 ? (isVi ? 'Tiến 15 giây' : 'Forward 15s') : isVi ? 'Đoạn tiếp' : 'Next paragraph'}
-                className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border cursor-pointer transition-colors ${
                   bedtimeMode
                     ? 'border-stone-700 bg-stone-800/80 text-stone-200'
                     : 'border-hairline surface-muted text-muted'
@@ -1476,7 +1476,7 @@ export function AudiobookPlayer({
                 type="button"
                 onClick={() => setMobileSheet('settings')}
                 aria-label={isVi ? 'Cài đặt giọng đọc và tốc độ' : 'Voice and playback settings'}
-                className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border cursor-pointer transition-colors ${
                   bedtimeMode
                     ? 'border-amber-400/40 bg-stone-800 text-amber-200'
                     : 'border-accent bg-accent-soft text-accent'
@@ -1489,7 +1489,7 @@ export function AudiobookPlayer({
                 type="button"
                 onClick={() => setMobileSheet('chapters')}
                 aria-label={isVi ? 'Mở mục lục chương' : 'Open chapters'}
-                className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border cursor-pointer transition-colors ${
                   bedtimeMode
                     ? 'border-stone-700 bg-stone-800 text-stone-200'
                     : 'border-hairline surface-muted text-muted'

@@ -36,7 +36,9 @@ import type {
   LocaleConfig,
 } from '@/packages/contracts/types';
 import {
+  completeParentGoogleRedirect,
   formatFirebaseAuthError,
+  hasPendingGoogleRedirect,
   reloadParentAuthUser,
   resendParentVerificationEmail,
   signInParentWithEmail,
@@ -53,9 +55,11 @@ import {
   ensureParentAccount,
   getAccountDoc,
   listFirestoreLearners,
+  saveFirestoreLearnerGoals,
   saveFirestoreLearnerRewards,
   saveFirestoreProgress,
   saveFirestoreStoryPosition,
+  saveFirestoreStudyPlan,
   subscribeLearnerRewards,
   subscribeLearners,
   subscribeProgress,
@@ -70,6 +74,7 @@ import {
   flushOfflineQueue,
   shouldQueueOfflineError,
 } from '@/lib/offlineQueue';
+import { useLearnerWorkspace } from '@/hooks/useLearnerWorkspace';
 import {
   applySyncedLearnerRewards,
   applySyncedParentalGate,
@@ -148,6 +153,20 @@ const FamilyHomeDashboard = dynamic(
   () =>
     import('@/components/home/FamilyHomeDashboard').then(
       (m) => m.FamilyHomeDashboard
+    ),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const MiddleSchoolWorkspace = dynamic(
+  () =>
+    import('@/components/experiences/middle-school/MiddleSchoolWorkspace').then(
+      (m) => m.MiddleSchoolWorkspace
+    ),
+  { loading: () => <ModuleLoadingFallback variant="panel" /> }
+);
+const HighSchoolWorkspace = dynamic(
+  () =>
+    import('@/components/experiences/high-school/HighSchoolWorkspace').then(
+      (m) => m.HighSchoolWorkspace
     ),
   { loading: () => <ModuleLoadingFallback variant="panel" /> }
 );
@@ -442,6 +461,7 @@ export function App({ initialTab = 'home' }: AppProps) {
   const [parentGateOpen, setParentGateOpen] = useState(false);
   const [parentGateUnlockedSession, setParentGateUnlockedSession] =
     useState(false);
+  const [authRedirectPending, setAuthRedirectPending] = useState(false);
 
   // PWA initial splash timing (prevents flash, caps max wait at 2.4s)
   useEffect(() => {
@@ -453,9 +473,34 @@ export function App({ initialTab = 'home' }: AppProps) {
     };
   }, []);
 
-  // Subscribe to Consumer Auth (Firebase)
+  // Subscribe to Consumer Auth (Firebase) + idempotent Google redirect completion
   useEffect(() => {
     let mounted = true;
+
+    if (hasPendingGoogleRedirect()) {
+      setAuthRedirectPending(true);
+    }
+
+    void completeParentGoogleRedirect().then((res) => {
+      if (!mounted) return;
+      setAuthRedirectPending(false);
+      if (res.error) {
+        setParentAuthError(formatFirebaseAuthError(res.error, 'vi'));
+        setAuthModalOpen(true);
+      } else if (res.user && res.returnPath && typeof window !== 'undefined') {
+        const cleanTab = res.returnPath.replace(/^\//, '').split(/[/?#]/)[0];
+        if (
+          cleanTab === 'learn' ||
+          cleanTab === 'games' ||
+          cleanTab === 'stories' ||
+          cleanTab === 'audiobooks' ||
+          cleanTab === 'parents'
+        ) {
+          setActiveTab(cleanTab);
+        }
+      }
+    });
+
     const unsubscribe = subscribeParentAuth((fbUser) => {
       if (!mounted) return;
       if (!fbUser) {
@@ -812,6 +857,14 @@ export function App({ initialTab = 'home' }: AppProps) {
                 payload
               )
           : undefined,
+        syncLearnerGoals: verifiedFirebaseUid
+          ? (learnerId, payload) =>
+              saveFirestoreLearnerGoals(verifiedFirebaseUid, learnerId, payload)
+          : undefined,
+        syncStudyPlan: verifiedFirebaseUid
+          ? (learnerId, payload) =>
+              saveFirestoreStudyPlan(verifiedFirebaseUid, learnerId, payload)
+          : undefined,
       }).then((res) => {
         if (!active || res.synced === 0) return;
         setLastSyncedCount(res.synced);
@@ -959,7 +1012,15 @@ export function App({ initialTab = 'home' }: AppProps) {
     setParentAuthError(null);
     setParentAuthNotice(null);
     try {
-      await signInParentWithGoogle();
+      const outcome = await signInParentWithGoogle();
+      if (outcome.mode === 'redirect') {
+        setParentAuthNotice(
+          currentInterfaceLocale === 'vi'
+            ? 'Đang chuyển tới trang đăng nhập Google...'
+            : 'Redirecting to Google Sign-In...'
+        );
+        return;
+      }
     } catch (err) {
       setParentAuthError(
         formatFirebaseAuthError(err, currentInterfaceLocale)
@@ -1333,6 +1394,23 @@ export function App({ initialTab = 'home' }: AppProps) {
       ))
     : undefined;
 
+  const {
+    experience: learnerExperience,
+    goalPrefs: learnerGoalPrefs,
+    studyPlan: learnerStudyPlan,
+    goalCatalog: learnerGoalCatalog,
+    recommendedPackages: learnerRecommendedPackages,
+    saveGoalPreferences,
+    saveStudyPlan,
+  } = useLearnerWorkspace({
+    parentId: verifiedFirebaseUid,
+    learner: activeLearner ?? null,
+    ageGroups,
+    languages,
+    packages,
+    progressRecords,
+  });
+
   const filteredPackages =
     packageAgeFilter === 'all'
       ? packages
@@ -1457,7 +1535,7 @@ export function App({ initialTab = 'home' }: AppProps) {
     >
       {/* Top Bar — 3-Zone Contract: Brand Wordmark | Single-line Nav Links (lg+) | Primary CTA + Notification + Settings */}
       {!isFocusStage && (
-        <header className="glass-header shrink-0 z-20 transition-colors">
+        <header className="glass-header safe-top-inset shrink-0 z-20 transition-colors">
           <div className="max-w-[1200px] mx-auto px-3.5 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-3 lg:gap-5">
             <button
               type="button"
@@ -1595,8 +1673,21 @@ export function App({ initialTab = 'home' }: AppProps) {
                 ? { duration: 0 }
                 : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }
             }
-            className="space-y-6 sm:space-y-8 md:space-y-10"
+            className="min-w-0 w-full max-w-full space-y-6 sm:space-y-8 md:space-y-10"
           >
+        {authRedirectPending && (
+          <div
+            role="status"
+            className="notice text-xs flex items-center justify-center gap-2"
+          >
+            <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            <span>
+              {isVi
+                ? 'Đang hoàn tất đăng nhập Google...'
+                : 'Completing Google sign-in...'}
+            </span>
+          </div>
+        )}
         {!parentUser ? (
           /* State 1: Unauthenticated Visitor — Clean App Introduction ONLY (Zero Demo Data) */
           <LandingHomepage
@@ -1732,46 +1823,110 @@ export function App({ initialTab = 'home' }: AppProps) {
         ) : (
           /* State 3: Authenticated Workspace with Family/Student Home, Lessons, Stories, and Unlimited Audiobooks */
           <>
-            {activeTab === 'home' && parentUser && (
-              <FamilyHomeDashboard
-                parentUser={parentUser}
-                accountType={accountType}
-                learners={learners}
-                activeLearner={activeLearner}
-                ageGroups={ageGroups}
-                languages={languages}
-                packages={packages}
-                activeLearnerProgress={progressRecords}
-                dailyUsedMinutesMap={dailyUsedMinutesMap}
-                storyUsedMinutesMap={storyUsedMinutesMap}
-                interfaceLocale={currentInterfaceLocale}
-                quickInterfaceLocales={quickInterfaceLocales}
-                messages={messages}
-                reducedMotion={effectiveReducedMotion}
-                onSelectLearner={setActiveLearnerId}
-                onNavigateTab={navigateTab}
-                onChangeInterfaceLocale={handleChangeInterfaceLocale}
-                onOpenStickerBook={() => setStickerBookOpen(true)}
-                onOpenWordReview={() => setWordReviewOpen(true)}
-                onStartPackage={(packageId) => {
-                  setActivePackageId(packageId);
-                  navigateTab('learn');
-                }}
-                onApplyRecommendedAgeBand={(ageBand, packageId) => {
-                  setPackageAgeFilter(ageBand);
-                  if (activeLearner && activeLearner.ageBand !== ageBand) {
-                    void handleUpdateLearnerProfile(activeLearner.id, {
-                      ageBand,
-                      applyAgeDefaults: false,
-                    }).catch(() => undefined);
-                  }
-                  if (packageId) {
+            {activeTab === 'home' &&
+              parentUser &&
+              (learnerExperience.profileId === 'middle_school' &&
+              learnerGoalPrefs ? (
+                <MiddleSchoolWorkspace
+                  learners={learners}
+                  activeLearner={activeLearner}
+                  experience={learnerExperience}
+                  goalPrefs={learnerGoalPrefs}
+                  goalCatalog={learnerGoalCatalog}
+                  languages={languages}
+                  packages={packages}
+                  recommendedPackages={learnerRecommendedPackages}
+                  progressRecords={progressRecords}
+                  dailyUsedMinutes={dailyUsedMinutes}
+                  dailyLimitMinutes={dailyLimitMinutes}
+                  interfaceLocale={currentInterfaceLocale}
+                  onSelectLearner={setActiveLearnerId}
+                  onStartPackage={(packageId) => {
                     setActivePackageId(packageId);
+                    navigateTab('learn');
+                  }}
+                  onNavigateTab={navigateTab}
+                  onOpenWordReview={() => setWordReviewOpen(true)}
+                  onSaveGoalPreferences={saveGoalPreferences}
+                  onChangeLearningLocale={(locale) =>
+                    handleUpdatePreferences({
+                      learningLocale: locale,
+                      narrationLocale: locale,
+                    })
                   }
-                  navigateTab('learn');
-                }}
-              />
-            )}
+                />
+              ) : learnerExperience.profileId === 'high_school' &&
+                learnerGoalPrefs &&
+                learnerStudyPlan ? (
+                <HighSchoolWorkspace
+                  learners={learners}
+                  activeLearner={activeLearner}
+                  experience={learnerExperience}
+                  goalPrefs={learnerGoalPrefs}
+                  studyPlan={learnerStudyPlan}
+                  goalCatalog={learnerGoalCatalog}
+                  languages={languages}
+                  packages={packages}
+                  recommendedPackages={learnerRecommendedPackages}
+                  progressRecords={progressRecords}
+                  dailyUsedMinutes={dailyUsedMinutes}
+                  interfaceLocale={currentInterfaceLocale}
+                  onSelectLearner={setActiveLearnerId}
+                  onStartPackage={(packageId) => {
+                    setActivePackageId(packageId);
+                    navigateTab('learn');
+                  }}
+                  onNavigateTab={navigateTab}
+                  onOpenWordReview={() => setWordReviewOpen(true)}
+                  onSaveGoalPreferences={saveGoalPreferences}
+                  onSaveStudyPlan={saveStudyPlan}
+                  onChangeLearningLocale={(locale) =>
+                    handleUpdatePreferences({
+                      learningLocale: locale,
+                      narrationLocale: locale,
+                    })
+                  }
+                />
+              ) : (
+                <FamilyHomeDashboard
+                  parentUser={parentUser}
+                  accountType={accountType}
+                  learners={learners}
+                  activeLearner={activeLearner}
+                  ageGroups={ageGroups}
+                  languages={languages}
+                  packages={packages}
+                  activeLearnerProgress={progressRecords}
+                  dailyUsedMinutesMap={dailyUsedMinutesMap}
+                  storyUsedMinutesMap={storyUsedMinutesMap}
+                  interfaceLocale={currentInterfaceLocale}
+                  quickInterfaceLocales={quickInterfaceLocales}
+                  messages={messages}
+                  reducedMotion={effectiveReducedMotion}
+                  onSelectLearner={setActiveLearnerId}
+                  onNavigateTab={navigateTab}
+                  onChangeInterfaceLocale={handleChangeInterfaceLocale}
+                  onOpenStickerBook={() => setStickerBookOpen(true)}
+                  onOpenWordReview={() => setWordReviewOpen(true)}
+                  onStartPackage={(packageId) => {
+                    setActivePackageId(packageId);
+                    navigateTab('learn');
+                  }}
+                  onApplyRecommendedAgeBand={(ageBand, packageId) => {
+                    setPackageAgeFilter(ageBand);
+                    if (activeLearner && activeLearner.ageBand !== ageBand) {
+                      void handleUpdateLearnerProfile(activeLearner.id, {
+                        ageBand,
+                        applyAgeDefaults: false,
+                      }).catch(() => undefined);
+                    }
+                    if (packageId) {
+                      setActivePackageId(packageId);
+                    }
+                    navigateTab('learn');
+                  }}
+                />
+              ))}
 
             {activeTab === 'learn' && isDailyLimitReached ? (
               <section className="max-w-xl mx-auto surface-card rounded-2xl p-8 sm:p-10 text-center space-y-5">
@@ -2007,9 +2162,9 @@ export function App({ initialTab = 'home' }: AppProps) {
 
                     {/* Personalized Hero Section */}
                     {!isFocusStage && (
-                      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-                        <div className="lg:col-span-7 flex flex-col justify-center space-y-5">
-                          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-subtle tabular-nums">
+                      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-stretch min-w-0">
+                        <div className="lg:col-span-7 min-w-0 flex flex-col justify-center space-y-4 sm:space-y-5">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-subtle tabular-nums">
                             <span>
                               {messages.hero.learningMeta}:{' '}
                               <strong className="text-strong">
@@ -2042,7 +2197,7 @@ export function App({ initialTab = 'home' }: AppProps) {
                             </span>
                           </div>
 
-                          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-strong leading-[1.12] [text-wrap:balance]">
+                          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-strong leading-[1.14] [text-wrap:balance] break-words">
                             {messages.hero.greeting}, {activeLearner.nickname}!
                           </h1>
 
@@ -2555,7 +2710,7 @@ export function App({ initialTab = 'home' }: AppProps) {
       {hasAuthenticatedWorkspace && !isFocusStage && (
         <nav
           aria-label={isVi ? 'Điều hướng di động' : 'Mobile navigation'}
-          className="glass-nav lg:hidden shrink-0 w-full z-40 min-h-[60px] pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] px-1.5 sm:px-3"
+          className="glass-nav safe-bottom-inset lg:hidden shrink-0 w-full z-40 min-h-[58px] pt-1 px-1 sm:px-3"
         >
           <div
             className="max-w-[720px] mx-auto w-full grid"
@@ -2585,7 +2740,7 @@ export function App({ initialTab = 'home' }: AppProps) {
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => navigateTab(tabKey)}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] min-w-0 rounded-xl text-[10px] sm:text-[11px] leading-tight font-semibold transition-colors cursor-pointer ${
                     isActive ? 'text-accent' : 'text-subtle'
                   }`}
                 >
@@ -2596,10 +2751,10 @@ export function App({ initialTab = 'home' }: AppProps) {
                     />
                   )}
                   <Icon
-                    className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : ''}`}
+                    className={`w-[18px] h-[18px] sm:w-5 sm:h-5 shrink-0 ${isActive ? 'stroke-[2.3]' : ''}`}
                     aria-hidden="true"
                   />
-                  <span className="truncate max-w-full px-1">{label}</span>
+                  <span className="truncate max-w-full px-0.5">{label}</span>
                 </button>
               );
             })}

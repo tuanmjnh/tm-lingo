@@ -306,8 +306,8 @@ export function GamesHubView({
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      <section className="surface-card rounded-2xl p-5 sm:p-6 space-y-4">
+    <div className="space-y-5 sm:space-y-6 min-w-0 w-full">
+      <section className="surface-card rounded-2xl p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <p className="text-xs font-semibold text-accent inline-flex items-center gap-1.5">
@@ -592,7 +592,7 @@ export function GamesHubView({
           </button>
         </section>
       ) : (
-        <section className="surface-card rounded-2xl p-5 sm:p-6">
+        <section className="surface-card rounded-2xl p-4 sm:p-6 min-w-0">
           <MiniGameHub
             key={`${deckMode}:${activePackageId}:${gameItems.length}`}
             items={gameItems}

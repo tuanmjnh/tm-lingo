@@ -60,11 +60,16 @@ function walk(dir, results = []) {
 
 const files = CLIENT_DIRS.flatMap((dir) => walk(path.join(ROOT, dir)));
 
-// App Router pages/layouts are client-reachable too; API routes are server-only.
+// App Router pages/layouts are client-reachable too; API and Firebase /__/ proxy routes are server-only.
 const appDir = path.join(ROOT, 'app');
 for (const file of walk(appDir)) {
   const rel = path.relative(appDir, file);
-  if (!rel.startsWith(`api${path.sep}`) && rel !== 'api') files.push(file);
+  const isServerRoute =
+    rel.startsWith(`api${path.sep}`) ||
+    rel === 'api' ||
+    rel.startsWith(`__${path.sep}`) ||
+    rel === '__';
+  if (!isServerRoute) files.push(file);
 }
 
 const violations = [];

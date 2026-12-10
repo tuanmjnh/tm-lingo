@@ -78,6 +78,7 @@ import {
   MascotCompanion,
   type MascotMood,
 } from '@/components/tm-ui/MascotCompanion';
+import { LearningStageLayout } from '@/components/experiences/shared/LearningStageLayout';
 import dynamic from 'next/dynamic';
 import { ModuleLoadingFallback } from '@/components/tm-ui/ModuleLoadingFallback';
 
@@ -701,22 +702,31 @@ export function LessonPlayer({
     ? RENDERER_REGISTRY[activeActivity.type]
     : null;
 
+  const isSecondaryLearner =
+    activeAgeGroup?.stage === 'middle_school' ||
+    activeAgeGroup?.stage === 'high_school' ||
+    learner.ageYears >= 12;
+
   return (
     <div
       className={
         focusMode
-          ? 'max-w-4xl mx-auto space-y-5'
-          : 'grid grid-cols-1 lg:grid-cols-12 gap-8 items-start'
+          ? 'max-w-4xl w-full min-w-0 mx-auto'
+          : 'grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start w-full min-w-0'
       }
     >
-      {/* Left/Primary Zone: Interactive Learning Stage */}
-      <section
-        className={`${
-          focusMode ? 'w-full' : 'lg:col-span-8'
-        } rounded-2xl border border-hairline glass p-6 sm:p-8 space-y-6`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-hairline">
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Left/Primary Zone: Shared 3-Row Interactive Learning Stage */}
+      <LearningStageLayout
+        focusMode={focusMode}
+        compact={isSecondaryLearner}
+        enableKeyboardNav={isSecondaryLearner && !finished}
+        onPrevShortcut={currentIndex > 0 ? handlePrev : undefined}
+        onNextShortcut={handleNext}
+        className={focusMode ? 'w-full min-w-0' : 'lg:col-span-8 min-w-0 w-full'}
+        header={
+          <div className="space-y-3 min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <p className="text-xs font-medium text-subtle tabular-nums">
               {lesson.title} · {lesson.learningLocale.toUpperCase()} /{' '}
               {lesson.explanationLocale.toUpperCase()} · {messages.player.stepOf}{' '}
@@ -946,6 +956,49 @@ export function LessonPlayer({
             })}
           </div>
         )}
+          </div>
+        }
+        footer={
+          !finished ? (
+            <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0 w-full">
+              <button
+                type="button"
+                disabled={currentIndex === 0}
+                onClick={handlePrev}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[40px] rounded-xl border border-hairline text-xs sm:text-sm font-semibold text-muted hover:bg-surface disabled:opacity-40 cursor-pointer disabled:cursor-default shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">
+                  {messages.player.previousButton}
+                </span>
+              </button>
+
+              {checkpointSavedAt ? (
+                <span className="text-xs text-subtle tabular-nums hidden sm:inline truncate">
+                  {messages.player.checkpointSaved} · {checkpointSavedAt}
+                </span>
+              ) : isSecondaryLearner ? (
+                <span className="text-[11px] text-subtle hidden sm:inline truncate">
+                  {isVi ? 'Phím tắt: Alt + ← / →' : 'Shortcut: Alt + ← / →'}
+                </span>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleNext}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-5 py-2.5 min-h-[40px] rounded-xl bg-invert text-xs sm:text-sm font-semibold hover:bg-surface-strong cursor-pointer shrink-0"
+              >
+                <span className="whitespace-nowrap">
+                  {currentIndex + 1 === lesson.activities.length
+                    ? messages.player.finishButton
+                    : messages.player.nextButton}
+                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
 
         {/* Milo Mascot Companion (shown for age groups with mascot enabled) */}
         {showMascot && (
@@ -1104,49 +1157,16 @@ export function LessonPlayer({
                 )}
               </div>
             )}
-
-            <div className="flex items-center justify-between pt-4 border-t border-hairline">
-              <button
-                type="button"
-                disabled={currentIndex === 0}
-                onClick={handlePrev}
-                className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[38px] rounded-xl border border-hairline text-sm font-semibold text-muted hover:bg-surface disabled:opacity-40 cursor-pointer disabled:cursor-default"
-              >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span className="whitespace-nowrap">
-                  {messages.player.previousButton}
-                </span>
-              </button>
-
-              {checkpointSavedAt && (
-                <span className="text-xs text-subtle tabular-nums hidden sm:inline">
-                  {messages.player.checkpointSaved} · {checkpointSavedAt}
-                </span>
-              )}
-
-              <button
-                type="button"
-                onClick={handleNext}
-                className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[38px] rounded-xl bg-invert text-sm font-semibold hover:bg-surface-strong cursor-pointer"
-              >
-                <span className="whitespace-nowrap">
-                  {currentIndex + 1 === lesson.activities.length
-                    ? messages.player.finishButton
-                    : messages.player.nextButton}
-                </span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
           </>
         )}
-      </section>
+      </LearningStageLayout>
 
       {/* Right/Secondary Zone: Hybrid Experience Deck (hidden in Focus Mode) */}
       {!focusMode && (
-        <aside className="lg:col-span-4 space-y-6">
-          <div className="rounded-2xl border border-hairline glass p-6 space-y-4">
+        <aside className="lg:col-span-4 min-w-0 w-full space-y-5 lg:space-y-6">
+          <div className="rounded-2xl border border-hairline glass p-4 sm:p-6 space-y-4">
             <div className="space-y-1.5">
-              <h2 className="text-lg font-bold text-strong">
+              <h2 className="text-base sm:text-lg font-bold text-strong">
                 {messages.modes.heading}
               </h2>
               <p className="text-sm text-muted leading-relaxed">
@@ -1171,7 +1191,7 @@ export function LessonPlayer({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onModeChange(m)}
-                    className={`px-3 py-2.5 min-h-[38px] rounded-xl text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-2.5 min-h-[38px] rounded-xl text-xs sm:text-sm font-semibold transition-colors truncate cursor-pointer ${
                       isSpanFull ? 'col-span-2' : ''
                     } ${
                       active
@@ -1224,7 +1244,7 @@ export function LessonPlayer({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-hairline glass p-6 space-y-3">
+          <div className="rounded-2xl border border-hairline glass p-4 sm:p-6 space-y-3">
             <div className="space-y-1">
               <h3 className="text-sm font-bold text-strong">
                 {isVi
@@ -1250,7 +1270,7 @@ export function LessonPlayer({
             />
           </div>
 
-          <div className="rounded-2xl border border-hairline glass p-6 space-y-3">
+          <div className="rounded-2xl border border-hairline glass p-4 sm:p-6 space-y-3">
             {packages.length > 1 && (
               <label className="block space-y-1.5 pb-3 border-b border-hairline">
                 <span className="text-xs font-semibold text-muted">

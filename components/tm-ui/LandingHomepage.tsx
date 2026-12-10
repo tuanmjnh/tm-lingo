@@ -79,8 +79,8 @@ export function LandingHomepage({
           </div>
 
           <h1
-            className="font-display font-bold tracking-tight text-strong leading-[1.08] [text-wrap:balance]"
-            style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
+            className="font-display font-bold tracking-tight text-strong leading-[1.1] [text-wrap:balance] break-words"
+            style={{ fontSize: 'clamp(1.75rem, 5.2vw, 3.5rem)' }}
           >
             {isVi
               ? 'Học ngoại ngữ tự nhiên theo từng giai đoạn trưởng thành.'
@@ -115,8 +115,8 @@ export function LandingHomepage({
           </div>
         </div>
 
-        <div className="lg:col-span-6">
-          <div className="relative h-full min-h-[280px] sm:min-h-[360px] rounded-2xl overflow-hidden border border-hairline surface-muted-strong">
+        <div className="lg:col-span-6 min-w-0">
+          <div className="relative h-full min-h-[220px] sm:min-h-[340px] rounded-2xl overflow-hidden border border-hairline surface-muted-strong">
             <Image
               src="/images/hero_tmlingo_editorial_1795256602555.jpg"
               alt={
@@ -249,7 +249,7 @@ export function LandingHomepage({
       {/* 4. Focused Conversion Band */}
       <section
         id="start"
-        className="rounded-2xl border border-hairline glass p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+        className="rounded-2xl border border-hairline glass p-5 sm:p-10 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6"
       >
         <div className="space-y-2 max-w-2xl">
           <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-strong">

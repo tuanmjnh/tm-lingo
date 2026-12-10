@@ -1795,7 +1795,7 @@ export function StoryReader({
           }}
         />
       ) : story && segment ? (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-24 md:pb-20 lg:pb-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start pb-24 md:pb-20 lg:pb-0 w-full min-w-0">
         {/* Left/Primary Zone: Picture Book Stage (Header + Balanced Illustration + Text + Quick Jump) */}
         <section
           className={`lg:col-span-8 min-w-0 rounded-2xl border overflow-hidden ${

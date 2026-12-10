@@ -1,5 +1,5 @@
 // TM-Lingo Service Worker: Offline Cache API Strategy + Web Push Notifications
-const CACHE_SHELL = 'tm-lingo-shell-v3';
+const CACHE_SHELL = 'tm-lingo-shell-v5';
 const CACHE_LESSON = 'tm-lingo-lesson-assets-v2';
 const CACHE_STORY = 'tm-lingo-story-assets-v2';
 const CACHE_RUNTIME = 'tm-lingo-runtime-media-v2';
@@ -16,25 +16,57 @@ const ACTIVE_CACHES = new Set([
 
 const SHELL_PRECACHE_URLS = [
   '/manifest.json',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/apple-touch-icon.png',
-  '/favicon-32x32.png',
+  '/icons/icon-192x192.png',
+  '/icons/icon-512x512.png',
+  '/icons/apple-touch-icon-180x180.png',
+  '/icons/favicon-32x32.png',
   '/icon.svg',
 ];
 
 const NEVER_CACHE_PREFIXES = [
   '/_next/',
   '/admin',
+  '/auth/',
+  '/__/auth/',
+  '/__/firebase/',
   '/api/v1/auth/',
   '/api/v1/admin/',
   '/api/v1/notifications/',
 ];
 
+const AUTH_BYPASS_HOSTS = new Set([
+  'accounts.google.com',
+  'apis.google.com',
+  'identitytoolkit.googleapis.com',
+  'securetoken.googleapis.com',
+  'oauth2.googleapis.com',
+]);
+
+const OAUTH_QUERY_KEYS = ['code', 'state', 'id_token', 'access_token', 'oauth_token'];
+
+function isAuthOrIdentityUrl(urlObj) {
+  const host = urlObj.hostname.toLowerCase();
+  if (AUTH_BYPASS_HOSTS.has(host) || host.endsWith('.firebaseapp.com')) {
+    return true;
+  }
+  if (urlObj.origin === self.location.origin) {
+    for (const blocked of NEVER_CACHE_PREFIXES) {
+      if (urlObj.pathname.startsWith(blocked)) return true;
+    }
+    if (urlObj.search) {
+      for (const key of OAUTH_QUERY_KEYS) {
+        if (urlObj.searchParams.has(key)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 const CACHEABLE_API_PREFIXES = [
   '/api/v1/lessons',
   '/api/v1/stories',
   '/api/v1/packages',
+  '/api/v1/goals',
   '/api/v1/voices',
   '/api/v1/languages',
   '/api/v1/age-groups',
@@ -304,11 +336,9 @@ self.addEventListener('fetch', (event) => {
 
   const sameOrigin = isSameOrigin(urlObj);
 
-  // Never intercept auth, admin, notifications, or HMR requests
-  if (sameOrigin) {
-    for (const blocked of NEVER_CACHE_PREFIXES) {
-      if (urlObj.pathname.startsWith(blocked)) return;
-    }
+  // Strict NetworkOnly bypass for all auth, OAuth callbacks, Firebase helpers, Google IdP, admin, and HMR requests
+  if (isAuthOrIdentityUrl(urlObj)) {
+    return;
   }
 
   // 1. Navigation requests: Network-first with cached app shell fallback

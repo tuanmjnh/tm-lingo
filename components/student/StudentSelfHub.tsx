@@ -308,12 +308,12 @@ export function StudentSelfHub({
   );
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8 min-w-0 w-full">
       <div className="max-w-3xl space-y-2">
         <p className="text-xs font-semibold text-accent uppercase tracking-wider">
           {isVi ? 'Tài khoản học sinh tự học' : 'Independent Student Account'}
         </p>
-        <h1 className="text-3xl font-bold text-strong">
+        <h1 className="text-2xl sm:text-3xl font-bold text-strong break-words">
           {isVi
             ? `Không gian tự học của ${studentProfile.nickname}`
             : `${studentProfile.nickname}'s Self-Study Hub`}
@@ -439,12 +439,12 @@ export function StudentSelfHub({
         onOpenWordReview={onOpenWordReview}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start min-w-0">
         {/* Left column: Profile + Study Preferences */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-7 min-w-0 space-y-5 sm:space-y-6">
           <form
             onSubmit={handleSaveProfile}
-            className="rounded-2xl border border-hairline glass p-6 space-y-5"
+            className="rounded-2xl border border-hairline glass p-4 sm:p-6 space-y-5"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2">

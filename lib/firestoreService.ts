@@ -19,8 +19,10 @@ import type {
   AccountType,
   ExperienceMode,
   FamilyInviteRecord,
+  LearnerGoalPreferences,
   LearnerPreferences,
   LearnerProfile,
+  LearnerStudyPlan,
   LessonProgressRecord,
   ObserverLinkRecord,
   StoryReadingPosition,
@@ -1283,3 +1285,195 @@ export async function unlinkObserverLink(linkId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }
 }
+
+// ---------- Learner Learning Goals & Study Plans (Secondary UX Profiles) ----------
+
+export async function getFirestoreLearnerGoals(
+  parentId: string,
+  learnerId: string
+): Promise<Record<string, unknown> | null> {
+  if (!db) return null;
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const docPath = `parents/${safeParentId}/learningGoals/${safeLearnerId}`;
+  try {
+    const snap = await getDoc(
+      doc(db, 'parents', safeParentId, 'learningGoals', safeLearnerId)
+    );
+    if (!snap.exists()) return null;
+    const data = snap.data() as Record<string, unknown>;
+    return {
+      ...data,
+      updatedAt: toIsoString(data.updatedAt),
+    };
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) return null;
+    return null;
+  }
+}
+
+export async function saveFirestoreLearnerGoals(
+  parentId: string,
+  learnerId: string,
+  prefs: LearnerGoalPreferences
+): Promise<void> {
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const docPath = `parents/${safeParentId}/learningGoals/${safeLearnerId}`;
+  const ref = doc(
+    requireDb(),
+    'parents',
+    safeParentId,
+    'learningGoals',
+    safeLearnerId
+  );
+  try {
+    const existing = await getDoc(ref);
+    const sanitizedGoals = prefs.goals.slice(0, 6).map((g, idx) => ({
+      goalId: g.goalId,
+      priority: clampInt(g.priority || idx + 1, 1, 10),
+      status: g.status,
+      ...(g.targetLocale ? { targetLocale: sanitizeLocale(g.targetLocale, 'en') } : {}),
+      ...(g.targetLevel ? { targetLevel: g.targetLevel } : {}),
+      ...(g.targetBand ? { targetBand: sanitizeText(g.targetBand, 24, '') } : {}),
+      targetDate: g.targetDate ?? null,
+      createdAt: sanitizeText(g.createdAt, 40, new Date().toISOString()),
+      updatedAt: sanitizeText(g.updatedAt, 40, new Date().toISOString()),
+    }));
+
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        primaryGoalId: prefs.primaryGoalId ?? null,
+        proficiencyLevel: prefs.proficiencyLevel,
+        goals: sanitizedGoals,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        parentId: safeParentId,
+        learnerId: safeLearnerId,
+        primaryGoalId: prefs.primaryGoalId ?? null,
+        proficiencyLevel: prefs.proficiencyLevel,
+        goals: sanitizedGoals,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+
+export function subscribeLearnerGoals(
+  parentId: string,
+  learnerId: string,
+  onChange: (raw: Record<string, unknown> | null) => void
+): Unsubscribe {
+  if (!db) {
+    onChange(null);
+    return () => undefined;
+  }
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const ref = doc(db, 'parents', safeParentId, 'learningGoals', safeLearnerId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onChange(null);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      onChange({
+        ...data,
+        updatedAt: toIsoString(data.updatedAt),
+      });
+    },
+    () => {
+      // Non-fatal fallback to local cache if permission or offline error occurs
+    }
+  );
+}
+
+export async function saveFirestoreStudyPlan(
+  parentId: string,
+  learnerId: string,
+  plan: LearnerStudyPlan
+): Promise<void> {
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const docPath = `parents/${safeParentId}/studyPlans/${safeLearnerId}`;
+  const ref = doc(
+    requireDb(),
+    'parents',
+    safeParentId,
+    'studyPlans',
+    safeLearnerId
+  );
+  try {
+    const existing = await getDoc(ref);
+    const sanitizedTasks = plan.tasks.slice(0, 60).map((t) => ({
+      id: sanitizeId(t.id, 64),
+      title: sanitizeText(t.title, 120, 'Study session'),
+      goalId: t.goalId,
+      skillId: t.skillId,
+      packageId: t.packageId ? sanitizeId(t.packageId, 64) : null,
+      estimatedMinutes: clampInt(t.estimatedMinutes, 5, 180),
+      scheduledDate: sanitizeText(t.scheduledDate, 16, new Date().toISOString().slice(0, 10)),
+      completed: Boolean(t.completed),
+      completedAt: t.completedAt ? sanitizeText(t.completedAt, 40, '') : null,
+      source: t.source,
+    }));
+
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        weeklyMinutesTarget: clampInt(plan.weeklyMinutesTarget, 30, 1200),
+        tasks: sanitizedTasks,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        parentId: safeParentId,
+        learnerId: safeLearnerId,
+        weeklyMinutesTarget: clampInt(plan.weeklyMinutesTarget, 30, 1200),
+        tasks: sanitizedTasks,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+
+export function subscribeStudyPlan(
+  parentId: string,
+  learnerId: string,
+  onChange: (raw: Record<string, unknown> | null) => void
+): Unsubscribe {
+  if (!db) {
+    onChange(null);
+    return () => undefined;
+  }
+  const safeParentId = sanitizeId(parentId, 128);
+  const safeLearnerId = sanitizeId(learnerId, 64);
+  const ref = doc(db, 'parents', safeParentId, 'studyPlans', safeLearnerId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onChange(null);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      onChange({
+        ...data,
+        updatedAt: toIsoString(data.updatedAt),
+      });
+    },
+    () => {
+      // Non-fatal fallback to local cache if permission or offline error occurs
+    }
+  );
+}
+

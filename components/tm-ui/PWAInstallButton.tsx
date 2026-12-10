@@ -47,8 +47,8 @@ export function PWAInstallButton({
   if (isIOS || isMacSafari) {
     const buttonLabel = isIOS
       ? isVi
-        ? 'Cài trên Safari (iPhone / iPad)'
-        : 'Install on Safari (iOS)'
+        ? 'Cài trên iPhone / iPad'
+        : 'Install on iPhone / iPad'
       : isVi
         ? 'Thêm vào Dock (Safari)'
         : 'Add to Dock (Safari)';
@@ -62,8 +62,8 @@ export function PWAInstallButton({
         : 'Install TM-Lingo on macOS Safari';
 
     const modalDescription = isVi
-      ? 'Safari không hiện nút tự động như Chrome, nhưng hỗ trợ cài đầy đủ thành ứng dụng độc lập (PWA) qua 2 bước sau:'
-      : 'Safari uses its built-in share menu instead of an automatic browser pop-up. Follow these 2 steps to install as a standalone app:';
+      ? 'Trên iOS (Safari / Chrome iOS), bạn có thể cài TM-Lingo thành ứng dụng độc lập ngoài Màn hình chính chỉ với 2 bước:'
+      : 'On iOS (Safari / Chrome iOS), install TM-Lingo as a standalone Home Screen app in 2 quick steps:';
 
     return (
       <>
@@ -116,16 +116,16 @@ export function PWAInstallButton({
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <Share className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
                     {isVi
-                      ? 'Chạm biểu tượng Chia sẻ (Share) ở thanh công cụ dưới cùng của Safari.'
-                      : 'Tap the Share icon on the Safari toolbar.'}
+                      ? 'Nhấn biểu tượng Chia sẻ (Share) trên thanh công cụ trình duyệt (Safari / Chrome iOS).'
+                      : 'Tap the Share icon on the browser toolbar (Safari / Chrome iOS).'}
                   </span>
                 </li>
                 <li className="rounded-xl surface-muted p-3">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <PlusSquare className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
                     {isVi
-                      ? 'Cuộn xuống chọn "Thêm vào Màn hình chính" (Add to Home Screen), rồi bấm "Thêm".'
-                      : 'Scroll down, tap "Add to Home Screen", then tap "Add".'}
+                      ? 'Chọn "Thêm vào Màn hình chính" (Add to Home Screen), rồi bấm "Thêm".'
+                      : 'Select "Add to Home Screen", then tap "Add".'}
                   </span>
                 </li>
               </ol>

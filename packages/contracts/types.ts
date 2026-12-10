@@ -202,6 +202,9 @@ export interface LearningPackageSummary {
   summaries: Record<string, string>;
   conceptCount: number;
   status: PublicationWorkflowStatus;
+  goalIds?: LearningGoalId[];
+  skillIds?: LearningSkillId[];
+  estimatedMinutes?: number;
   publishedVersion?: number;
   archivedAt?: string | null;
   updatedAt?: string;
@@ -838,3 +841,98 @@ export interface VoiceSourcesStatus {
     available: boolean;
   };
 }
+
+export type LearnerExperienceProfileId =
+  | 'preschool'
+  | 'primary_lower'
+  | 'primary_upper'
+  | 'middle_school'
+  | 'high_school';
+
+export type LearningGoalId =
+  | 'ielts'
+  | 'school_english'
+  | 'communication'
+  | 'toeic'
+  | 'academic_english'
+  | 'other_languages';
+
+export type LearningSkillId =
+  | 'vocabulary'
+  | 'grammar'
+  | 'listening'
+  | 'speaking'
+  | 'reading'
+  | 'writing';
+
+export type LearningGoalAvailability = 'active' | 'coming_soon' | 'disabled';
+
+export type GoalEmphasisLevel = 'high' | 'medium' | 'exploratory';
+
+export interface LearningGoalCatalogItem {
+  goalId: LearningGoalId;
+  labels: { vi: string; en: string };
+  shortLabels: { vi: string; en: string };
+  descriptions: { vi: string; en: string };
+  recommendedSkills: LearningSkillId[];
+  requiresTargetLocale: boolean;
+  supportsTargetBand: boolean;
+  defaultEmphasis: {
+    middle_school: GoalEmphasisLevel;
+    high_school: GoalEmphasisLevel;
+  };
+  availability: LearningGoalAvailability;
+  matchingPackageCount?: number;
+}
+
+export interface LearnerLearningGoal {
+  goalId: LearningGoalId;
+  priority: number;
+  status: 'active' | 'paused' | 'completed';
+  targetLocale?: string;
+  targetLevel?: LearningLevel;
+  targetBand?: string;
+  targetDate?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LearnerGoalPreferences {
+  learnerId: string;
+  primaryGoalId: LearningGoalId | null;
+  proficiencyLevel: LearningLevel;
+  goals: LearnerLearningGoal[];
+  updatedAt: string;
+}
+
+export interface StudyPlanTask {
+  id: string;
+  title: string;
+  goalId: LearningGoalId;
+  skillId: LearningSkillId;
+  packageId?: string | null;
+  estimatedMinutes: number;
+  scheduledDate: string;
+  completed: boolean;
+  completedAt?: string | null;
+  source: 'recommended' | 'manual' | 'review' | 'assessment';
+}
+
+export interface LearnerStudyPlan {
+  learnerId: string;
+  weeklyMinutesTarget: number;
+  tasks: StudyPlanTask[];
+  updatedAt: string;
+}
+
+export interface ResolvedLearnerExperience {
+  profileId: LearnerExperienceProfileId;
+  ageGroupId: string;
+  ageGroup: AgeGroupConfig | null;
+  gradeLevel: number | null;
+  learningLevel: LearningLevel;
+  uiProfile: AgeGroupUiProfile;
+  availableGoals: LearningGoalId[];
+  isSecondaryProfile: boolean;
+}
+

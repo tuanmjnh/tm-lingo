@@ -494,30 +494,30 @@ export function ParentPanel({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8 min-w-0 w-full">
       <div className="max-w-3xl space-y-2">
-        <h1 className="text-3xl font-bold text-strong">
+        <h1 className="text-2xl sm:text-3xl font-bold text-strong break-words">
           {messages.parent.heading}
         </h1>
-        <p className="text-base text-muted leading-relaxed">
+        <p className="text-sm sm:text-base text-muted leading-relaxed">
           {messages.parent.subtitle}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start min-w-0">
         {/* Left column: Learner Profiles & Independent Locale Settings */}
-        <div className="lg:col-span-7 space-y-6">
-          <section className="rounded-2xl border border-hairline glass p-6 space-y-5">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-lg font-bold text-strong">
+        <div className="lg:col-span-7 min-w-0 space-y-5 sm:space-y-6">
+          <section className="rounded-2xl border border-hairline glass p-4 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base sm:text-lg font-bold text-strong">
                 {messages.parent.profilesHeading}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowCreateForm((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[36px] rounded-xl border border-hairline text-sm font-semibold text-strong hover:bg-surface cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[36px] rounded-xl border border-hairline text-xs sm:text-sm font-semibold text-strong hover:bg-surface cursor-pointer"
               >
-                <Plus className="w-4 h-4" aria-hidden="true" />
+                <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">
                   {messages.parent.addLearner}
                 </span>
@@ -1307,7 +1307,7 @@ export function ParentPanel({
                 </p>
               </div>
 
-              <form onSubmit={handleLinkTeenSubmit} className="flex items-center gap-2">
+              <form onSubmit={handleLinkTeenSubmit} className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
                   type="text"
                   maxLength={6}
@@ -1318,7 +1318,7 @@ export function ParentPanel({
                     )
                   }
                   placeholder={isVi ? 'Nhập mã 6 ký tự (VD: AB3K9P)' : 'Enter 6-char code'}
-                  className="w-full flex-1 font-mono uppercase tracking-widest placeholder:font-sans placeholder:tracking-normal field field-lg"
+                  className="w-full sm:flex-1 font-mono uppercase tracking-widest placeholder:font-sans placeholder:tracking-normal field field-lg"
                 />
                 <button
                   type="submit"
@@ -1327,7 +1327,7 @@ export function ParentPanel({
                     teenInviteInput.trim().length !== 6 ||
                     authUser.emailVerified === false
                   }
-                  className="px-4 py-2.5 min-h-[42px] rounded-xl btn-accent text-xs font-semibold disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  className="px-4 py-2.5 min-h-[42px] rounded-xl btn-accent text-xs font-semibold disabled:opacity-50 whitespace-nowrap cursor-pointer w-full sm:w-auto"
                 >
                   {isVi ? 'Liên kết' : 'Link'}
                 </button>
