@@ -29,7 +29,7 @@ export function buildExtendedK12Packages(): CmsLearningPackage[] {
 
   return [
     // =========================================================================
-    // AGES 6-8 (Tiểu học nền tảng · Lớp 1-3 · A1)
+    // AGES 6-8 (Primary Foundation · Grades 1-3 · A1)
     // =========================================================================
     {
       id: 'lp-food-meals-6-8',
@@ -266,7 +266,7 @@ export function buildExtendedK12Packages(): CmsLearningPackage[] {
     },
 
     // =========================================================================
-    // AGES 9-11 (Tiểu học nâng cao · Lớp 4-5 · A2)
+    // AGES 9-11 (Upper Primary · Grades 4-5 · A2)
     // =========================================================================
     {
       id: 'lp-space-planets-9-11',
@@ -503,7 +503,7 @@ export function buildExtendedK12Packages(): CmsLearningPackage[] {
     },
 
     // =========================================================================
-    // AGES 12-14 (THCS Giao tiếp & Tư duy · Lớp 6-9 · B1)
+    // AGES 12-14 (Middle School Communication & Thinking · Grades 6-9 · B1)
     // =========================================================================
     {
       id: 'lp-digital-tech-12-14',
@@ -740,7 +740,7 @@ export function buildExtendedK12Packages(): CmsLearningPackage[] {
     },
 
     // =========================================================================
-    // AGES 15-18 (THPT Học thuật & IELTS · Lớp 10-12 · B2-C1)
+    // AGES 15-18 (High School Academic & IELTS · Grades 10-12 · B2-C1)
     // =========================================================================
     {
       id: 'lp-climate-economy-15-18',

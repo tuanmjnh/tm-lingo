@@ -1,6 +1,6 @@
 /**
- * Formats an ISO timestamp as a short relative time ("2 minutes ago",
- * "2 phút trước") for provider health labels.
+ * Formats an ISO timestamp as a short relative time (e.g. "2 minutes ago",
+ * localized to the active locale) for provider health labels.
  */
 export function formatRelativeTime(iso: string, locale: string): string {
   const differenceSeconds = Math.round(

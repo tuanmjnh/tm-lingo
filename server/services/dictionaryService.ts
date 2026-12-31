@@ -619,7 +619,7 @@ function findInCmsPackages(
       for (const [, loc] of Object.entries(locs)) {
         const termNorm = cleanToken(loc.term ?? '');
         if (!termNorm) continue;
-        // Match full term or single-word token inside a short phrase (e.g. "con mèo" matches "mèo")
+        // Match full term or single-word token inside a short phrase (e.g. "red apple" matches "apple")
         const termTokens = termNorm.split(/\s+/);
         const matched = candidates.some(
           (cand) => cand === termNorm || (termTokens.length <= 2 && termTokens.includes(cand))

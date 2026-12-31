@@ -312,7 +312,7 @@ export function StoryReader({
     });
   };
 
-  // Sync reader style whenever switching between Truyện kể and Sách nói
+  // Sync reader style whenever switching between Picture Stories and Audiobooks
   useEffect(() => {
     setReaderStyle(isAudiobookSection ? 'audiobook' : 'picture');
     setViewTab('library');
@@ -674,7 +674,7 @@ export function StoryReader({
     );
   }, [stories, isAudiobookSection]);
 
-  // Keep activeStoryId aligned with the active section (Truyện kể vs Sách nói)
+  // Keep activeStoryId aligned with the active section (Picture Stories vs Audiobooks)
   useEffect(() => {
     const pool = sectionStories.length > 0 ? sectionStories : stories;
     if (pool.length === 0) return;

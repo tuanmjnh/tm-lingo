@@ -15,7 +15,7 @@ const PRESCHOOL_EXPERIENCE_MODES: ExperienceMode[] = [
 ];
 
 /**
- * Pedagogically structured Preschool (Ages 3-5 · Mầm non · Pre-A1) curriculum.
+ * Pedagogically structured Preschool (Ages 3-5 · Pre-A1) curriculum.
  * Complements Unit 1 (lp-fruits-a1) and Unit 2 (lp-farm-a1) with 6 core early-childhood
  * topics (25 illustrated bilingual EN/VI concepts) and 4 companion picture stories.
  */

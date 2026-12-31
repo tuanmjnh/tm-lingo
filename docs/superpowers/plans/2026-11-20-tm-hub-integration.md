@@ -1,177 +1,140 @@
-# TM-Lingo v2.0 — Kế hoạch Tích hợp TM-Hub, Firebase Auth & Tự chủ Providers
+# TM-Lingo v2.0 — TM-Hub, Firebase Auth & Self-Managed Providers Integration Plan
 
-**Ngày lập:** 2026-11-20  
-**Tham chiếu kiến trúc:** [TM-Lingo Architecture v2.0](../../TM-Lingo-Architecture-v2.0.md)  
-**Tiền đề đã hoàn tất:** [Next.js 15 Migration Plan](./2026-11-20-nextjs-migration.md)  
-**Trạng thái:** Ready for Execution (6 pha độc lập)
+**Date:** 2026-11-20  
+**Architecture Reference:** [TM-Lingo Architecture v2.0](../../TM-Lingo-Architecture-v2.0.md)  
+**Prerequisite Completed:** [Next.js Migration Plan](./2026-11-20-nextjs-migration.md)  
+**Status:** Historical Reference (completed in 6 phases)
 
----
-
-## 1. Mục tiêu & Ranh giới triển khai
-
-Kế hoạch này hướng dẫn từng bước chuyển đổi TM-Lingo từ trạng thái hiện tại (Next.js 15 + Supabase Auth/Storage + catch-all API + seed admin cục bộ) sang kiến trúc **TM-Lingo v2.0** tinh gọn:
-
-- **TM-Hub (`@tuanmjnh/tm-hub-client`)**: chỉ sử dụng cho **Staff IAM, RBAC/Capabilities, Quản trị nhân sự và Audit Logs**.
-- **Firebase Auth**: xác thực **Phụ huynh (`parent`)** bằng Google Sign-In (`signInWithPopup`) và tùy chọn Email/Mật khẩu; xác minh ID Token ở backend Next.js không cần quyền IAM Firebase.
-- **TM-Lingo tự chủ 100% AI Providers**: dùng **`@tuanmjnh/tm-ai-client`** (`createMongoAIConfigStore`) lưu trong MongoDB `ai_connections` mã hóa AES-256-GCM (`AI_CONFIG_SECRET`) + env fallback.
-- **TM-Lingo tự chủ 100% Storage Providers**: lưu cấu hình **Cloudflare R2 / S3-compatible** trong MongoDB `storage_connections` mã hóa AES-256-GCM (`AI_CONFIG_SECRET`) + env fallback, sau đó **gỡ bỏ hoàn toàn `@supabase/supabase-js`**.
-- **Thông báo gia đình**: giữ 100% nội bộ TM-Lingo (MongoDB + W3C Web Push VAPID), không cần cầu nối đồng bộ 2 chiều với TM-Hub ở Giai đoạn 1.
+> **Note:** `@tuanmjnh/tm-hub-client` has since been removed from the repository and replaced by standalone **`@tuanmjnh/tm-auth` + `@tuanmjnh/tm-core`** backed by **`@tuanmjnh/tm-mongo`** (`server/auth/staffAuth.ts`), with `ROOT_*` / `ADMIN_*` environment-synced staff accounts. This document is preserved in English as a historical record of the v2.0 transition.
 
 ---
 
-## 2. Điều kiện chuẩn bị trước khi bắt đầu
+## 1. Goals & Deployment Boundaries
 
-1. **Trên TM-Hub**:
-   - Đảm bảo đã tạo app với `appId = "tm-lingo"` trên TM-Hub.
-   - Chuẩn bị `HUB_BASE_URL` và cặp xác thực ứng dụng (`HUB_DEVICE_ID` + `HUB_DEVICE_SECRET` hoặc `HUB_APP_SECRET`).
-   - Khai báo các capability của TM-Lingo cho vai trò `admin`, `teacher`, `content_editor`, `reviewer`, `publisher` (hoặc cấp `*` cho tài khoản Super Admin thử nghiệm):
+This plan guided the transition of TM-Lingo from its earlier state (Next.js + Supabase Auth/Storage + catch-all API + local seed admin) to the streamlined **TM-Lingo v2.0** architecture:
+
+- **TM-Hub (`@tuanmjnh/tm-hub-client`):** Used strictly for **Staff IAM, RBAC/Capabilities, Staff Management, and Audit Logs**.
+- **Firebase Auth:** Authenticates **Parents (`parent`)** via Google Sign-In (`signInWithPopup`) and optional Email/Password; verifies ID tokens server-side without Firebase Admin IAM privileges.
+- **100% Self-Managed AI Providers:** Uses **`@tuanmjnh/tm-ai-client`** (`createMongoAIConfigStore`) stored in MongoDB `ai_connections`, encrypted with AES-256-GCM (`AI_CONFIG_SECRET`) + env fallback.
+- **100% Self-Managed Storage Providers:** Stores **Cloudflare R2 / S3-compatible** configuration in MongoDB `storage_connections`, encrypted with AES-256-GCM (`AI_CONFIG_SECRET`) + env fallback, followed by full removal of `@supabase/supabase-js`.
+- **Family Notifications:** Kept 100% internal to TM-Lingo (MongoDB + W3C Web Push VAPID).
+
+---
+
+## 2. Prerequisites
+
+1. **On TM-Hub (historical):**
+   - Create an app with `appId = "tm-lingo"`.
+   - Prepare `HUB_BASE_URL` and app credentials (`HUB_DEVICE_ID` + `HUB_DEVICE_SECRET` or `HUB_APP_SECRET`).
+   - Register capabilities for `admin`, `teacher`, `content_editor`, `reviewer`, and `publisher` (or `*` for Super Admin):
      - `tm-lingo.content.read`, `tm-lingo.content.write`, `tm-lingo.content.review`, `tm-lingo.content.publish`
      - `tm-lingo.media.write`
      - `tm-lingo.notifications.manage`
      - `tm-lingo.providers.manage`
-2. **Trên Firebase**:
-   - Dự án Firebase đã được cấp sẵn trong `firebase-applet-config.json` với Google Sign-In khả dụng.
-   - *(Tùy chọn)* Nếu muốn phụ huynh có thêm tùy chọn đăng nhập Email/Mật khẩu ngoài Google, bật **Email/Password** trong Firebase Console → Authentication → Sign-in method.
-3. **Biến môi trường (Settings → Secrets / `.env`)**:
-   - Sinh khóa 32-byte base64 cho `AI_CONFIG_SECRET` (`openssl rand -base64 32`).
-   - Chuẩn bị thông tin Cloudflare R2 (hoặc S3-compatible): `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`, `OBJECT_STORAGE_PUBLIC_BASE_URL`.
+2. **On Firebase:**
+   - Enable Google Sign-In (and optionally Email/Password) under *Firebase Console → Authentication → Sign-in method*.
+3. **Environment Variables (`.env` / hosting secrets):**
+   - Generate a 32-byte base64 key for `AI_CONFIG_SECRET` (`openssl rand -base64 32`).
+   - Prepare Cloudflare R2 / S3-compatible credentials: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`, `OBJECT_STORAGE_PUBLIC_BASE_URL`.
 
 ---
 
-## 3. Phân rã chi tiết 6 Pha triển khai
+## 3. Six-Phase Breakdown
 
-### Pha 1 — Cài đặt SDK, Chuẩn hóa Env & Tách Domain Route Handlers
+### Phase 1 — Install SDKs, Standardize Env & Split Domain Route Handlers
 
-**Mục tiêu:** Loại bỏ file catch-all API 666 dòng (`src/app/api/v1/[...route]/route.ts`), thiết lập khung guard chuẩn `401` / `403`, cài hai thư viện nền từ `tm-platform`.
+**Goal:** Replace the monolithic catch-all route (`app/api/v1/[...route]/route.ts`) with domain handlers, standardized `401` / `403` guards, and `@tuanmjnh/*` SDKs.
 
-- [x] **Bước 1.1**: Cài đặt `@tuanmjnh/tm-hub-client` và `@tuanmjnh/tm-ai-client` vào `package.json`.
-- [x] **Bước 1.2**: Cập nhật `server/config/env.ts` và `.env.example` bổ sung:
-  - `AI_CONFIG_SECRET`
-  - `HUB_BASE_URL`, `HUB_APP_ID` (default `'tm-lingo'`), `HUB_DEVICE_ID`, `HUB_DEVICE_SECRET`, `HUB_APP_SECRET`
-  - `OBJECT_STORAGE_PUBLIC_BASE_URL`
-- [x] **Bước 1.3**: Tạo helper chuẩn hóa response lỗi và wrapper guard:
-  - `withParentAuth(handler, { allowGuest?: boolean })`: luôn trả `401` khi thiếu/sai token ở route bắt buộc.
-  - `withStaffCapability(capability, handler)`: trả `401` khi chưa có phiên nhân sự, trả `403` khi đã đăng nhập nhưng thiếu capability.
-- [x] **Bước 1.4**: Tách các endpoint hiện có khỏi catch-all thành Domain Route Handlers:
-  - `src/app/api/v1/health/route.ts`
-  - `src/app/api/v1/languages/route.ts` & `src/app/api/v1/voices/route.ts`
-  - `src/app/api/v1/learners/route.ts` & `src/app/api/v1/learners/[learnerId]/preferences/route.ts`
-  - `src/app/api/v1/packages/route.ts`, `src/app/api/v1/lessons/[lessonId]/route.ts`, `src/app/api/v1/lessons/[lessonId]/progress/route.ts`
-  - `src/app/api/v1/activities/[activityId]/answer/route.ts` & `src/app/api/v1/progress/route.ts`
-  - `src/app/api/v1/stories/route.ts`, `src/app/api/v1/stories/[storyId]/route.ts`, `src/app/api/v1/stories/[storyId]/position/route.ts`
-  - `src/app/api/v1/notifications/*`
-  - `src/app/api/v1/admin/*`
-- [x] **Bước 1.5**: Xóa file `src/app/api/v1/[...route]/route.ts` sau khi mọi route mới pass kiểm thử.
+- [x] **Step 1.1:** Install `@tuanmjnh/tm-hub-client` and `@tuanmjnh/tm-ai-client` in `package.json`.
+- [x] **Step 1.2:** Update `server/config/env.ts` and `.env.example` with `AI_CONFIG_SECRET`, Hub variables, and `OBJECT_STORAGE_PUBLIC_BASE_URL`.
+- [x] **Step 1.3:** Add error response helpers and guards (`withParentAuth`, `withStaffCapability`).
+- [x] **Step 1.4:** Split catch-all endpoints into dedicated domain route handlers under `app/api/v1/*` (`health`, `languages`, `voices`, `learners`, `packages`, `lessons`, `activities`, `progress`, `stories`, `notifications/*`, `admin/*`).
+- [x] **Step 1.5:** Remove the catch-all handler after all new routes pass verification.
 
-**Tiêu chí nghiệm thu Pha 1:**
-- `tsc --noEmit` và `next build` đạt 0 lỗi.
-- Toàn bộ endpoint consumer trả `200`; mọi endpoint `/api/v1/admin/*` trả đúng `401` khi chưa đăng nhập và `403` khi thiếu quyền.
+**Exit Criteria:**
+- `tsc --noEmit` and `next build` pass with 0 errors.
+- Public consumer routes return `200`; `/api/v1/admin/*` returns `401` when unauthenticated and `403` when missing permissions.
 
 ---
 
-### Pha 2 — Chuyển xác thực Phụ huynh sang Firebase Auth
+### Phase 2 — Migrate Parent Auth to Firebase Auth
 
-**Mục tiêu:** Thay Supabase Auth bằng Firebase Auth cho toàn bộ khu vực Phụ huynh và Hộp thư thông báo, đảm bảo cách ly hoàn toàn với quyền quản trị.
+**Goal:** Replace Supabase Auth with Firebase Auth across the Parent Area and notification inbox, strictly isolated from admin permissions.
 
-- [x] **Bước 2.1**: Tạo `server/auth/firebaseAuth.ts` xác minh Firebase ID Token ở server (xác minh chữ ký RS256 qua Google JWKS `securetoken@system.gserviceaccount.com` + kiểm tra `aud === projectId`, `iss`, `exp` — không cần quyền IAM Firebase).
-- [x] **Bước 2.2**: Gắn `withParentAuth` vào `/api/v1/learners*`, `/api/v1/progress*`, `/api/v1/stories/*/position`, `/api/v1/notifications/inbox` và `/api/v1/auth/me` (chỉ trả `role: 'parent'`). Tự động upsert bản ghi tối thiểu vào MongoDB `accounts` theo `firebaseUid`.
-- [x] **Bước 2.3**: Cập nhật `src/lib/firebaseAuth.ts` (client) dùng `getAuth` + `GoogleAuthProvider` + `signInWithPopup` (kèm tùy chọn `signInWithEmailAndPassword` / `createUserWithEmailAndPassword` khi Firebase Console bật Email/Password) và `auth.currentUser.getIdToken()`.
-- [x] **Bước 2.4**: Cập nhật `src/shared/apiClient.ts` gửi `Authorization: Bearer <firebaseIdToken>` cho các API gia đình, đồng thời cập nhật `ParentPanel.tsx` và `App.tsx` gỡ phụ thuộc đăng nhập Supabase ở khu vực phụ huynh.
-- [x] **Bước 2.5**: Xóa trang `/auth/callback` của Supabase OAuth sau khi xác nhận popup Google của Firebase chạy ổn định.
+- [x] **Step 2.1:** Create `server/auth/firebaseAuth.ts` verifying Firebase RS256 ID tokens via Google JWKS (`aud === projectId`, `iss`, `exp`).
+- [x] **Step 2.2:** Attach `withParentAuth` to `/api/v1/learners*`, `/api/v1/progress*`, `/api/v1/stories/*/position`, `/api/v1/notifications/inbox`, and `/api/v1/auth/me` (fixed `role: 'parent'`), auto-upserting minimal records in MongoDB `accounts`.
+- [x] **Step 2.3:** Update `lib/firebaseAuth.ts` to use `getAuth`, `GoogleAuthProvider`, `signInWithPopup`, optional Email/Password, and `getIdToken()`.
+- [x] **Step 2.4:** Update `lib/apiClient.ts` to send `Authorization: Bearer <firebaseIdToken>` for family APIs and remove Supabase auth dependencies from `ParentPanel` and `App`.
+- [x] **Step 2.5:** Remove the legacy Supabase OAuth callback page.
 
-**Tiêu chí nghiệm thu Pha 2:**
-- Phụ huynh đăng nhập Google 1 chạm bằng Firebase Auth, tạo/chỉnh hồ sơ bé và lưu tiến độ vào MongoDB `accounts` / `learner_profiles` / `learning_progress`.
-- Dùng Firebase ID Token gọi vào bất kỳ route `/api/v1/admin/*` nào đều bị từ chối (`401`/`403`).
-
----
-
-### Pha 3 — Nối Cổng Quản trị & RBAC / Audit Logs sang TM-Hub IAM
-
-**Mục tiêu:** Chuyển toàn bộ luồng đăng nhập, kiểm quyền, quản trị nhân sự và Audit Logs trong Cổng quản trị TM-Lingo sang TM-Hub qua `@tuanmjnh/tm-hub-client`, gỡ bỏ tài khoản seed admin cục bộ.
-
-- [x] **Bước 3.1**: Tạo `server/auth/hubClient.ts` khởi tạo server-side `createHubClient({ baseUrl: HUB_BASE_URL, appId: HUB_APP_ID, ... })` kèm cơ chế cache JWKS (`hub.auth.jwks()`) và xác minh token nhân sự.
-- [x] **Bước 3.2**: Xây dựng Next.js BFF Auth routes cho nhân sự:
-  - `POST /api/v1/admin/auth/login`: gọi `hub.auth.login()`, set cookie `HttpOnly, SameSite=Lax, Secure` (`tm_lingo_staff_token`, `tm_lingo_staff_refresh`), trả `{ user, capabilities }`.
-  - `POST /api/v1/admin/auth/logout`: gọi `hub.auth.logout()` và xóa cookie.
-  - `GET /api/v1/admin/auth/me`: xác minh cookie (tự refresh 1 lần khi 401), gọi `hub.auth.permissions()`, trả `{ user, capabilities }`.
-- [x] **Bước 3.3**: Xây dựng proxy quản trị nhân sự & kiểm toán:
-  - `GET /api/v1/admin/staff/users` & `PATCH /api/v1/admin/staff/users/[id]` → gọi `hub.users.*` (yêu cầu `users.read` / `users.write`).
-  - `GET /api/v1/admin/staff/roles` → gọi `hub.roles.list()`.
-  - `GET /api/v1/admin/audit-logs` → gọi `hub.logs.list()` (yêu cầu `logs.read`).
-- [x] **Bước 3.4**: Cập nhật `AdminLoginView.tsx` gọi `/api/v1/admin/auth/login` (đăng nhập bằng tài khoản TM-Hub) và cập nhật `AdminWorkspace.tsx` hiển thị phân hệ dựa trên danh sách `capabilities` thực tế từ TM-Hub (bổ sung tab xem **Audit Logs**).
-- [x] **Bước 3.5**: Gỡ bỏ `server/auth/roleStore.ts` (`ensureSeededAdminAccount`) và `SEED_ADMIN_*` sau khi xác thực TM-Hub chạy ổn định.
-
-**Tiêu chí nghiệm thu Pha 3:**
-- Tài khoản quản trị trên TM-Hub đăng nhập vào Cổng quản trị TM-Lingo thành công, cookie `HttpOnly` không đọc được từ `document.cookie`.
-- Tài khoản giáo viên chỉ có `tm-lingo.content.*` không thấy tab **Cấu hình Providers** hay **Nhân sự & Audit Logs**, và gọi thẳng API sẽ nhận `403`.
+**Exit Criteria:**
+- Parents sign in with Google via Firebase Auth, manage learner profiles, and persist progress.
+- Calling any `/api/v1/admin/*` route with a Firebase ID token is rejected (`401`/`403`).
 
 ---
 
-### Pha 4 — Tự quản trị AI Providers trong TM-Lingo (`@tuanmjnh/tm-ai-client`)
+### Phase 3 — Connect Admin Portal, RBAC & Audit Logs to TM-Hub IAM
 
-**Mục tiêu:** Cho phép Admin của TM-Lingo tự quản trị đầy đủ kết nối AI & model catalogue ngay trong MongoDB của dự án mà không cần TM-Hub.
+**Goal:** Route staff login, permission checks, staff management, and audit logs through TM-Hub via `@tuanmjnh/tm-hub-client`.
 
-- [x] **Bước 4.1**: Tạo `server/providers/aiManager.ts`:
-  - Khởi tạo `createMongoAIConfigStore(db, 'tm-lingo-system')` từ `@tuanmjnh/tm-ai-client`.
-  - Mã hóa API key bằng `sealSecret(AI_CONFIG_SECRET, apiKey)` trước khi `upsertConnection`, giải mã bằng `openSecret` chỉ tại runtime server khi gọi AI.
-  - Cài đặt fallback mềm sang `process.env.GEMINI_API_KEY` khi `ai_connections` chưa có kết nối nào.
-  - Bọc thêm interface `ImageGenerationProvider` và `TtsProvider` dùng cùng cấu hình kết nối đã giải mã.
-- [x] **Bước 4.2**: Tạo Domain Route Handlers (`tm-lingo.providers.manage`):
-  - `GET /api/v1/admin/providers/ai` (chỉ trả `hasKey`, provider, models, trạng thái — không bao giờ trả `apiKeyCipher` hay plaintext).
-  - `POST /api/v1/admin/providers/ai` & `DELETE /api/v1/admin/providers/ai/[id]`.
-  - `POST /api/v1/admin/providers/ai/[id]/test` (kiểm tra kết nối trực tiếp tới provider và cập nhật danh sách model).
-  - `PATCH /api/v1/admin/providers/ai/[id]/models` (bật/tắt model & chọn model mặc định theo tác vụ `text | structured | image | tts`).
-- [x] **Bước 4.3**: Xây tab **AI Providers** trong `AdminWorkspace.tsx` (danh sách kết nối, form thêm/cập nhật khóa một chiều, nút **Kiểm tra kết nối**, chọn model khả dụng, đủ 4 trạng thái loading/empty/error/success).
+- [x] **Step 3.1:** Create `server/auth/hubClient.ts` with cached JWKS verification.
+- [x] **Step 3.2:** Build Next.js BFF auth routes (`/api/v1/admin/auth/login`, `/logout`, `/me`) issuing `HttpOnly, SameSite=Lax, Secure` cookies.
+- [x] **Step 3.3:** Build staff management & audit log proxies (`/api/v1/admin/staff/users`, `/roles`, `/audit-logs`).
+- [x] **Step 3.4:** Update `AdminLoginView.tsx` and `AdminWorkspace.tsx` to render sections strictly by active capabilities.
+- [x] **Step 3.5:** Remove legacy local seed admin helpers (`ensureSeededAdminAccount`, `SEED_ADMIN_*`).
 
-**Tiêu chí nghiệm thu Pha 4:**
-- Admin thêm API key Gemini/OpenAI/Anthropic trong UI → kiểm tra MongoDB `ai_connections` xác nhận lưu dạng `apiKeyCipher` đã mã hóa (không có plaintext).
-- Nhấn **Kiểm tra kết nối** trả kết quả thành công/thất bại rõ ràng; API response không chứa khóa gốc.
+**Exit Criteria:**
+- Staff accounts sign in using `HttpOnly` cookies inaccessible from `document.cookie`.
+- Teacher accounts with only `tm-lingo.content.*` cannot view provider or audit panels and receive `403` when calling those APIs directly.
 
 ---
 
-### Pha 5 — Tự quản trị Storage Providers (Cloudflare R2 / S3) & Gỡ Supabase
+### Phase 4 — Self-Managed AI Providers (`@tuanmjnh/tm-ai-client`)
 
-**Mục tiêu:** Chuyển toàn bộ kho học liệu ảnh/audio sang Storage Providers tự quản trị trong MongoDB (`storage_connections`), mặc định Cloudflare R2 ($0 egress), và gỡ bỏ hoàn toàn Supabase khỏi dự án.
+**Goal:** Let TM-Lingo admins manage AI connections and model catalogs directly in MongoDB.
 
-- [x] **Bước 5.1**: Cài `@aws-sdk/client-s3` (nhẹ, chuẩn cho Cloudflare R2 và AWS S3).
-- [x] **Bước 5.2**: Tạo `server/providers/storageManager.ts`:
-  - `StorageConfigStore` thao tác trên MongoDB `storage_connections`, mã hóa `{ accessKeyId, secretAccessKey }` bằng cùng `sealSecret` / `openSecret` (`AI_CONFIG_SECRET`).
-  - `S3CompatibleStorageAdapter` hỗ trợ `PutObject`, `DeleteObject`, `HeadBucket` (dùng chung cho Cloudflare R2, AWS S3, MinIO/Tigris).
-  - Env fallback sang `OBJECT_STORAGE_*` khi `storage_connections` còn trống.
-- [x] **Bước 5.3**: Tạo Domain Route Handlers (`tm-lingo.providers.manage` & `tm-lingo.media.write`):
-  - `GET/POST/DELETE /api/v1/admin/providers/storage` + `POST /api/v1/admin/providers/storage/[id]/test` + `POST /api/v1/admin/providers/storage/[id]/default`.
-  - Cập nhật `GET/POST/DELETE /api/v1/admin/media` ghi vào Active Default Storage Provider và lưu manifest `learning_assets` (`storageConnectionId`, `objectKey`, `publicUrl`, `locale`, `kind`, `sizeBytes`).
-- [x] **Bước 5.4**: Xây tab **Storage Providers** trong `AdminWorkspace.tsx` (cấu hình R2/S3, kiểm tra kết nối bucket, đặt provider mặc định).
-- [x] **Bước 5.5**: Dọn dẹp hoàn toàn Supabase:
-  - Gỡ `@supabase/supabase-js` khỏi `package.json`.
-  - Xóa `src/lib/supabase.ts`, `server/auth/supabaseAuth.ts`, các biến `SUPABASE_*` / `VITE_SUPABASE_*` cũ khỏi `next.config.ts` và `.env.example`.
+- [x] **Step 4.1:** Create `server/providers/aiManager.ts` wrapping `createMongoAIConfigStore(db, 'tm-lingo-system')`, encrypting keys with `sealSecret`/`openSecret` (`AI_CONFIG_SECRET`), and falling back to `GEMINI_API_KEY`.
+- [x] **Step 4.2:** Add domain route handlers under `/api/v1/admin/providers/ai` (CRUD, `/test`, `/models`) without ever returning plaintext secrets or ciphertexts.
+- [x] **Step 4.3:** Build the **AI Providers** admin UI with connection testing, model selection, and full loading/empty/error/success states.
 
-**Tiêu chí nghiệm thu Pha 5:**
-- Admin cấu hình Cloudflare R2 trong UI → kiểm tra kết nối thành công → tải lên ảnh/audio ở **Thư viện học liệu** và phát lại ngay trên trình duyệt.
-- Không còn bất kỳ import hay biến môi trường Supabase nào trong codebase; `tsc --noEmit` và `next build` đạt 0 lỗi.
+**Exit Criteria:**
+- Stored keys appear encrypted (`apiKeyCipher`) in MongoDB `ai_connections`.
+- API responses never expose raw keys.
 
 ---
 
-### Pha 6 — CMS Học liệu, Truyện kể & AI Content Studio trên 12 Collection MongoDB
+### Phase 5 — Self-Managed Storage Providers (Cloudflare R2 / S3) & Remove Supabase
 
-**Mục tiêu:** Đưa toàn bộ nội dung bài học và truyện từ seed tĩnh lên MongoDB (`learning_packages`, `stories`, `publication_snapshots`) để giáo viên/admin biên soạn trực tiếp và xuất bản ra ứng dụng của bé.
+**Goal:** Move media storage configuration to MongoDB `storage_connections` (default Cloudflare R2) and remove `@supabase/supabase-js`.
 
-- [x] **Bước 6.1**: Khởi tạo schema Zod & migration seed 1 lần đưa dữ liệu mẫu Fruits (`lp-fruits-a1`) và truyện *Fruit Market* vào MongoDB `learning_packages`, `stories`, `publication_snapshots` (idempotent).
-- [x] **Bước 6.2**: Xây dựng API và UI quản trị **Bài học & Từ vựng đa ngôn ngữ** (thêm/sửa concept theo từng locale, gắn ảnh/audio từ `learning_assets`, chọn chế độ trải nghiệm tương thích).
-- [x] **Bước 6.3**: Xây dựng API và UI quản trị **Truyện kể đa ngôn ngữ** (thêm/sửa phân đoạn theo locale, gắn giọng đọc từ Voice Registry).
-- [x] **Bước 6.4**: Xây dựng **AI Content Studio (Quick Production)** gọi `aiManager` nội bộ của TM-Lingo → tạo `generation_jobs` → sinh bản nháp có kiểm định Zod → preview → duyệt (`review`) → tạo `publication_snapshots` bất biến.
+- [x] **Step 5.1:** Install `@aws-sdk/client-s3`.
+- [x] **Step 5.2:** Create `server/providers/storageManager.ts` with AES-256-GCM credential encryption, S3-compatible adapter (`PutObject`, `DeleteObject`, `HeadBucket`), and `OBJECT_STORAGE_*` fallback.
+- [x] **Step 5.3:** Add domain route handlers under `/api/v1/admin/providers/storage` and update `/api/v1/admin/media` to write through the active default storage provider.
+- [x] **Step 5.4:** Build the **Storage Providers** admin UI.
+- [x] **Step 5.5:** Remove `@supabase/supabase-js`, `lib/supabase.ts`, `server/auth/supabaseAuth.ts`, and legacy `SUPABASE_*` env references.
 
-**Tiêu chí nghiệm thu Pha 6:**
-- Giáo viên tạo mới hoặc dùng AI sinh một bài học mới (ví dụ chủ đề *Animals*) ở trạng thái `draft`, chỉnh sửa bản dịch `en`/`vi`, duyệt và xuất bản → bài học xuất hiện ngay ở giao diện học của bé mà không cần sửa code.
+**Exit Criteria:**
+- Admins configure/test buckets, upload media assets, and play/preview them directly in the browser.
+- Zero Supabase imports remain in the runtime codebase.
 
 ---
 
-## 4. Chiến lược kiểm thử & An toàn chuyển đổi
+### Phase 6 — Curriculum CMS, Stories & AI Content Studio
 
-- **Không làm gián đoạn trải nghiệm học hiện tại**: Mỗi pha đều kết thúc ở trạng thái xanh (`tsc --noEmit` + `next build` + smoke test các endpoint cốt lõi).
-- **Kiểm thử bảo mật bắt buộc sau Pha 2 & Pha 3**:
-  - Request không có token → `401` trên mọi route cần đăng nhập.
-  - Firebase Parent token gọi `/api/v1/admin/*` → bị chặn tuyệt đối.
-  - TM-Hub Teacher token gọi `/api/v1/admin/providers/*` → `403`.
-  - API `/api/v1/admin/providers/*` không bao giờ trả `apiKey`, `secretAccessKey` hay `cipher` ra JSON response.
-- **Khả năng rollback**: Các bản phát hành nội dung dùng `publication_snapshots` bất biến, cho phép quay lại phiên bản đã duyệt trước đó tức thì nếu phát hiện lỗi nội dung.
+**Goal:** Store learning packages and stories in MongoDB (`learning_packages`, `stories`, `publication_snapshots`) for editorial authoring and publishing.
+
+- [x] **Step 6.1:** Add Zod schemas and idempotent seed migration for initial sample content (`lp-fruits-a1` and *Fruit Market*).
+- [x] **Step 6.2:** Build API and admin UI for multilingual packages and concepts.
+- [x] **Step 6.3:** Build API and admin UI for multilingual stories and voice bindings.
+- [x] **Step 6.4:** Build **AI Content Studio (Quick Production)** saving `generation_jobs`, validating drafts with Zod, enforcing human review, and publishing immutable `publication_snapshots`.
+
+**Exit Criteria:**
+- Editors author or generate a draft lesson, localize `en`/`vi`, review, and publish so it appears in the learner UI without code changes.
+
+---
+
+## 4. Testing Strategy & Rollback Safety
+
+- Every phase ends green (`tsc --noEmit`, `next build`, and core endpoint smoke checks).
+- Security assertions verify: unauthenticated requests → `401`, parent Firebase tokens blocked from `/api/v1/admin/*`, teacher tokens blocked from `/api/v1/admin/providers/*` (`403`), and zero secret leakage in JSON responses.
+- Immutable `publication_snapshots` enable instant rollback to prior approved content versions.

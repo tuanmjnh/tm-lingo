@@ -6,7 +6,7 @@ shamefullyHoist: true
 strictPeerDependencies: false
 autoInstallPeers: true
 
-# pnpm 11+ thay onlyBuiltDependencies bằng allowBuilds.
+# pnpm 11+ replaces onlyBuiltDependencies with allowBuilds.
 allowBuilds:
   '@firebase/util': true
   esbuild: true

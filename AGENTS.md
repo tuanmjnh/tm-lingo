@@ -1,199 +1,199 @@
-# AGENTS.md — Quy chuẩn bắt buộc cho dự án TM-Lingo
+# AGENTS.md — Mandatory Engineering Standards for TM-Lingo
 
-Mọi AI coding agent và lập trình viên khi làm việc trên `tm-lingo` **BẮT BUỘC** tuân thủ đầy đủ kiến trúc thư mục, ranh giới Client/Server, quy chuẩn UI và quy trình kiểm tra trong tài liệu này.
+Every AI coding agent and developer working on `tm-lingo` **MUST** follow the directory structure, Client/Server boundaries, UI standards, and verification workflow defined in this document.
 
-Tài liệu tham chiếu:
+Reference documentation:
 
 - [docs/TM-Lingo-Architecture-v2.0.md](docs/TM-Lingo-Architecture-v2.0.md)
 - [docs/TM-Lingo-Architecture-v1.1.md](docs/TM-Lingo-Architecture-v1.1.md)
 
 ---
 
-## 1. Cấu trúc thư mục (BẮT BUỘC)
+## 1. Directory Structure (MANDATORY)
 
-Toàn bộ source nằm ở root, **không** dùng thư mục `src/`. Alias `@/*` trỏ về root dự án (`tsconfig.json`).
+All source files live at the repository root—**do not** use a `src/` directory. The `@/*` alias maps to the project root (`tsconfig.json`).
 
-| Đường dẫn | Vai trò |
-|---|---|
-| `app/` | Next.js App Router: page/layout/route handler. `app/globals.css` là entry Tailwind duy nhất. |
-| `app/api/v1/**` | REST API server-only. |
-| `components/tm-ui/` | UI dùng chung toàn app: modal, overlay, loading, logo, PWA, notification, settings. |
-| `components/shell/` | Vỏ ứng dụng: `App.tsx` (state/điều hướng SPA) và `SpaClientShell.tsx`. |
-| `components/<feature>/` | UI theo miền nghiệp vụ: `admin/`, `home/`, `lesson-player/`, `parent/`, `student/`, `story-reader/`, `notifications/`. |
-| `components/experiences/renderers/` | Renderer hoạt động học (activity/lesson experience). |
-| `hooks/` | React hooks dùng chung. |
-| `lib/` | Logic client-safe: `apiClient.ts`, `firebase.ts`, `firebaseAuth.ts`, `firestoreService.ts`, `pushClient.ts`, `offlineQueue.ts`, `learnerRewards.ts`, `appAppearance.ts`, `assetRegistry.ts`… |
-| `lib/i18n/messages.ts` | Chuỗi giao diện đa ngữ (mặc định `vi`). |
-| `lib/audio/` | Web Audio / Speech synthesis phía client. |
-| `server/` | Server-only: `auth/`, `config/env.ts`, `db/mongo.ts`, `data/`, `modules/`, `providers/`, `services/`, `security/`. |
-| `packages/contracts/` | Kiểu dữ liệu & permission dùng chung client/server (`types.ts`, `permissions.ts`). |
-| `scripts/` | Script kiểm tra (`check-client-boundary.mjs`) và tiện ích build. |
-| `docs/` | Kiến trúc, kế hoạch migration. |
-| `public/` | Tài nguyên tĩnh được serve (`/images`, manifest, service worker). |
-| `assets/` | Ảnh nguồn không serve trực tiếp. |
+| Path | Responsibility |
+| --- | --- |
+| `app/` | Next.js App Router: pages, layouts, and route handlers. `app/globals.css` is the single Tailwind CSS entry point. |
+| `app/api/v1/**` | Server-only REST API route handlers. |
+| `components/tm-ui/` | App-wide shared UI primitives: modals, overlays, loading, logo, PWA, notifications, settings. |
+| `components/shell/` | Application shells: `App.tsx` (SPA state/navigation) and `SpaClientShell.tsx` / `AdminShell.tsx`. |
+| `components/<feature>/` | Domain UI modules: `admin/`, `games/`, `home/`, `lesson-player/`, `parent/`, `student/`, `story-reader/`, `notifications/`. |
+| `components/experiences/renderers/` | Trusted learning activity/lesson experience renderers. |
+| `hooks/` | Shared React hooks. |
+| `lib/` | Client-safe logic: `apiClient.ts`, `firebase.ts`, `firebaseAuth.ts`, `firestoreService.ts`, `pushClient.ts`, `offlineQueue.ts`, `learnerRewards.ts`, `appAppearance.ts`, `assetRegistry.ts`, etc. |
+| `lib/i18n/messages.ts` | Multilingual UI strings (default `vi`, supports `en`). |
+| `lib/audio/` | Client-side Web Audio / Speech synthesis utilities. |
+| `server/` | Server-only code: `auth/`, `config/env.ts`, `db/mongo.ts`, `data/`, `modules/`, `providers/`, `services/`, `security/`. |
+| `packages/contracts/` | Shared client/server types and permissions (`types.ts`, `permissions.ts`). |
+| `scripts/` | Verification scripts (`check-client-boundary.mjs`, `verify-ux-oauth-pwa.ts`) and build utilities. |
+| `docs/` | Architecture specifications, setup guides, and migration/implementation plans. |
+| `public/` | Served static assets (`/images`, manifest, service worker, icons). |
+| `assets/` | Source imagery not served directly. |
 
-**Quy tắc import**: dùng alias `@/…` cho mọi import nội bộ (`@/components/tm-ui/AppLoadingScreen`, `@/lib/apiClient`, `@/server/auth/guards`, `@/packages/contracts/types`). Không viết chuỗi `../../../..`.
-
----
-
-## 2. Ranh giới Client / Server (BẮT BUỘC)
-
-1. `app/` (trừ `app/api/**`), `components/`, `lib/`, `hooks/` **tuyệt đối không**:
-   - import `@/server/*`, `mongoose`, `mongodb`, `firebase-admin`, `server-only`;
-   - đọc secret phía server (`MONGODB_URI`, `HUB_APP_SECRET`, `HUB_DEVICE_SECRET`, `AUTH_JWT_SECRET`, `SESSION_SECRET`, `AI_CONFIG_SECRET`, `GEMINI_API_KEY`, `VAPID_PRIVATE_KEY`, `OBJECT_STORAGE_SECRET_KEY`…).
-2. Chỉ `app/api/**` và `server/**` được truy cập DB, secret và SDK server.
-3. Không bao giờ tin `userId`/`parentId` do client gửi lên; server phải suy ra từ session/token đã xác thực.
-4. Không đặt `output: 'standalone'` và không thêm `transpilePackages: ['motion']` vào `next.config.mjs` (xung đột với `@opennextjs/cloudflare`).
-
-Kiểm tra tự động: `npm run check:boundary`.
+**Import rule:** Use the `@/…` alias for all internal imports (`@/components/tm-ui/AppLoadingScreen`, `@/lib/apiClient`, `@/server/auth/guards`, `@/packages/contracts/types`). Do not write relative chains like `../../../..`.
 
 ---
 
-## 3. Tái sử dụng component (Component Reuse First)
+## 2. Client / Server Boundary (MANDATORY)
 
-1. Trước khi viết UI mới, **BẮT BUỘC** tìm trong `components/tm-ui/` và `components/shell/`: `AppLoadingScreen`, `ErrorBoundary`, `OfflineIndicator`, `PWAInstallButton`, `BrandLogo`, `AssetImage`, `ParentalGateModal`, `SettingsSlideover`, `AccountAuthModal`, `NotificationBell`, `StickerBookModal`, `SmartWordReviewModal`, `MascotCompanion`, `DailyGoalProgressRing`, `DailyGoalCelebrationOverlay`, `VoiceAccentControls`, `PronunciationPracticeBar`, `LearningTipOfTheDay`, `Button`, `BentoCard`/`BentoGrid`, `Select` (chọn một giá trị: portal, bàn phím, `optgroup`, `searchable`; `size` sm/md/lg, `className` cho layout của wrapper, `triggerClassName` cho trigger), `SlideOver` (form thêm/sửa), `Modal` (hộp thoại chọn/duyệt danh sách dài, portal + Esc + backdrop), `ConfirmDialog` (xác nhận thao tác nguy hiểm), `ActionMenu` (menu `...` cho thao tác từng dòng), `EmptyState` (trạng thái rỗng).
-2. Khi chưa có component phù hợp:
-   - **Ưu tiên 1**: khái quát hoá component sẵn có trong `components/<feature>/` rồi nâng lên `components/tm-ui/`;
-   - **Ưu tiên 2**: chỉ viết mới trong `components/tm-ui/`, thiết kế theo pattern độc lập (`labels` prop + callback, không gán cứng state nghiệp vụ hay `apiClient` vào UI primitive) để tái sử dụng cho các app khác trong hệ sinh thái TM.
-3. **Cấm** lặp lại markup modal, dropdown, ô nhập mật khẩu, toolbar lọc hoặc bảng thủ công trong từng view nghiệp vụ.
-4. `components/tm-ui/*` là client component (`'use client'` khi cần state/effect); không đặt logic gọi API trực tiếp trong đó — nhận dữ liệu qua props.
+1. `app/` (excluding `app/api/**`), `components/`, `lib/`, and `hooks/` **must never**:
+   - import `@/server/*`, `mongoose`, `mongodb`, `firebase-admin`, or `server-only`;
+   - read server-only secrets (`MONGODB_URI`, `ROOT_PASSWORD`, `ADMIN_PASSWORD`, `AUTH_JWT_SECRET`, `SESSION_SECRET`, `AI_CONFIG_SECRET`, `GEMINI_API_KEY`, `VAPID_PRIVATE_KEY`, `OBJECT_STORAGE_SECRET_KEY`, etc.).
+2. Only `app/api/**` and `server/**` may access databases, secrets, and server SDKs.
+3. Never trust `userId` or `parentId` supplied by the client; the server must derive identity from the verified session/token.
+4. Do not set `output: 'standalone'` and do not add `transpilePackages: ['motion']` in `next.config.mjs` (both conflict with `@opennextjs/cloudflare`).
 
----
-
-## 4. Chuẩn danh sách, thao tác & toolbar
-
-1. Màn hình danh sách dữ liệu (admin CMS, media, audit log, learner…) **BẮT BUỘC** dùng một component dùng chung `components/tm-ui/GridList.tsx` (tạo khi refactor màn hình danh sách đầu tiên) với:
-   - `viewMode: 'list' | 'grid'` + nút chuyển chế độ trên toolbar;
-   - chân danh sách hiển thị tổng bản ghi, spinner chỉ khi `loading`;
-   - trạng thái rỗng dùng component `EmptyState` chung, không viết lại.
-2. Thao tác trên từng dòng/thẻ **LUÔN** gom vào menu thao tác (`ActionMenu`, icon `...` + tooltip) ở cuối hàng / góc trên phải card; desktop hỗ trợ chuột phải (`onContextMenu`), mobile hỗ trợ action sheet khi nhấn giữ.
-3. Toolbar: ô tìm kiếm bên trái, bộ lọc + nút chế độ xem bên phải. Từ 2 bộ lọc phụ trở lên phải gom vào popover để không vỡ layout khi co màn hình.
-4. Mọi hành động xoá / ngắt kết nối / thao tác nguy hiểm phải xác nhận qua dialog (`ParentalGateModal` cho khu vực phụ huynh, `ConfirmDialog` chung cho admin).
+Automated check: `pnpm run check:boundary` (or `npm run check:boundary`).
 
 ---
 
-## 5. UI system — Linear Flat Glassmorphism & Bento (BẮT BUỘC)
+## 3. Component Reuse First
 
-Phong cách UI của TM-Lingo là **Linear-inspired flat glass + Bento**, hoạt động đầy đủ ở cả Dark và Light Mode. Toàn bộ màu sắc, bề mặt và nút lấy từ token trong `app/globals.css`; component nghiệp vụ **không** tự định nghĩa lại bề mặt/nút.
+1. Before writing new UI, **always** search `components/tm-ui/` and `components/shell/`: `AppLoadingScreen`, `ErrorBoundary`, `OfflineIndicator`, `PWAInstallButton`, `BrandLogo`, `AssetImage`, `ParentalGateModal`, `SettingsSlideover`, `AccountAuthModal`, `NotificationBell`, `StickerBookModal`, `SmartWordReviewModal`, `MascotCompanion`, `DailyGoalProgressRing`, `DailyGoalCelebrationOverlay`, `VoiceAccentControls`, `PronunciationPracticeBar`, `LearningTipOfTheDay`, `Button`, `BentoCard`/`BentoGrid`, `Select` (single-value picker: portal, keyboard navigation, `optgroup`, `searchable`; `size` sm/md/lg, `className` for wrapper layout, `triggerClassName` for trigger), `SlideOver` (add/edit forms), `Modal` (long list picker/browser, portal + Esc + backdrop), `ConfirmDialog` (destructive-action confirmation), `ActionMenu` (`...` row action menu), `EmptyState` (empty state), `PasswordInput` (password field with reveal toggle), `GridList` (shared list/grid view).
+2. When no suitable component exists yet:
+   - **Priority 1:** Generalize an existing component in `components/<feature>/` and promote it to `components/tm-ui/`;
+   - **Priority 2:** Create a new component inside `components/tm-ui/` using an independent pattern (`labels` prop + callbacks, no hardcoded business state or direct `apiClient` calls) so it can be reused across the TM ecosystem.
+3. **Never** duplicate modal markup, dropdowns, password inputs, filter toolbars, or manual tables inside feature views.
+4. `components/tm-ui/*` are client components (`'use client'` when using state/effects); keep them free of direct API calls and pass data via props.
 
-### 5.1 Token bề mặt (flat glass)
+---
 
-| Token / class | Dùng cho |
-|---|---|
-| `--app-bg`, `--app-fg` | Nền và màu chữ gốc; body đã có sẵn mesh gradient theo accent |
-| `.glass` / `.surface-card` | Card, panel, khối nội dung: nền mờ + hairline + sheen 1px |
-| `.glass-strong` | Overlay, popover, slideover cần nổi hơn card |
-| `.glass-subtle` | Vùng chứa phụ, hover state, inset panel |
-| `.glass-header` | Header sticky duy nhất của shell |
-| `.glass-nav` | Bottom navigation mobile |
+## 4. Standard Lists, Row Actions & Toolbars
 
-Quy tắc:
-1. Không dùng `bg-white dark:bg-slate-900`, `border-slate-200 dark:border-slate-800` cho bề mặt mới — dùng class glass hoặc token (`var(--glass)`, `var(--hairline)`).
-2. Glass chỉ đặt trên nền có gradient/mesh; **không** đặt `bg-[#...]` đặc lên root div hay `body` vì sẽ làm mất hiệu ứng mờ.
-3. `backdrop-filter` chỉ dùng cho header, bottom nav, overlay và card; không bọc blur lồng nhiều lớp (giảm hiệu năng trên mobile).
-4. Dark mode: mọi token đã có biến thể trong `html.dark`. Component mới không được hard-code màu `slate-*` cho nền/viền; dùng các class ngữ nghĩa ở §5.7 (`.text-strong`, `.text-muted`, `.text-subtle`, `.border-hairline`, `.surface-muted`, `.field`…). Không thêm cặp `bg-white dark:bg-slate-900` hay `text-slate-700 dark:text-slate-300` mới.
+1. Data list screens (admin CMS, media, audit logs, learners, etc.) **MUST** use the shared `components/tm-ui/GridList.tsx` component with:
+   - `viewMode: 'list' | 'grid'` + view toggle button in the toolbar;
+   - footer showing total record count and a spinner only while `loading`;
+   - empty state rendered via the shared `EmptyState` component—never rewritten ad hoc.
+2. Row/card actions **ALWAYS** live inside `ActionMenu` (`...` icon + tooltip) at the end of the row / top-right corner of the card; desktop supports right-click (`onContextMenu`), and mobile supports long-press action sheets.
+3. Toolbars place the search input on the left and filters + view toggle on the right. When there are 2 or more secondary filters, group them into a popover so the layout does not break on narrow viewports.
+4. Every delete / disconnect / destructive action must be confirmed through a dialog (`ParentalGateModal` in the parent area, shared `ConfirmDialog` in admin).
 
-### 5.2 Nút bấm (Buttons)
+---
 
-1. **BẮT BUỘC** dùng `Button` (`components/tm-ui/Button.tsx`) cho mọi nút có hành động:
-   - `variant`: `primary` (hành động chính, dùng `var(--accent-*)`), `secondary` (mặc định, flat glass), `ghost` (nút phụ/icon trong toolbar), `danger` (xoá, huỷ kết nối — luôn kèm confirm dialog).
-   - `size`: `sm` (h-6, toolbar/bảng), `md` (h-7, mặc định), `lg` (h-8, CTA), `icon` (h-6 w-6), `square` (h-9 w-9, nút icon ở header). Không tự thêm `min-h-[44px]`/`py-2.5` để phóng to nút; touch target đã được xử lý ở vùng bấm bao ngoài.
-   - `icon` / `iconRight` (lucide 16–18px), `block` cho nút full-width.
-2. Nút dạng link (`Link` của Next) dùng đúng class: `.btn-accent`, `.btn-glass`, `.btn-ghost`.
-3. Hình thức (đồng bộ tm-admin, flat glass **không nổi 3D**): `rounded-md` (0.375rem), `font-normal` (400), chiều cao **nhỏ gọn** `h-6` (sm, 11px) / `h-7` (md, mặc định, 11.5px) / `h-8` (lg, 12px) / `h-6 w-6` (icon) / `h-9 w-9` (square); nền translucent + viền 1px hairline + `backdrop-filter: blur(12px) saturate(140%)`. **Cấm** `box-shadow`, `inset` sheen, gradient và `filter: brightness` kiểu nổi khối trên nút; chỉ đổi màu nền/viền/chữ trong 150ms.
-4. Trạng thái: hover tăng sáng nhẹ (`filter: brightness`), active dịch 0.5px, disabled `opacity-50` + `pointer-events-none`, focus-visible dùng outline accent sẵn có.
-5. Mỗi màn hình chỉ có **một** nút `primary`; các hành động còn lại là `secondary`/`ghost`.
+## 5. UI System — Linear Flat Glassmorphism & Bento (MANDATORY)
+
+TM-Lingo's visual system is **Linear-inspired flat glass + Bento**, fully supporting both Dark and Light Mode. All colors, surfaces, and buttons come from design tokens in `app/globals.css`; feature components **must not** redefine surfaces or buttons.
+
+### 5.1 Surface Tokens (Flat Glass)
+
+| Token / Class | Usage |
+| --- | --- |
+| `--app-bg`, `--app-fg` | Root background and foreground colors; `body` includes the accent-driven mesh gradient |
+| `.glass` / `.surface-card` | Cards, panels, content blocks: translucent surface + hairline border + 1px sheen |
+| `.glass-strong` | Overlays, popovers, and slideovers needing higher elevation than cards |
+| `.glass-subtle` | Secondary containers, hover states, inset panels |
+| `.glass-header` | Single sticky header of the shell |
+| `.glass-nav` | Mobile bottom navigation bar |
+
+Rules:
+1. Do not use `bg-white dark:bg-slate-900` or `border-slate-200 dark:border-slate-800` for new surfaces—use glass classes or tokens (`var(--glass)`, `var(--hairline)`).
+2. Glass must sit over a gradient/mesh background; **never** apply a solid `bg-[#...]` on the root div or `body` because it destroys the blur effect.
+3. Limit `backdrop-filter` to headers, bottom navigation, overlays, and cards; do not nest multiple blur layers (hurts mobile performance).
+4. Dark mode: every token has an `html.dark` variant. Do not hardcode `slate-*` backgrounds/borders in new components; use semantic classes from §5.7 (`.text-strong`, `.text-muted`, `.text-subtle`, `.border-hairline`, `.surface-muted`, `.field`, etc.). Do not introduce new `bg-white dark:bg-slate-900` or `text-slate-700 dark:text-slate-300` pairs.
+
+### 5.2 Buttons
+
+1. **MUST** use `Button` (`components/tm-ui/Button.tsx`) for every interactive action button:
+   - `variant`: `primary` (main action using `var(--accent-*)`), `secondary` (default, flat glass), `ghost` (secondary/icon toolbar action), `danger` (delete/disconnect—always paired with a confirm dialog).
+   - `size`: `sm` (`h-6`, toolbar/table), `md` (`h-7`, default), `lg` (`h-8`, CTA), `icon` (`h-6 w-6`), `square` (`h-9 w-9`, header icon buttons). Do not manually add `min-h-[44px]` or `py-2.5` to inflate buttons; touch targets are handled by outer hit areas.
+   - `icon` / `iconRight` (Lucide 16–18px), `block` for full-width buttons.
+2. Link-styled actions (Next `<Link>`) must use `.btn-accent`, `.btn-glass`, or `.btn-ghost`.
+3. Visual style (flat glass synced with `tm-admin`, **no 3D bevels**): `rounded-md` (`0.375rem`), `font-normal` (`400`), compact heights `h-6` (`sm`, 11px) / `h-7` (`md`, default, 11.5px) / `h-8` (`lg`, 12px) / `h-6 w-6` (`icon`) / `h-9 w-9` (`square`); translucent fill + 1px hairline border + `backdrop-filter: blur(12px) saturate(140%)`. **Forbidden:** `box-shadow`, inset sheen, gradients, or raised 3D brightness styling on buttons—transition background, border, and text color only over 150ms.
+4. States: subtle hover brightness, `0.5px` active press shift, disabled `opacity-50` + `pointer-events-none`, and existing accent `focus-visible` outline.
+5. Each screen should have **at most one** `primary` button; keep other actions `secondary` or `ghost`.
 
 ### 5.3 Typography
 
-Font: `Bricolage Grotesque` cho display/heading (`--font-display`), `Plus Jakarta Sans` cho body (`--font-body`), nạp bằng `next/font/google` trong `app/layout.tsx` (self-host, weight 400/500/600/700, `display: swap`) — **không** thêm `<link>` Google Fonts thủ công. Không thêm font thứ ba nếu chưa cần.
+Fonts: `Bricolage Grotesque` for display/headings (`--font-display`) and `Plus Jakarta Sans` for body text (`--font-body`), loaded via `next/font/google` in `app/layout.tsx` (self-hosted, weights 400/500/600/700, `display: swap`)—**do not** add manual Google Fonts `<link>` tags or introduce a third font unnecessarily.
 
-Heading: hero `h1` `text-base sm:text-lg font-medium`; page `h1` `text-sm sm:text-base font-medium`; section `h2` `text-xs sm:text-sm font-medium`; card `h3` `text-xs font-medium`. Số liệu/mã dùng `tabular-nums`.
+Heading scale: hero `h1` `text-base sm:text-lg font-medium`; page `h1` `text-sm sm:text-base font-medium`; section `h2` `text-xs sm:text-sm font-medium`; card `h3` `text-xs font-medium`. Use `tabular-nums` for numbers and codes.
 
-### 5.4 Bố cục Bento
+### 5.4 Bento Layout
 
-1. Dùng `BentoGrid` + `BentoCard` (`components/tm-ui/BentoCard.tsx`) hoặc `.bento-grid` + `.bento-span-*` (1–12 cột desktop, 2 cột mobile).
-2. `BentoCard` padding `p-4 sm:p-5` (hero `p-5 sm:p-6`); truyền layout flex qua `className`, không sửa padding bên trong bằng tay.
-3. Một Bento grid nên có 1–2 tile lớn (span 6–8) và các tile nhỏ (span 3–4); không chia đều 12 cột thành 12 tile bằng nhau.
-4. Mobile: tile tự giãn 2 cột; nội dung quan trọng nhất nằm ở tile đầu tiên.
+1. Use `BentoGrid` + `BentoCard` (`components/tm-ui/BentoCard.tsx`) or `.bento-grid` + `.bento-span-*` (1–12 columns on desktop, 2 columns on mobile).
+2. `BentoCard` padding is `p-4 sm:p-5` (hero `p-5 sm:p-6`); pass flex layout utilities via `className` rather than overriding internal padding manually.
+3. A Bento grid should feature 1–2 large tiles (span 6–8) paired with smaller tiles (span 3–4)—avoid splitting 12 columns into 12 equal tiles.
+4. On mobile, tiles expand to 2 columns; place the most important content in the first tile.
 
-### 5.5 Scrollbar
+### 5.5 Scrollbars
 
-1. Scrollbar mảnh dùng token, đã định nghĩa toàn cục trong `app/globals.css`: Chromium/WebKit `10px`, thumb 4px bo tròn (`--hairline-strong`), hover pha accent; Firefox `scrollbar-width: thin` + `scrollbar-color`.
-2. Không tự style lại scrollbar trong component; chỉ dùng `.no-scrollbar` khi cần ẩn (carousel, tab ngang).
-3. Vùng cuộn phải có `min-h-0` và chiều cao xác định để scrollbar hoạt động đúng.
+1. Slim token-based scrollbars are defined globally in `app/globals.css`: Chromium/WebKit `10px`, rounded 4px thumb (`--hairline-strong`), accent-tinted on hover; Firefox `scrollbar-width: thin` + `scrollbar-color`.
+2. Do not re-style scrollbars inside individual components; use `.no-scrollbar` only when hiding is required (carousels, horizontal tab strips).
+3. Scroll containers must specify `min-h-0` and a bounded height so scrolling works reliably.
 
-### 5.6 Layout & chuyển động
+### 5.6 Layout & Motion
 
-1. Container page `max-w-[1200px]`, `data-scroll-behavior="smooth"`, vùng cuộn có `min-h-0`.
-2. Mobile ưu tiên dùng một tay: bottom navigation kính, safe-area `env(safe-area-inset-bottom)`.
-3. Chuyển động 160–200ms, easing `cubic-bezier(0.16, 1, 0.3, 1)`; luôn tôn trọng `prefers-reduced-motion` (đã xử lý toàn cục).
+1. Page container `max-w-[1200px]`, `data-scroll-behavior="smooth"`, scroll regions with `min-h-0`.
+2. Mobile-first one-handed ergonomics: glass bottom navigation respecting `env(safe-area-inset-bottom)`.
+3. Motion duration `160–200ms`, easing `cubic-bezier(0.16, 1, 0.3, 1)`; always respect `prefers-reduced-motion` (handled globally).
 
-### 5.7 Class ngữ nghĩa dùng chung (bắt buộc thay cho utility màu literal)
+### 5.7 Shared Semantic Classes (Mandatory Over Literal Color Utilities)
 
-Mọi class dưới đây nằm trong `app/globals.css` và tự đổi theo Light/Dark + accent preset. **Không** viết lại màu literal (`slate-*`, `sky-*`, `emerald-*`, `amber-*`, `rose-*`) trong component mới.
+All classes below live in `app/globals.css` and adapt automatically across Light/Dark themes and accent presets. **Do not** write literal Tailwind colors (`slate-*`, `sky-*`, `emerald-*`, `amber-*`, `rose-*`) in new components.
 
-| Nhóm | Class | Thay cho |
-|---|---|---|
-| Chữ | `.text-strong`, `.text-muted`, `.text-subtle` | `text-slate-900/700`, `text-slate-600/500`, `text-slate-400` (kèm `dark:`) |
-| Viền | `.border-hairline`, `.border-hairline-strong`, `.divide-hairline` | `border-slate-100/200/300`, `divide-slate-100` |
-| Bề mặt phụ | `.surface-muted`, `.surface-muted-strong` | `bg-slate-50`, `bg-slate-100` |
-| Ô nhập | `.field` (+ `.field-sm`, `.field-lg`, `.field-icon`, `textarea.field`, `select.field`) | `w-full min-h-[38px] rounded-xl border … px-3 text-sm` |
-| Chiều cao control | `.control-h-xs` (34px), `.control-h-sm` (36px), `.control-h` (38px), `.control-h-lg` (42px) | `min-h-[34/36/38/42px]` |
+| Category | Class | Replaces |
+| --- | --- | --- |
+| Text | `.text-strong`, `.text-muted`, `.text-subtle` | `text-slate-900/700`, `text-slate-600/500`, `text-slate-400` (with `dark:`) |
+| Borders | `.border-hairline`, `.border-hairline-strong`, `.divide-hairline` | `border-slate-100/200/300`, `divide-slate-100` |
+| Muted surfaces | `.surface-muted`, `.surface-muted-strong` | `bg-slate-50`, `bg-slate-100` |
+| Form fields | `.field` (+ `.field-sm`, `.field-lg`, `.field-icon`, `textarea.field`, `select.field`) | `w-full min-h-[38px] rounded-xl border … px-3 text-sm` |
+| Control heights | `.control-h-xs` (34px), `.control-h-sm` (36px), `.control-h` (38px), `.control-h-lg` (42px) | `min-h-[34/36/38/42px]` |
 | Accent | `.bg-accent-solid`, `.bg-accent-soft`, `.text-accent`, `.border-accent`, `.hover:text-strong`, `.hover:bg-surface` | `bg-sky-600 hover:bg-sky-700`, `bg-sky-50`, `text-sky-700` |
-| Thẻ đang chọn | `.surface-selected` | `ring-1 ring-inset border-accent` (ring mặc định là `currentColor` → halo trắng ở dark) |
-| Trạng thái | `.notice`, `.notice-warning/-danger/-success`, `.text-success/-warning/-danger`, `.border-*`, `.bg-*-soft` | `bg-amber-50 border-amber-200 text-amber-800`, `bg-emerald-50`… |
-| Lớp phủ / đổ bóng | `.scrim`, `.surface-dim`, `.shadow-soft`, `.shadow-overlay`, `.track-inactive` | `bg-slate-900/50`, `bg-slate-900/20`, `shadow-xs`, `shadow-xl`, `bg-slate-300` |
-| Bề mặt nền | `.surface-base`, `.surface-base-strong`, `.border-strong`, `.bg-invert` | `bg-white`, `bg-white/90`, `border-slate-900`, `bg-slate-900 text-white` |
+| Selected card | `.surface-selected` | `ring-1 ring-inset border-accent` (default ring uses `currentColor` → white halo in dark mode) |
+| Status | `.notice`, `.notice-warning/-danger/-success`, `.text-success/-warning/-danger`, `.border-*`, `.bg-*-soft` | `bg-amber-50 border-amber-200 text-amber-800`, `bg-emerald-50`, etc. |
+| Overlays / shadows | `.scrim`, `.surface-dim`, `.shadow-soft`, `.shadow-overlay`, `.track-inactive` | `bg-slate-900/50`, `bg-slate-900/20`, `shadow-xs`, `shadow-xl`, `bg-slate-300` |
+| Base surfaces | `.surface-base`, `.surface-base-strong`, `.border-strong`, `.bg-invert` | `bg-white`, `bg-white/90`, `border-slate-900`, `bg-slate-900 text-white` |
 
-Quy tắc:
-1. Chiều cao, màu, bo góc của ô nhập và nút lấy từ token/biến (`--control-*`, `--field-*`) — muốn đổi toàn app thì sửa `app/globals.css`, không sửa từng màn.
-2. Ô mật khẩu **BẮT BUỘC** dùng `PasswordInput` (`components/tm-ui/PasswordInput.tsx`): có nút hiện/ẩn, `aria-label` cho ô nhập, `inputSize` khớp `field-sm/md/lg`.
-3. Class ngữ nghĩa là CSS thường (không thuộc layer Tailwind) nên **không** gắn biến thể Tailwind lên chúng (`hover:text-strong` phải dùng đúng class đã định nghĩa sẵn trong globals, không tự viết `focus:text-strong`).
-
----
-
-## 6. Form, validation & overlay
-
-1. Mọi ô nhập có `maxLength` hợp lý; validate bằng **Zod** (`zod` đã có trong dependencies) trước khi gọi API.
-2. Mọi modal / slideover / popover phải render qua **React Portal** (`createPortal`) ra `document.body` để không kẹt `z-index` trong card/bảng; đóng được bằng `Esc` và click backdrop.
-3. Không dùng `position: absolute` cho overlay trong bảng/card. Không tự viết `<select>` native cho bộ lọc phức tạp — dùng component chọn chung trong `components/tm-ui/`.
-4. Trạng thái loading/empty/error phải hiển thị rõ ràng; không để màn hình trắng khi gọi API.
+Rules:
+1. Input and button heights, colors, and radii derive from tokens/variables (`--control-*`, `--field-*`)—change them globally in `app/globals.css`, not per screen.
+2. Password fields **MUST** use `PasswordInput` (`components/tm-ui/PasswordInput.tsx`): reveal toggle, accessible `aria-label`, and `inputSize` matching `field-sm/md/lg`.
+3. Semantic classes are plain CSS (outside Tailwind layers), so **do not** prefix them with arbitrary Tailwind variants (use the predefined `.hover:text-strong` from `globals.css` rather than inventing `focus:text-strong`).
 
 ---
 
-## 7. Dữ liệu thật & lưu trữ
+## 6. Forms, Validation & Overlays
 
-1. **Không** khởi tạo state nghiệp vụ bằng dữ liệu demo `INITIAL_*`. Mọi màn hình đọc/ghi qua `/api/v1/*` (server) hoặc Firestore (client, khi đã đăng nhập Firebase).
-2. Hai nguồn dữ liệu hợp lệ: **Firestore** cho tài khoản parent/student (real-time, offline), **MongoDB** cho CMS/admin/người dùng staff.
-3. Nếu MongoDB chưa cấu hình, hệ thống chạy in-memory (`/api/v1/health` báo `databaseMode: "in-memory"`) — mọi thay đổi mất khi restart. Không coi in-memory là môi trường production.
-4. Ghi offline phải đi qua `lib/offlineQueue.ts`; không tự thêm cơ chế queue riêng.
-5. Serializer backend phải chịu được dữ liệu cũ/kế thừa (field thiếu, kiểu lệch), không crash khi gặp bản ghi legacy.
-6. **Provider catalog** (AI + storage): built-in nằm trong `server/providers/providerCatalog.ts`, custom lưu ở collection `provider_definitions`. Adapter (cách chuẩn hoá endpoint/credentials, test, upload, delete) nằm trong `server/providers/registry.ts` — hiện có `s3`, `supabase`, `cloudinary`, `uploadthing`. Adapter UploadThing dùng token (UTApi) và file công khai `*.ufs.sh`; các adapter S3-family dùng key S3 thuần. Adapter Cloudinary gọi REST (`/auto/upload`, `/<type>/destroy`) và lưu `storagePath` dạng `<resource_type>:<public_id>`; các adapter khác dùng key S3 thuần. Form admin dựng động từ `fields[]` của `ProviderDefinitionView` — không hard-code input theo từng provider, không dùng enum provider cố định trong zod/component. Muốn thêm nguồn mới: thêm definition (built-in hoặc custom qua `/api/v1/admin/providers/catalog`) hoặc thêm adapter, không sửa panel.
-7. **Thư viện học liệu** nhận 3 loại: `image` (PNG/JPEG/WEBP/GIF, ≤10MB), `audio` (MP3/WAV/OGG/WEBM/M4A, ≤10MB), `document` (PDF/DOCX/XLSX/PPTX/DOC/TXT/CSV/MD/ZIP, ≤25MB). Allowlist nằm ở `server/modules/storage.ts`; đừng nới MIME ở client mà bỏ qua server.
-8. **Provider UI tách module**: `components/admin/providers/AiProvidersPanel.tsx` và `StorageProvidersPanel.tsx` (dùng chung `ProviderFieldInputs`). Hai panel render trực tiếp trong AdminWorkspace dưới hai section riêng: `ai-providers` và `storage-providers` (không còn tab switcher). Thêm/sửa/đổi khóa mở trong `SlideOver`, thao tác dòng nằm ở `ActionMenu`, xác nhận xóa ở `ConfirmDialog`. Danh sách model không render hết ra card: card chỉ hiện model mặc định hiện tại và nút mở `Modal` chọn model (có tìm kiếm), lưu bằng `updateAIProviderModels`. Trang kho lưu trữ render toàn bộ catalog (`supportedProviders`) thành grid card; mỗi card có nút "Kết nối nhanh" khi `quickConnect[key]` báo env đã đủ, nút cấu hình thủ công mở `SlideOver` với provider đã chọn, và badge "Đã kết nối" theo connection đang hoạt động.
+1. Add sensible `maxLength` attributes to all inputs and validate with **Zod** (`zod` is already installed) before calling APIs.
+2. Render every modal, slideover, and popover through a **React Portal** (`createPortal`) into `document.body` to avoid `z-index` trapping inside cards/tables; support `Esc` and backdrop click to close.
+3. Do not use `position: absolute` for overlays inside tables/cards. Do not hand-roll native `<select>` elements for complex filters—use the shared `Select` component in `components/tm-ui/`.
+4. Always handle loading, empty, and error states clearly; never render a blank screen during API calls.
 
 ---
 
-## 8. Xác thực & phân quyền
+## 7. Real Data & Storage
 
-1. Hai luồng độc lập: **consumer** (Firebase Auth — parent 3–11, student 12–18) và **staff** (`@tuanmjnh/tm-auth` độc lập qua `server/auth/staffAuth.ts`, tự quản lý tài khoản trên MongoDB qua `@tuanmjnh/tm-mongo` và đồng bộ `ROOT_*` / `ADMIN_*` từ env). Không trộn session của hai luồng.
-2. Route admin bắt buộc đi qua `server/auth/guards.ts`; kiểm tra role/permission từ `packages/contracts/permissions.ts`.
-3. Không trả secret/connection string ra response; response cá nhân hoá phải `Cache-Control: private, no-store`.
-
----
-
-## 9. i18n & nội dung
-
-1. Chuỗi UI tập trung ở `lib/i18n/messages.ts`; mặc định `vi`, hỗ trợ `en`. Không hard-code chuỗi tiếng Việt rải rác trong component mới.
-2. Nội dung học (bài học, truyện) đến từ CMS/API, không nhúng vào component.
-3. Nội dung cho trẻ 3–5 tuổi phải qua bước safety review của CMS trước khi publish.
+1. **Do not** initialize business state with demo `INITIAL_*` mock data. Every screen reads/writes through `/api/v1/*` (server) or Firestore (client, when signed in with Firebase).
+2. Two valid data stores: **Firestore** for parent/student consumer accounts (real-time, offline) and **MongoDB** (via `@tuanmjnh/tm-mongo`) for CMS, admin, staff accounts, media metadata, and notifications.
+3. When MongoDB is not configured, the server falls back to in-memory mode (`/api/v1/health` reports `databaseMode: "in-memory"`)—all writes are lost on restart. Never treat in-memory mode as production.
+4. All offline writes must go through `lib/offlineQueue.ts`; do not create a separate queue mechanism.
+5. Backend serializers must tolerate legacy/inherited records (missing fields, mismatched types) without crashing.
+6. **Provider catalog** (AI + storage): built-in definitions live in `server/providers/providerCatalog.ts`; custom ones are stored in the `provider_definitions` collection. Adapters (endpoint/credential normalization, connection test, upload, delete) live in `server/providers/registry.ts`—currently `s3`, `supabase`, `cloudinary`, and `uploadthing`. UploadThing uses tokens (UTApi) with public `*.ufs.sh` files; Cloudinary uses REST (`/auto/upload`, `/<type>/destroy`) storing `storagePath` as `<resource_type>:<public_id>`; S3-family adapters use plain S3 keys. Admin forms render dynamically from `fields[]` on `ProviderDefinitionView`—never hardcode provider-specific inputs or fixed provider enums in Zod schemas or components. To add a provider, add a definition (built-in or custom via `/api/v1/admin/providers/catalog`) or an adapter without editing panels.
+7. **Media library** accepts 3 asset kinds: `image` (PNG/JPEG/WEBP/GIF, ≤10 MB), `audio` (MP3/WAV/OGG/WEBM/M4A, ≤10 MB), and `document` (PDF/DOCX/XLSX/PPTX/DOC/TXT/CSV/MD/ZIP, ≤25 MB). Allowlists live in `server/modules/storage.ts`; never relax MIME checks on the client while skipping the server.
+8. **Modular Provider UI:** `components/admin/providers/AiProvidersPanel.tsx` and `StorageProvidersPanel.tsx` (sharing `ProviderFieldInputs`) render directly in `AdminWorkspace` under separate `ai-providers` and `storage-providers` sections (no tab switcher). Add/edit/rotate keys open in `SlideOver`, row actions live in `ActionMenu`, and delete confirmations use `ConfirmDialog`. Cards display only the current default model plus a button opening a searchable model-picker `Modal` (persisted via `updateAIProviderModels`). The storage page renders the full catalog (`supportedProviders`) as a grid of cards with a **Quick Connect** button whenever `quickConnect[key]` reports sufficient env vars, a manual config button opening `SlideOver` preselected to that provider, and a **Connected** badge for active connections.
 
 ---
 
-## 10. Kiểm tra bắt buộc trước khi hoàn tất
+## 8. Authentication & Authorization
 
-Chạy và đảm bảo **tất cả** thoát với code `0` (dùng `pnpm run …` ở local, `npm run …` trên Google AI Studio):
+1. Two strictly isolated auth flows: **consumer** (Firebase Auth — parents of ages 3–11, independent students ages 12–18) and **staff** (standalone `@tuanmjnh/tm-auth` + `@tuanmjnh/tm-core` via `server/auth/staffAuth.ts`, managing staff accounts in MongoDB via `@tuanmjnh/tm-mongo` and auto-syncing `ROOT_*` / `ADMIN_*` accounts from environment variables). Never mix sessions between the two flows.
+2. All admin routes must go through `server/auth/guards.ts` and enforce roles/permissions from `packages/contracts/permissions.ts`.
+3. Never return secrets, connection strings, or `passwordHash` values in API responses; personalized responses must send `Cache-Control: private, no-store`.
+
+---
+
+## 9. i18n & Content
+
+1. User-facing UI strings live centrally in `lib/i18n/messages.ts` (default `vi`, supports `en`). Do not scatter hardcoded UI copy inside new components.
+2. Learning content (lessons, stories) comes from the CMS/API—never embed it in UI components.
+3. Content targeting ages 3–5 must pass the CMS safety review step before publishing.
+
+---
+
+## 10. Required Checks Before Finishing
+
+Run and confirm **all** exit with code `0` (use `pnpm run …` locally, `npm run …` in Google AI Studio):
 
 ```bash
 pnpm run typecheck      # tsc --noEmit
@@ -201,20 +201,20 @@ pnpm run lint           # eslint . (eslint-config-next + firestore rules)
 pnpm run check:boundary # node scripts/check-client-boundary.mjs
 ```
 
-Trước khi bàn giao thay đổi lớn: `pnpm run build` phải pass.
+Before handing off major changes, `pnpm run build` must pass.
 
-Lưu ý môi trường:
+Environment notes:
 
-- **Quy ước 1 lockfile duy nhất (`pnpm-lock.yaml`) — BẮT BUỘC**:
-  - Chỉ giữ và commit duy nhất `pnpm-lock.yaml`; tuyệt đối **không** commit `package-lock.json`, `bun.lock`, `bun.lockb` hoặc `yarn.lock` (đã chặn trong `.gitignore`).
-  - Mọi thay đổi trong `package.json` phải đồng bộ `pnpm-lock.yaml` bằng `pnpm install` (hoặc `pnpm install --lockfile-only`) trong cùng lần sửa/commit.
-  - Nếu công cụ bên ngoài (như Google AI Studio dùng `npm`/`bun`) có sửa `package.json`, cần chạy `pnpm install` ở local rồi commit cả `package.json` + `pnpm-lock.yaml` trước khi push lên GitHub CI (`pnpm install --frozen-lockfile`).
-  - Không đặt `"packageManager"` cố định trong `package.json` và không tạo `.npmrc` chứa key riêng của pnpm; không chạy `npm install` đè lên `node_modules` do pnpm tạo.
-- **pnpm 11+**: mọi setting (`shamefullyHoist`, `strictPeerDependencies`, `autoInstallPeers`, `overrides`, `allowBuilds`) nằm trong `pnpm-workspace.yaml`, **không** đặt trong `package.json` hay `.npmrc`. `onlyBuiltDependencies` đã bị bỏ; thêm gói cần postinstall vào `allowBuilds` với giá trị `true`.
-- Dev server: `pnpm run dev:local` hoặc `pnpm exec next dev --hostname 127.0.0.1 --port 3111` (AI Studio: `bun run dev` / `npm run dev`). Next.js 16 chỉ nhận `--hostname`/`-H`, **không** nhận `--host`.
-- Env được Next.js nạp tự động từ `.env` / `.env.local` (và Cloudflare/Vercel/Netlify inject `process.env` lúc runtime); không tự gọi `dotenv` trong code server. Cấu hình Firebase đọc 100% từ biến môi trường `NEXT_PUBLIC_FIREBASE_*` / `FIREBASE_PROJECT_ID`, **không** dùng `firebase-applet-config.json`.
-- Deploy hỗ trợ Cloudflare (`pnpm run cf-build` → `wrangler`), Vercel, Netlify (`next build`). Không commit `.env*` (trừ `.env.example`) hoặc `firebase-applet-config.json`.
-- **Nợ kỹ thuật đã biết**: 4 rule tư vấn của React Compiler (`react-hooks/set-state-in-effect`, `refs`, `purity`, `immutability`) đang tắt trong `eslint.config.js` vì codebase chưa chuyển sang pattern của React Compiler; bật lại khi refactor state/effect.
+- **Single lockfile convention (`pnpm-lock.yaml`) — MANDATORY:**
+  - Keep and commit **only** `pnpm-lock.yaml`; never commit `package-lock.json`, `bun.lock`, `bun.lockb`, or `yarn.lock` (ignored in `.gitignore`).
+  - Every edit to `package.json` must synchronize `pnpm-lock.yaml` via `pnpm install` (or `pnpm install --lockfile-only`) in the same commit.
+  - If an external tool (such as Google AI Studio using `npm`/`bun`) modifies `package.json`, run `pnpm install` locally and commit both `package.json` and `pnpm-lock.yaml` before pushing to GitHub CI (`pnpm install --frozen-lockfile`).
+  - Do not set a fixed `"packageManager"` field in `package.json` or create a `.npmrc` with pnpm-specific keys; do not run `npm install` over a pnpm-managed `node_modules`.
+- **pnpm 11+:** Place all workspace settings (`shamefullyHoist`, `strictPeerDependencies`, `autoInstallPeers`, `overrides`, `allowBuilds`) in `pnpm-workspace.yaml`—not in `package.json` or `.npmrc`. `onlyBuiltDependencies` is deprecated; add packages requiring postinstall scripts under `allowBuilds` with value `true`.
+- Dev server: `pnpm run dev:local` or `pnpm exec next dev --hostname 127.0.0.1 --port 3111` (AI Studio: `bun run dev` / `npm run dev`). Next.js 16 only accepts `--hostname`/`-H`, **not** `--host`.
+- Next.js loads env files automatically from `.env` / `.env.local` (and Cloudflare/Vercel/Netlify inject `process.env` at runtime); do not call `dotenv` manually in server code. Firebase configuration is read 100% from `NEXT_PUBLIC_FIREBASE_*` / `FIREBASE_PROJECT_ID`—**do not** use `firebase-applet-config.json`.
+- Deployment targets include Cloudflare (`pnpm run cf-build` → `wrangler`), Vercel, and Netlify (`next build`). Never commit `.env*` (except `.env.example`) or `firebase-applet-config.json`.
+- **Known technical debt:** 4 React Compiler advisory rules (`react-hooks/set-state-in-effect`, `refs`, `purity`, `immutability`) are disabled in `eslint.config.js` until the codebase adopts React Compiler patterns; re-enable them when refactoring state/effects.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

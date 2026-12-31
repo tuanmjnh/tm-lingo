@@ -589,7 +589,7 @@ export function FamilyHomeDashboard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 max-w-full">
-          {/* Segmented View Toggle: Tổng hợp vs Chi tiết */}
+          {/* Segmented View Toggle: Overview vs Detailed */}
           <div
             role="tablist"
             aria-label={isVi ? 'Chế độ hiển thị trang chủ' : 'Dashboard view mode'}
