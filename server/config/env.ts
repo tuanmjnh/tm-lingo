@@ -31,37 +31,6 @@ function readPort(): number {
   return 3000;
 }
 
-function readHubUrl(): string {
-  return readFirstStr([
-    process.env.HUB_BASE_URL,
-    process.env.NEXT_PUBLIC_HUB_URL,
-    process.env.VITE_PUBLIC_HUB_URL,
-    process.env.HUB_URL,
-    process.env.NUXT_PUBLIC_HUB_URL,
-  ]);
-}
-
-// Server-side Hub identity comes from the explicit server keys first: the public
-// aliases are browser build vars and can drift from the id registered in the Hub
-// `apps` table, which makes every Hub call answer "Invalid or inactive App ID".
-function readHubAppId(): string {
-  return readFirstStr([
-    process.env.HUB_APP_ID,
-    process.env.NEXT_PUBLIC_HUB_APP_ID,
-    process.env.NUXT_PUBLIC_HUB_APP_ID,
-    process.env.VITE_PUBLIC_HUB_APP_ID,
-    process.env.APP_ID,
-  ]);
-}
-
-function readHubAppSecret(): string {
-  return readFirstStr([
-    process.env.HUB_APP_SECRET,
-    process.env.VITE_HUB_APP_SECRET,
-    process.env.NUXT_HUB_APP_SECRET,
-  ]);
-}
-
 export interface ServerEnv {
   NODE_ENV: 'development' | 'test' | 'production';
   PORT: number;
@@ -78,15 +47,15 @@ export interface ServerEnv {
   MONGODB_DATABASE: string;
   AI_CONFIG_SECRET: string;
   AUTH_PROVIDER: string;
-  VITE_PUBLIC_HUB_URL: string;
-  VITE_PUBLIC_HUB_APP_ID: string;
-  VITE_HUB_APP_SECRET: string;
   AUTH_JWT_SECRET: string;
-  HUB_BASE_URL: string;
-  HUB_APP_ID: string;
-  HUB_APP_SECRET: string;
-  HUB_DEVICE_ID: string;
-  HUB_DEVICE_SECRET: string;
+  ROOT_EMAIL: string;
+  ROOT_USERNAME: string;
+  ROOT_PASSWORD: string;
+  ROOT_DISPLAY_NAME: string;
+  ADMIN_EMAIL: string;
+  ADMIN_USERNAME: string;
+  ADMIN_PASSWORD: string;
+  ADMIN_DISPLAY_NAME: string;
   GEMINI_API_KEY: string;
   GEMINI_TEXT_MODEL: string;
   GEMINI_IMAGE_MODEL: string;
@@ -191,35 +160,35 @@ export const env: ServerEnv = {
   get AUTH_PROVIDER() {
     return readFirstStr(
       [process.env.AUTH_PROVIDER, process.env.NEXT_PUBLIC_AUTH_PROVIDER],
-      'hub'
+      'tm-auth'
     );
-  },
-  get VITE_PUBLIC_HUB_URL() {
-    return readHubUrl();
-  },
-  get VITE_PUBLIC_HUB_APP_ID() {
-    return readHubAppId();
-  },
-  get VITE_HUB_APP_SECRET() {
-    return readHubAppSecret();
   },
   get AUTH_JWT_SECRET() {
     return readStr(process.env.AUTH_JWT_SECRET);
   },
-  get HUB_BASE_URL() {
-    return readHubUrl();
+  get ROOT_EMAIL() {
+    return readStr(process.env.ROOT_EMAIL);
   },
-  get HUB_APP_ID() {
-    return readHubAppId();
+  get ROOT_USERNAME() {
+    return readStr(process.env.ROOT_USERNAME);
   },
-  get HUB_APP_SECRET() {
-    return readHubAppSecret();
+  get ROOT_PASSWORD() {
+    return readStr(process.env.ROOT_PASSWORD);
   },
-  get HUB_DEVICE_ID() {
-    return readStr(process.env.HUB_DEVICE_ID);
+  get ROOT_DISPLAY_NAME() {
+    return readStr(process.env.ROOT_DISPLAY_NAME);
   },
-  get HUB_DEVICE_SECRET() {
-    return readStr(process.env.HUB_DEVICE_SECRET);
+  get ADMIN_EMAIL() {
+    return readStr(process.env.ADMIN_EMAIL);
+  },
+  get ADMIN_USERNAME() {
+    return readStr(process.env.ADMIN_USERNAME);
+  },
+  get ADMIN_PASSWORD() {
+    return readStr(process.env.ADMIN_PASSWORD);
+  },
+  get ADMIN_DISPLAY_NAME() {
+    return readStr(process.env.ADMIN_DISPLAY_NAME);
   },
   get GEMINI_API_KEY() {
     return readStr(process.env.GEMINI_API_KEY);
@@ -396,23 +365,17 @@ export function getCandidateMasterEncryptionKeys(): Uint8Array[] {
     push(sha256Bytes(sessionSecret));
   }
 
-  const hubSecret = env.HUB_APP_SECRET.trim();
-  if (hubSecret) {
-    push(decodeRaw32ByteKey(hubSecret));
-    push(sha256Bytes(`tm-lingo-config:${hubSecret}`));
-    push(sha256Bytes(hubSecret));
+  // Legacy decryption fallback for credentials encrypted before tm-hub-client removal
+  const legacySecret = readStr(process.env.HUB_APP_SECRET).trim();
+  if (legacySecret) {
+    push(decodeRaw32ByteKey(legacySecret));
+    push(sha256Bytes(`tm-lingo-config:${legacySecret}`));
+    push(sha256Bytes(legacySecret));
   }
 
   push(sha256Bytes(`tm-lingo-config:${EPHEMERAL_SESSION_FALLBACK}`));
 
   return candidates;
-}
-
-export function isTmHubConfigured(): boolean {
-  if (env.AUTH_PROVIDER && env.AUTH_PROVIDER !== 'hub') {
-    return false;
-  }
-  return Boolean(env.HUB_BASE_URL.trim());
 }
 
 export function getRuntimeEnvironmentSummary(mongoStatus?: {
@@ -422,7 +385,8 @@ export function getRuntimeEnvironmentSummary(mongoStatus?: {
   const has = (val: string) => Boolean(val && val.trim().length > 0);
   const firebaseConfigured = has(env.FIREBASE_PROJECT_ID);
   const mongodbConfigured = has(env.MONGODB_URI);
-  const tmHubConfigured = isTmHubConfigured();
+  const rootEnvConfigured = has(env.ROOT_PASSWORD);
+  const adminEnvConfigured = has(env.ADMIN_PASSWORD);
   const objectStorageConfigured =
     has(env.OBJECT_STORAGE_ENDPOINT) &&
     has(env.OBJECT_STORAGE_BUCKET) &&
@@ -434,7 +398,7 @@ export function getRuntimeEnvironmentSummary(mongoStatus?: {
     appBaseUrl: env.APP_BASE_URL,
     activeStack: {
       parentAuth: firebaseConfigured ? 'firebase-auth' : 'guest-local',
-      staffAuth: tmHubConfigured ? 'tm-hub-iam' : 'local-staff-dev',
+      staffAuth: 'tm-auth-standalone',
       storage: objectStorageConfigured ? 's3-r2-env' : 'self-managed-mongodb',
       ai: 'self-managed-tm-ai-client',
       database: mongodbConfigured
@@ -451,10 +415,9 @@ export function getRuntimeEnvironmentSummary(mongoStatus?: {
       mongodbConnected: mongoStatus?.connected ?? false,
       firebaseConfigured,
       authProvider: env.AUTH_PROVIDER,
-      tmHubConfigured,
-      hubBaseUrl: env.HUB_BASE_URL,
-      hubAppId: env.HUB_APP_ID,
-      hubAppSecretConfigured: has(env.HUB_APP_SECRET),
+      tmAuthStandalone: true,
+      rootEnvConfigured,
+      adminEnvConfigured,
       authJwtSecretConfigured: has(env.AUTH_JWT_SECRET),
       aiConfigSecretConfigured: has(env.AI_CONFIG_SECRET),
       webPushConfigured: has(env.VAPID_PUBLIC_KEY) && has(env.VAPID_PRIVATE_KEY),
@@ -471,10 +434,10 @@ export function getRuntimeEnvironmentSummary(mongoStatus?: {
       FIREBASE_PROJECT_ID: firebaseConfigured,
       FIREBASE_DATABASE_ID: has(env.NEXT_PUBLIC_FIREBASE_DATABASE_ID),
       AUTH_PROVIDER: has(env.AUTH_PROVIDER),
-      HUB_BASE_URL: tmHubConfigured,
-      HUB_APP_ID: has(env.HUB_APP_ID),
-      HUB_DEVICE_CREDENTIAL: has(env.HUB_DEVICE_ID) && has(env.HUB_DEVICE_SECRET),
-      HUB_APP_SECRET: has(env.HUB_APP_SECRET),
+      ROOT_EMAIL: has(env.ROOT_EMAIL),
+      ROOT_PASSWORD: rootEnvConfigured,
+      ADMIN_EMAIL: has(env.ADMIN_EMAIL),
+      ADMIN_PASSWORD: adminEnvConfigured,
       AUTH_JWT_SECRET: has(env.AUTH_JWT_SECRET),
       AI_CONFIG_SECRET: has(env.AI_CONFIG_SECRET),
       VAPID_SUBJECT: has(env.VAPID_SUBJECT),

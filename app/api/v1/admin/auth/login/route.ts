@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { ensureServerInit, jsonError } from '@/server/auth/guards';
+import {
+  ensureServerInit,
+  jsonError,
+  passesStaffCsrfCheck,
+} from '@/server/auth/guards';
 import {
   createStaffSessionRecord,
   loginStaffWithCredentials,
   setStaffCookies,
-} from '@/server/auth/hubClient';
-import { isTmHubConfigured } from '@/server/config/env';
+} from '@/server/auth/staffAuth';
 import {
   consumeRateLimit,
   getRequestIp,
@@ -33,6 +36,10 @@ const loginSchema = z
 
 export async function POST(request: NextRequest) {
   await ensureServerInit();
+
+  if (!passesStaffCsrfCheck(request)) {
+    return jsonError('Forbidden: invalid request origin.', 403);
+  }
 
   const ipKey = `staff-login:ip:${getRequestIp(request)}`;
   const ipLimit = consumeRateLimit(ipKey, IP_LIMIT);
@@ -77,7 +84,6 @@ export async function POST(request: NextRequest) {
     const result = await loginStaffWithCredentials(parsed.data);
     const sessionId = await createStaffSessionRecord({
       accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
       userId: result.user.id,
       maxAgeSeconds: result.expiresIn,
     });
@@ -87,15 +93,14 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json(
       {
         user: result.user,
-        iamMode: isTmHubConfigured() ? 'tm-hub' : 'local-dev',
+        iamMode: 'tm-auth' as const,
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: { 'Cache-Control': 'private, no-store' } }
     );
     setStaffCookies(
       response,
       {
         sessionId,
-        refreshToken: result.refreshToken,
         maxAgeSeconds: result.expiresIn,
       },
       request

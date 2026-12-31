@@ -96,7 +96,8 @@ export function AdminShell() {
   // Staff Session & System Health (strictly isolated from Firebase consumer auth)
   const [staffUser, setStaffUser] = useState<AuthUserProfile | null>(null);
   const [staffChecking, setStaffChecking] = useState(true);
-  const [iamMode, setIamMode] = useState<'tm-hub' | 'local-dev'>('local-dev');
+  const [iamMode, setIamMode] = useState<'tm-auth' | 'local-dev'>('tm-auth');
+  const [setupRequired, setSetupRequired] = useState(false);
   const [databaseMode, setDatabaseMode] = useState<
     'mongodb' | 'in-memory' | undefined
   >(undefined);
@@ -181,9 +182,19 @@ export function AdminShell() {
         if (!mounted) return;
         setStaffUser(res.user);
         setIamMode(res.iamMode);
+        setSetupRequired(false);
       })
       .catch(() => {
-        if (mounted) setStaffUser(null);
+        if (!mounted) return;
+        setStaffUser(null);
+        apiClient
+          .getStaffSetupStatus()
+          .then((status) => {
+            if (!mounted) return;
+            setSetupRequired(status.setupRequired);
+            setIamMode(status.iamMode);
+          })
+          .catch(() => undefined);
       })
       .finally(() => {
         if (mounted) setStaffChecking(false);
@@ -240,10 +251,36 @@ export function AdminShell() {
       const res = await apiClient.staffLogin(identifier, password);
       setStaffUser(res.user);
       setIamMode(res.iamMode);
+      setSetupRequired(false);
     } catch (err) {
       setStaffError(
         err instanceof Error ? err.message : 'Staff sign-in failed'
       );
+    } finally {
+      setStaffBusy(false);
+    }
+  };
+
+  const handleStaffSetup = async (payload: {
+    email: string;
+    displayName?: string;
+    password: string;
+  }) => {
+    setStaffBusy(true);
+    setStaffError(null);
+    try {
+      const res = await apiClient.staffSetupInitialRoot(payload);
+      setStaffUser(res.user);
+      setIamMode(res.iamMode);
+      setSetupRequired(false);
+    } catch (err) {
+      setStaffError(
+        err instanceof Error ? err.message : 'Initial admin setup failed'
+      );
+      apiClient
+        .getStaffSetupStatus()
+        .then((status) => setSetupRequired(status.setupRequired))
+        .catch(() => undefined);
     } finally {
       setStaffBusy(false);
     }
@@ -399,8 +436,10 @@ export function AdminShell() {
               staffBusy={staffBusy}
               staffError={staffError}
               iamMode={iamMode}
+              setupRequired={setupRequired}
               interfaceLocale={currentInterfaceLocale}
               onStaffLogin={handleStaffLogin}
+              onStaffSetup={handleStaffSetup}
               onBackToLearn={leaveAdminToApp}
             />
           )}

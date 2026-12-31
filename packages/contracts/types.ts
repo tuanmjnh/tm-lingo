@@ -431,7 +431,7 @@ export interface AuthUserProfile {
   role: UserRole;
   accountType?: AccountType;
   emailVerified?: boolean;
-  provider: 'firebase' | 'tm-hub' | 'local-staff';
+  provider: 'firebase' | 'tm-auth' | 'local-staff';
   roles?: string[];
   capabilities?: string[];
 }
@@ -473,11 +473,13 @@ export interface ObserverLinkRecord {
 export interface ManagedUserRecord {
   userId: string;
   email: string;
+  username?: string;
   displayName: string | null;
   role: UserRole;
   roles?: string[];
   isActive?: boolean;
-  source?: 'tm-hub' | 'local';
+  source?: 'tm-auth' | 'local';
+  managedBy?: 'env' | 'mongodb' | 'setup';
   createdAt: string;
   updatedAt: string;
 }
@@ -498,7 +500,7 @@ export interface StaffAuditLogEntry {
   actorName: string;
   actorEmail?: string;
   summary: string;
-  source: 'tm-hub' | 'tm-lingo-local';
+  source: 'tm-auth' | 'tm-lingo-local';
   at: string;
 }
 

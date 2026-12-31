@@ -3,7 +3,7 @@ import {
   jsonError,
   withStaffCapability,
 } from '@/server/auth/guards';
-import { recordStaffAudit } from '@/server/auth/hubClient';
+import { recordStaffAudit } from '@/server/auth/staffAuth';
 import { restoreLearningMedia } from '@/server/modules/storage';
 
 type RouteContext = { params: Promise<{ assetId: string }> };

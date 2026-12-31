@@ -112,7 +112,7 @@ export const apiClient = {
       service: string;
       version: string;
       databaseMode?: 'mongodb' | 'in-memory';
-      iamMode: 'tm-hub' | 'local-dev';
+      iamMode: 'tm-auth' | 'local-dev';
       storageBucket: string;
       storageProvider: string;
     }>('/api/v1/health'),
@@ -331,11 +331,31 @@ export const apiClient = {
       }
     ),
 
-  // ---------- Staff Auth (TM-Hub IAM: Partitioned HttpOnly Cookie + In-Memory Bearer) ----------
+  // ---------- Staff Auth (Standalone @tuanmjnh/tm-auth: Partitioned HttpOnly Cookie) ----------
+  getStaffSetupStatus: () =>
+    apiFetch<{ setupRequired: boolean; iamMode: 'tm-auth' | 'local-dev' }>(
+      '/api/v1/admin/auth/setup'
+    ),
+
+  staffSetupInitialRoot: async (payload: {
+    email: string;
+    displayName?: string;
+    password: string;
+  }) => {
+    const res = await apiFetch<{
+      user: AuthUserProfile;
+      iamMode: 'tm-auth' | 'local-dev';
+    }>('/api/v1/admin/auth/setup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return { user: res.user, iamMode: res.iamMode };
+  },
+
   staffLogin: async (identifier: string, password: string) => {
     const res = await apiFetch<{
       user: AuthUserProfile;
-      iamMode: 'tm-hub' | 'local-dev';
+      iamMode: 'tm-auth' | 'local-dev';
     }>('/api/v1/admin/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
@@ -351,15 +371,44 @@ export const apiClient = {
   getStaffMe: async () => {
     const res = await apiFetch<{
       user: AuthUserProfile;
-      iamMode: 'tm-hub' | 'local-dev';
+      iamMode: 'tm-auth' | 'local-dev';
     }>('/api/v1/admin/auth/me');
     return { user: res.user, iamMode: res.iamMode };
   },
 
   // ---------- Staff Users, Roles & Audit Logs ----------
   listAdminUsers: () =>
-    apiFetch<{ users: ManagedUserRecord[]; source: 'tm-hub' | 'local' }>(
+    apiFetch<{ users: ManagedUserRecord[]; source: 'tm-auth' | 'local' }>(
       '/api/v1/admin/staff/users'
+    ),
+
+  createStaffUser: (payload: {
+    email: string;
+    username?: string;
+    displayName?: string;
+    role: 'teacher' | 'admin';
+    password: string;
+  }) =>
+    apiFetch<{ user: ManagedUserRecord }>('/api/v1/admin/staff/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateStaffUser: (
+    userId: string,
+    payload: {
+      role?: 'teacher' | 'admin';
+      displayName?: string;
+      isActive?: boolean;
+      password?: string;
+    }
+  ) =>
+    apiFetch<{ user: ManagedUserRecord }>(
+      `/api/v1/admin/staff/users/${encodeURIComponent(userId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
     ),
 
   updateUserRole: (userId: string, role: UserRole) =>
@@ -371,13 +420,21 @@ export const apiClient = {
       }
     ),
 
+  deleteStaffUser: (userId: string) =>
+    apiFetch<{ ok: boolean }>(
+      `/api/v1/admin/staff/users/${encodeURIComponent(userId)}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+
   listStaffRoles: () =>
-    apiFetch<{ roles: StaffRoleRecord[]; source: 'tm-hub' | 'local' }>(
+    apiFetch<{ roles: StaffRoleRecord[]; source: 'tm-auth' | 'local' }>(
       '/api/v1/admin/staff/roles'
     ),
 
   listAuditLogs: (limit = 40) =>
-    apiFetch<{ logs: StaffAuditLogEntry[]; source: 'tm-hub' | 'local' }>(
+    apiFetch<{ logs: StaffAuditLogEntry[]; source: 'tm-auth' | 'local' }>(
       `/api/v1/admin/audit-logs?limit=${limit}`
     ),
 

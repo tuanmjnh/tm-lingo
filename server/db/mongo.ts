@@ -1,55 +1,64 @@
-import { MongoClient, type Collection, type Db, type Document } from 'mongodb';
+import {
+  createMongoConnectionManager,
+  redactMongoUriCredentials,
+} from '@tuanmjnh/tm-mongo';
+import mongoose, { type Connection } from 'mongoose';
+import type { Collection, Db, Document } from 'mongodb';
 import { env } from '../config/env';
 
-let client: MongoClient | null = null;
-let database: Db | null = null;
-let connectPromise: Promise<Db | null> | null = null;
+const POOL_NAME = 'tm-lingo-primary';
+
 let lastConnectionError: string | null = null;
 let indexesEnsured = false;
 
+const mongoManager = createMongoConnectionManager<Connection>({
+  createConnection: (uri, options) => mongoose.createConnection(uri, options),
+  cooldownMs: 30_000,
+  log: (level, message) => {
+    const safeMessage = redactMongoUriCredentials(message);
+    if (level === 'warn') {
+      lastConnectionError = safeMessage;
+      console.warn(`[MongoDB] ${safeMessage}`);
+    } else {
+      console.log(`[MongoDB] ${safeMessage}`);
+    }
+  },
+});
+
 export async function connectMongo(): Promise<Db | null> {
-  if (database) return database;
-  if (!env.MONGODB_URI?.trim()) {
+  const uri = env.MONGODB_URI?.trim();
+  if (!uri) {
     lastConnectionError = 'MONGODB_URI is not configured';
     return null;
   }
 
-  if (!connectPromise) {
-    connectPromise = (async () => {
-      try {
-        const nextClient = new MongoClient(env.MONGODB_URI.trim(), {
-          serverSelectionTimeoutMS: 5000,
-          connectTimeoutMS: 5000,
-        });
-        await nextClient.connect();
-        const db = nextClient.db(env.MONGODB_DATABASE || 'tm_lingo');
-        await db.command({ ping: 1 });
+  const dbName = env.MONGODB_DATABASE || 'tm_lingo';
+  const conn = await mongoManager.get(uri, dbName, POOL_NAME, {
+    maxPoolSize: 5,
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 5000,
+  });
 
-        client = nextClient;
-        database = db;
-        lastConnectionError = null;
-
-        if (!indexesEnsured) {
-          indexesEnsured = true;
-          await ensureIndexes(db);
-        }
-
-        console.log(
-          `[MongoDB] Connected to database "${db.databaseName}" successfully.`
-        );
-        return db;
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Unknown MongoDB connection error';
-        lastConnectionError = message;
-        console.warn(`[MongoDB] Connection unavailable, using fallback: ${message}`);
-        connectPromise = null;
-        return null;
-      }
-    })();
+  if (!conn || !conn.db) {
+    if (!lastConnectionError) {
+      lastConnectionError = 'MongoDB connection unavailable';
+    }
+    return null;
   }
 
-  return connectPromise;
+  const db = conn.db as unknown as Db;
+  lastConnectionError = null;
+
+  if (!indexesEnsured) {
+    indexesEnsured = true;
+    await ensureIndexes(db).catch((err) => {
+      const msg =
+        err instanceof Error ? redactMongoUriCredentials(err.message) : 'Index init warning';
+      console.warn(`[MongoDB] ${msg}`);
+    });
+  }
+
+  return db;
 }
 
 async function ensureIndexes(db: Db): Promise<void> {
@@ -123,7 +132,12 @@ async function ensureIndexes(db: Db): Promise<void> {
       .collection('notification_delivery_logs')
       .createIndex({ sentAt: -1 }),
 
-    // Local dev staff audit logs & fallback roles
+    // Standalone Staff Auth (@tuanmjnh/tm-auth) & Audit Logs
+    db.collection('staff_accounts').createIndex({ userId: 1 }, { unique: true }),
+    db.collection('staff_accounts').createIndex({ email: 1 }, { unique: true }),
+    db.collection('staff_accounts').createIndex({ username: 1 }, { unique: true }),
+    db.collection('staff_sessions').createIndex({ sessionId: 1 }, { unique: true }),
+    db.collection('staff_setup_locks').createIndex({ lockId: 1 }, { unique: true }),
     db.collection('staff_audit_logs').createIndex({ at: -1 }),
     db.collection('user_roles').createIndex({ userId: 1 }, { unique: true }),
   ]);
@@ -143,17 +157,14 @@ export async function getMongoCollection<T extends Document>(
 export function getMongoStatus() {
   return {
     configured: Boolean(env.MONGODB_URI?.trim()),
-    connected: Boolean(database),
+    connected: mongoManager.isConnected(POOL_NAME),
     databaseName: env.MONGODB_DATABASE || 'tm_lingo',
     lastError: lastConnectionError,
+    manager: 'tm-mongo' as const,
   };
 }
 
 export async function closeMongo(): Promise<void> {
-  if (client) {
-    await client.close().catch(() => undefined);
-    client = null;
-    database = null;
-    connectPromise = null;
-  }
+  await mongoManager.close(POOL_NAME);
+  indexesEnsured = false;
 }

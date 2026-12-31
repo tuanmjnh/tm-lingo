@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withStaffCapability } from '@/server/auth/guards';
-import { listStaffRoles } from '@/server/auth/hubClient';
+import { listStaffRoles } from '@/server/auth/staffAuth';
 
 export async function GET(request: NextRequest) {
   return withStaffCapability(

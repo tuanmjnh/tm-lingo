@@ -38,7 +38,7 @@ interface AdminSettingsSlideoverProps {
   onChangeReducedMotion: (reduced: boolean) => void;
   onChangeInterfaceLocale: (locale: string) => void;
   staffUser: AuthUserProfile | null;
-  staffIamMode: 'tm-hub' | 'local-dev' | null;
+  staffIamMode: 'tm-auth' | 'local-dev' | null;
   databaseMode?: 'mongodb' | 'in-memory';
   storageProvider?: string;
   storageBucket?: string;
@@ -161,7 +161,7 @@ export const AdminSettingsSlideover: React.FC<AdminSettingsSlideoverProps> = ({
                 <span className="text-muted">
                   IAM:{' '}
                   <strong className="font-medium text-strong">
-                    {staffIamMode === 'tm-hub' ? 'TM-Hub SSO' : 'Local Dev'}
+                    {staffIamMode === 'tm-auth' ? 'TM-Auth' : 'Local Dev'}
                   </strong>
                 </span>
                 <Button

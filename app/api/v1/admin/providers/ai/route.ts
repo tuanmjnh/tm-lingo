@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { jsonError, withStaffCapability } from '@/server/auth/guards';
-import { recordStaffAudit } from '@/server/auth/hubClient';
+import { recordStaffAudit } from '@/server/auth/staffAuth';
 import { listProviderDefinitions } from '@/server/providers/providerCatalog';
 import { assertSafeExternalUrl } from '@/server/security/urlGuard';
 import {

@@ -59,7 +59,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         return jsonError('Campaign not found', 404);
       }
       const { recordStaffAudit } = await import(
-        '@/server/auth/hubClient'
+        '@/server/auth/staffAuth'
       );
       await recordStaffAudit({
         action:

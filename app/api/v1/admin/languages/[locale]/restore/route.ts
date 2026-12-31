@@ -3,7 +3,7 @@ import {
   jsonError,
   withStaffCapability,
 } from '@/server/auth/guards';
-import { recordStaffAudit } from '@/server/auth/hubClient';
+import { recordStaffAudit } from '@/server/auth/staffAuth';
 import { restoreLanguageConfig } from '@/server/data/languageRepository';
 
 type RouteContext = { params: Promise<{ locale: string }> };

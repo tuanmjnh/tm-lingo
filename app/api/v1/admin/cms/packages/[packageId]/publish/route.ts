@@ -4,7 +4,7 @@ import {
   jsonError,
   withStaffCapability,
 } from '@/server/auth/guards';
-import { recordStaffAudit } from '@/server/auth/hubClient';
+import { recordStaffAudit } from '@/server/auth/staffAuth';
 import { transitionPackageStatus } from '@/server/data/cmsRepository';
 
 const transitionSchema = z.object({

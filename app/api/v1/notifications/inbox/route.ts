@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureServerInit, jsonError } from '@/server/auth/guards';
 import { getParentUserFromRequest } from '@/server/auth/firebaseAuth';
-import { resolveStaffSessionFromRequest } from '@/server/auth/hubClient';
+import { resolveStaffSessionFromRequest } from '@/server/auth/staffAuth';
 import { notificationService } from '@/server/modules/notifications';
 
 export async function GET(request: NextRequest) {

@@ -10,7 +10,8 @@ import {
   hasStaffCapability,
   resolveStaffSessionFromRequest,
   setStaffCookies,
-} from './hubClient';
+  syncEnvStaffAccountsToMongo,
+} from './staffAuth';
 
 export const GUEST_PARENT_ID = 'parent-demo-01';
 
@@ -20,6 +21,7 @@ export function ensureServerInit(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       await connectMongo();
+      await syncEnvStaffAccountsToMongo();
     })().catch((err) => {
       console.error('[Server Init Error]', err);
       initPromise = null;
@@ -81,7 +83,7 @@ export async function withParentAuth<TContext = unknown>(
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function passesStaffCsrfCheck(request: NextRequest): boolean {
+export function passesStaffCsrfCheck(request: NextRequest): boolean {
   if (!MUTATING_METHODS.has(request.method.toUpperCase())) return true;
   if (request.headers.get('authorization')?.toLowerCase().startsWith('bearer ')) {
     return true;
@@ -151,8 +153,8 @@ export async function withStaffCapability<TContext = unknown>(
     accessToken: session.accessToken,
   });
 
-  // If the access token was silently refreshed via TM-Hub, only rotate the
-  // HttpOnly cookies. The token itself never reaches client JavaScript.
+  // If a token refresh rotated credentials, only update HttpOnly cookies.
+  // The token itself never reaches client JavaScript.
   if (session.refreshedTokens) {
     setStaffCookies(
       response,

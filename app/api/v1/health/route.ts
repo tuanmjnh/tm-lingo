@@ -1,8 +1,5 @@
 import { NextResponse } from 'next/server';
-import {
-  getRuntimeEnvironmentSummary,
-  isTmHubConfigured,
-} from '@/server/config/env';
+import { getRuntimeEnvironmentSummary } from '@/server/config/env';
 import { getMongoStatus } from '@/server/db/mongo';
 import { ensureServerInit } from '@/server/auth/guards';
 import { getActiveStorageSummary } from '@/server/providers/storageManager';
@@ -21,7 +18,7 @@ export async function GET() {
       lastError: mongo.lastError,
     }),
     databaseMode: mongo.connected ? 'mongodb' : 'in-memory',
-    iamMode: isTmHubConfigured() ? 'tm-hub' : 'local-dev',
+    iamMode: 'tm-auth',
     storageBucket: storage.bucket,
     storageProvider: storage.provider,
     timestamp: new Date().toISOString(),

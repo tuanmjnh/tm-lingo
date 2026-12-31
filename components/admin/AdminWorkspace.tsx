@@ -105,7 +105,7 @@ export type { AdminSection } from '@/lib/adminRoutes';
 
 interface AdminWorkspaceProps {
   staffUser: AuthUserProfile;
-  iamMode: 'tm-hub' | 'local-dev';
+  iamMode: 'tm-auth' | 'local-dev';
   interfaceLocale: string;
   activeLearningLocale: string;
   languages: LocaleConfig[];
@@ -494,7 +494,7 @@ export function AdminWorkspace({
               </div>
             </div>
             <span className="mt-0.5 rounded-md border border-hairline surface-muted px-1.5 py-0.5 text-[10px] font-medium text-subtle shrink-0">
-              {iamMode === 'tm-hub' ? 'SSO' : 'Local'}
+              {iamMode === 'tm-auth' ? 'TM-Auth' : 'Local'}
             </span>
           </div>
 

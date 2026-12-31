@@ -177,7 +177,7 @@ Quy tắc:
 
 ## 8. Xác thực & phân quyền
 
-1. Hai luồng độc lập: **consumer** (Firebase Auth — parent 3–11, student 12–18) và **staff** (TM-Hub IAM). Không trộn session của hai luồng.
+1. Hai luồng độc lập: **consumer** (Firebase Auth — parent 3–11, student 12–18) và **staff** (`@tuanmjnh/tm-auth` độc lập qua `server/auth/staffAuth.ts`, tự quản lý tài khoản trên MongoDB qua `@tuanmjnh/tm-mongo` và đồng bộ `ROOT_*` / `ADMIN_*` từ env). Không trộn session của hai luồng.
 2. Route admin bắt buộc đi qua `server/auth/guards.ts`; kiểm tra role/permission từ `packages/contracts/permissions.ts`.
 3. Không trả secret/connection string ra response; response cá nhân hoá phải `Cache-Control: private, no-store`.
 

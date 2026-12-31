@@ -4,7 +4,7 @@ import {
   jsonError,
   withStaffCapability,
 } from '@/server/auth/guards';
-import { recordStaffAudit } from '@/server/auth/hubClient';
+import { recordStaffAudit } from '@/server/auth/staffAuth';
 import { deleteLearningMedia, restoreLearningMedia } from '@/server/modules/storage';
 
 const MAX_BULK_ASSETS = 50;

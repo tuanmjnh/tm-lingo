@@ -17,7 +17,7 @@ const nextConfig = {
     'localhost',
     '127.0.0.1',
   ],
-  serverExternalPackages: ['@tuanmjnh/tm-ai-client', '@tuanmjnh/tm-hub-client'],
+  serverExternalPackages: ['@tuanmjnh/tm-ai-client', 'mongoose'],
   turbopack: {
     resolveAlias: {
       fs: { browser: './lib/audio/emptyNodeStub.ts' },
@@ -30,15 +30,6 @@ const nextConfig = {
   },
   env: Object.fromEntries(
     Object.entries({
-      NEXT_PUBLIC_HUB_URL:
-        process.env.NEXT_PUBLIC_HUB_URL ||
-        process.env.VITE_PUBLIC_HUB_URL ||
-        process.env.HUB_BASE_URL ||
-        process.env.HUB_URL,
-      NEXT_PUBLIC_HUB_APP_ID:
-        process.env.NEXT_PUBLIC_HUB_APP_ID ||
-        process.env.VITE_PUBLIC_HUB_APP_ID ||
-        process.env.HUB_APP_ID,
       NEXT_PUBLIC_AUTH_PROVIDER:
         process.env.NEXT_PUBLIC_AUTH_PROVIDER ||
         process.env.AUTH_PROVIDER,
