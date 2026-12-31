@@ -13,3 +13,10 @@ allowBuilds:
   msgpackr-extract: false
   protobufjs: true
   workerd: true
+minimumReleaseAgeExclude:
+  - '@tuanmjnh/tm-ai-client@1.0.0'
+  - '@tuanmjnh/tm-tts@0.1.0'
+  - framer-motion@15.1.0
+  - mongoose@9.14.2
+  - motion-dom@15.1.0
+  - motion@15.1.0
