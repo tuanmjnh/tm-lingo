@@ -205,7 +205,11 @@ Trước khi bàn giao thay đổi lớn: `pnpm run build` phải pass.
 
 Lưu ý môi trường:
 
-- **Package manager kép**: local dùng **pnpm** (`pnpm-lock.yaml` được commit); Google AI Studio dùng **bun** hoặc **npm** (`bun.lock`, `package-lock.json` không track). Không đặt `"packageManager"` cố định trong `package.json` và không tạo `.npmrc` chứa key riêng của pnpm; không chạy `npm install` đè lên `node_modules` do pnpm tạo.
+- **Quy ước 1 lockfile duy nhất (`pnpm-lock.yaml`) — BẮT BUỘC**:
+  - Chỉ giữ và commit duy nhất `pnpm-lock.yaml`; tuyệt đối **không** commit `package-lock.json`, `bun.lock`, `bun.lockb` hoặc `yarn.lock` (đã chặn trong `.gitignore`).
+  - Mọi thay đổi trong `package.json` phải đồng bộ `pnpm-lock.yaml` bằng `pnpm install` (hoặc `pnpm install --lockfile-only`) trong cùng lần sửa/commit.
+  - Nếu công cụ bên ngoài (như Google AI Studio dùng `npm`/`bun`) có sửa `package.json`, cần chạy `pnpm install` ở local rồi commit cả `package.json` + `pnpm-lock.yaml` trước khi push lên GitHub CI (`pnpm install --frozen-lockfile`).
+  - Không đặt `"packageManager"` cố định trong `package.json` và không tạo `.npmrc` chứa key riêng của pnpm; không chạy `npm install` đè lên `node_modules` do pnpm tạo.
 - **pnpm 11+**: mọi setting (`shamefullyHoist`, `strictPeerDependencies`, `autoInstallPeers`, `overrides`, `allowBuilds`) nằm trong `pnpm-workspace.yaml`, **không** đặt trong `package.json` hay `.npmrc`. `onlyBuiltDependencies` đã bị bỏ; thêm gói cần postinstall vào `allowBuilds` với giá trị `true`.
 - Dev server: `pnpm run dev:local` hoặc `pnpm exec next dev --hostname 127.0.0.1 --port 3111` (AI Studio: `bun run dev` / `npm run dev`). Next.js 16 chỉ nhận `--hostname`/`-H`, **không** nhận `--host`.
 - Env được Next.js nạp tự động từ `.env` / `.env.local` (và Cloudflare/Vercel/Netlify inject `process.env` lúc runtime); không tự gọi `dotenv` trong code server. Cấu hình Firebase đọc 100% từ biến môi trường `NEXT_PUBLIC_FIREBASE_*` / `FIREBASE_PROJECT_ID`, **không** dùng `firebase-applet-config.json`.
@@ -221,3 +225,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

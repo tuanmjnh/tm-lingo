@@ -13,9 +13,8 @@ coverage/
 firebase-applet-config.json
 .DS_Store
 *.log
-# Lockfiles ignored across local (pnpm) and AI Studio (bun/npm).
-pnpm-lock.yaml
+# Only commit pnpm-lock.yaml; ignore npm, bun, and yarn lockfiles.
+package-lock.json
 bun.lock
 bun.lockb
-package-lock.json
 yarn.lock
